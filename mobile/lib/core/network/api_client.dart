@@ -99,6 +99,24 @@ class ApiClient {
     );
   }
 
+  Future<Envelope<T>> put<T>(
+    String path, {
+    required JsonDecoder<T> decode,
+    Object? body,
+    Map<String, dynamic>? query,
+    CancelToken? cancelToken,
+  }) {
+    return _send(
+      () => _dio.put<Object?>(
+        path,
+        data: body,
+        queryParameters: query,
+        cancelToken: cancelToken,
+      ),
+      decode,
+    );
+  }
+
   /// Refresh tokens use a dedicated call that is exempt from auto-refresh.
   Future<LoginResult> refreshAccessToken(String refreshToken) async {
     final envelope = await post<LoginResult>(

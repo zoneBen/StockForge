@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"reflect"
 	"strconv"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -42,6 +43,28 @@ type List[T any] struct {
 // Empty is used for operations that return no meaningful payload.
 type Empty struct {
 	OK bool `json:"ok"`
+}
+
+// Projected wraps a policy.Project payload while preserving the static schema
+// of T for OpenAPI. MarshalJSON emits the runtime (possibly masked) value;
+// Schema delegates to T so generated clients still see the real fields.
+type Projected[T any] struct {
+	payload any
+}
+
+// NewProjected builds a projected payload.
+func NewProjected[T any](payload any) Projected[T] {
+	return Projected[T]{payload: payload}
+}
+
+// MarshalJSON renders the runtime payload.
+func (p Projected[T]) MarshalJSON() ([]byte, error) {
+	return json.Marshal(p.payload)
+}
+
+// Schema implements huma.SchemaProvider.
+func (p Projected[T]) Schema(r huma.Registry) *huma.Schema {
+	return r.Schema(reflect.TypeFor[T](), true, "")
 }
 
 // NewMeta returns metadata carrying the trace id.

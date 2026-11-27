@@ -4,7 +4,7 @@ StockForge 是面向 30 人以下中小企业（3–20 个日常用户）的轻�
 
 交付形态为 **Go 服务端 + Tauri 桌面端 + Flutter 移动端 + MySQL 8**。客户端不直连数据库，认证、权限、数据范围、字段脱敏、事务、审计与迁移全部由服务端负责。
 
-> **当前状态：M0 工程骨架（skeleton）**。仓库结构、部署编排、打包与 CI 已就位；`server/` 已有配置、迁移（MySQL 8.4.13 实测）、认证、能力集与单据元数据骨架，`server/api/openapi.json` 已生成并同步到 `contracts/`，`desktop/src/api/schema.d.ts` 已生成。Docker 镜像尚未在本机构建（无 Docker）；deb/rpm/tar/zip 已通过 GoReleaser 快照构建，Tauri 与 Flutter 安装包需在具备 Rust/Android SDK 的机器或 CI 验证。
+> **当前状态：M1 垂直切片（主数据 + 采购入库 + 库存记账）**。已实现商品/SKU/客户供应商/仓库/单位/分类管理，采购入库草稿→提交→审核→反审核/作废，移动加权平均库存记账（含过账批次，避免多轮反审核重复反转）、库存余额与流水查询，以及服务端权限/数据范围/价格屏蔽/审计/单号；桌面端与移动端已接入这些页面。MySQL 8.4.13 实测迁移、seed、端到端入库/反审核与价格屏蔽。M2 将进入销售、订单、调拨盘点、财务与打印。Docker 镜像与 Tauri/Flutter 安装包仍需在 CI 或具备 Rust/Android SDK 的机器验证。
 
 ## 仓库结构
 
@@ -56,11 +56,20 @@ docker compose --env-file deploy/env/.env -f deploy/docker-compose.dev.yml up -d
 
 ```bash
 cd server
-go run ./cmd/stockforge-server --config ../deploy/env/config.dev.yaml
-# 或：make server-run
+go run ./cmd/stockforge-server --config ../deploy/env/config.dev.yaml --seed-demo
+# 或：make server-run（不带 demo 数据）
 ```
 
-服务启动后：`GET http://127.0.0.1:8080/healthz`、`/readyz`。默认开发账号为 `admin / Admin@12345`；`must_change_password` 已标记，强制改密接口在 M1 接入。
+服务启动后：`GET http://127.0.0.1:8080/healthz`、`/readyz`。
+
+`--seed-demo` 会幂等创建演示主数据（单位、分类、主仓、供应商、4 个商品）和两个账号：
+
+| 账号 | 密码 | 权限 |
+|---|---|---|
+| `admin` | `Admin@12345` | 全部权限，可见全部价格 |
+| `wh` | `Warehouse@12345` | 仓库角色：可查看/开采购入库，价格与成本全屏蔽，不能审核 |
+
+`must_change_password` 已标记，强制改密接口待后续接入。
 
 ### 3. 桌面端
 

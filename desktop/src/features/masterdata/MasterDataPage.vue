@@ -1,72 +1,127 @@
 <script setup lang="ts">
-import PlaceholderPage from '@/components/PlaceholderPage.vue';
+import { computed, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import PageHeader from '@/components/PageHeader.vue';
+import ProductsTab from './ProductsTab.vue';
+import PartnersTab from './PartnersTab.vue';
+import WarehousesTab from './WarehousesTab.vue';
+import UnitsCategoriesTab from './UnitsCategoriesTab.vue';
+import { useCapabilitiesStore } from '@/stores/capabilities';
 
-const items = [
+type TabKey = 'products' | 'partners' | 'warehouses' | 'foundation';
+
+interface TabDef {
+  key: TabKey;
+  label: string;
+  code: string;
+  permissions: string[];
+}
+
+const tabs: TabDef[] = [
   {
-    title: '商品与 SKU',
-    detail: '商品主档、SKU、条码、单位换算、批次与序列号追踪。列表将复用服务端分页与数据范围。',
-    tag: 'catalog',
+    key: 'products',
+    label: '商品',
+    code: 'P',
+    permissions: ['masterdata.product.view'],
   },
   {
-    title: '往来单位',
-    detail: '客户、供应商、联系人、结算方式与客户专属价。价格字段按字段策略投影。',
-    tag: 'partners',
+    key: 'partners',
+    label: '客户供应商',
+    code: 'C',
+    permissions: ['masterdata.partner.view'],
   },
   {
-    title: '仓库与库位',
-    detail: '仓库、库位、默认收发仓。库存查询与调拨将直接消费这里的范围配置。',
-    tag: 'warehouse',
+    key: 'warehouses',
+    label: '仓库',
+    code: 'W',
+    permissions: ['masterdata.warehouse.view'],
   },
   {
-    title: '计量单位与分类',
-    detail: '单位组、换算比例、商品分类树。单位切换时的数量换算由服务端规则裁决。',
-    tag: 'uom',
+    key: 'foundation',
+    label: '单位与分类',
+    code: 'U',
+    permissions: ['masterdata.unit.view', 'masterdata.category.view'],
   },
 ];
+
+const route = useRoute();
+const router = useRouter();
+const capabilities = useCapabilitiesStore();
+
+const visibleTabs = computed(() =>
+  tabs.filter((tab) => capabilities.canAny(tab.permissions)),
+);
+
+const activeTab = computed<TabKey>(() => {
+  const requested = typeof route.query.tab === 'string' ? route.query.tab : '';
+  const match = visibleTabs.value.find((tab) => tab.key === requested);
+  return match?.key ?? visibleTabs.value[0]?.key ?? 'products';
+});
+
+const activeDefinition = computed(
+  () => tabs.find((tab) => tab.key === activeTab.value) ?? tabs[0],
+);
+
+watch(
+  () => [route.query.tab, visibleTabs.value.length] as const,
+  () => {
+    const requested = typeof route.query.tab === 'string' ? route.query.tab : '';
+    if (!requested) {
+      return;
+    }
+    const allowed = visibleTabs.value.some((tab) => tab.key === requested);
+    if (!allowed && visibleTabs.value.length > 0) {
+      void router.replace({ query: { tab: visibleTabs.value[0].key } });
+    }
+  },
+  { immediate: true },
+);
+
+function selectTab(key: TabKey): void {
+  if (key === activeTab.value) {
+    return;
+  }
+  void router.replace({ query: { tab: key } });
+}
 </script>
 
 <template>
-  <PlaceholderPage
-    eyebrow="MASTER DATA / FOUNDATION"
-    title="主数据"
-    description="商品、往来单位、仓库与单位是所有单据的基础。M0 先落页面入口、权限边界与交互骨架。"
-    :items="items"
-  >
-    <div class="master-note">
-      <span class="tag">API</span>
-      <p>
-        计划端点：<code>/api/v1/products</code>、<code>/partners</code>、
-        <code>/warehouses</code>、<code>/units</code>。
-        当前页面不发送伪造数据，接入后由领域列表组件替换。
-      </p>
+  <section class="workspace-page">
+    <PageHeader
+      eyebrow="MASTER DATA / FOUNDATION"
+      title="主数据"
+      description="商品、客户供应商、仓库与单位分类是所有单据的基础。价格字段按服务端字段策略投影。"
+    >
+      <template #actions>
+        <span class="status-pill status-pill--info">
+          {{ activeDefinition?.label ?? '—' }}
+        </span>
+      </template>
+    </PageHeader>
+
+    <div v-if="visibleTabs.length === 0" class="state-block state-block--error">
+      <strong>没有主数据查看权限</strong>
+      <p>当前账号缺少商品、往来单位、仓库或单位分类的查看权限，请联系管理员。</p>
     </div>
-  </PlaceholderPage>
+
+    <template v-else>
+      <nav class="workspace-tabs" aria-label="主数据分组">
+        <button
+          v-for="tab in visibleTabs"
+          :key="tab.key"
+          type="button"
+          class="workspace-tab"
+          :class="{ 'is-active': tab.key === activeTab }"
+          @click="selectTab(tab.key)"
+        >
+          {{ tab.label }}
+        </button>
+      </nav>
+
+      <ProductsTab v-if="activeTab === 'products'" />
+      <PartnersTab v-else-if="activeTab === 'partners'" />
+      <WarehousesTab v-else-if="activeTab === 'warehouses'" />
+      <UnitsCategoriesTab v-else-if="activeTab === 'foundation'" />
+    </template>
+  </section>
 </template>
-
-<style scoped>
-.master-note {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  margin-top: 18px;
-  padding: 15px 18px;
-  border-left: 2px solid var(--flow-blue);
-  background: var(--info-wash);
-}
-
-.master-note p {
-  margin: 0;
-  color: var(--ink-muted);
-  font-size: 0.72rem;
-  line-height: 1.65;
-}
-
-code {
-  padding: 1px 5px;
-  border-radius: 3px;
-  background: rgba(26, 95, 180, 0.08);
-  color: var(--flow-blue);
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-}
-</style>

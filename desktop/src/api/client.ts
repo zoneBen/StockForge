@@ -19,17 +19,35 @@ import type {
   ApiErrorPayload,
   AuthStatus,
   Capabilities,
+  Category,
+  CreateCategoryInput,
+  CreateUnitInput,
+  DocumentDetail,
+  DocumentInput,
   DocumentListParams,
   DocumentSummary,
   DocumentType,
   DocumentTypeSummary,
   Envelope,
   FieldError,
+  LedgerListParams,
+  LedgerRow,
   LoginResult,
   MeResult,
   PaginatedResult,
+  Partner,
+  PartnerInput,
+  PartnerListParams,
+  Product,
+  ProductInput,
+  ProductListParams,
   RefreshResult,
+  StockListParams,
+  StockRow,
   SystemInfo,
+  Unit,
+  Warehouse,
+  WarehouseInput,
 } from './types';
 
 const API_PREFIX = '/api/v1';
@@ -238,36 +256,291 @@ export async function getDocumentType(docType: string): Promise<DocumentType> {
   });
 }
 
+/* ------------------------------------------------------------------ */
+/* Documents (M1: purchase receipts)                                  */
+/* ------------------------------------------------------------------ */
+
 export async function listDocuments(
   params: DocumentListParams,
 ): Promise<PaginatedResult<DocumentSummary>> {
-  const query: Record<string, string> = {
-    page: String(params.page ?? 1),
-    page_size: String(params.pageSize ?? 20),
-  };
-  if (params.docType) {
-    query.doc_type = params.docType;
-  }
-  if (params.status) {
-    query.status = params.status;
-  }
-  if (params.q?.trim()) {
-    query.q = params.q.trim();
-  }
+  const query = paginationQuery(params.page, params.pageSize);
+  addQuery(query, 'doc_type', params.docType);
+  addQuery(query, 'status', params.status);
+  addQuery(query, 'partner_id', params.partnerId);
+  addQuery(query, 'warehouse_id', params.warehouseId);
+  addQuery(query, 'from', params.from);
+  addQuery(query, 'to', params.to);
+  addQuery(query, 'q', params.q?.trim());
 
+  return requestPage<DocumentSummary>(`${API_PREFIX}/documents`, query);
+}
+
+export async function getDocument(id: string): Promise<DocumentDetail> {
+  return requestData<DocumentDetail>({
+    method: 'GET',
+    path: `${API_PREFIX}/documents/${encodeURIComponent(id)}`,
+  });
+}
+
+export async function createDocument(input: DocumentInput): Promise<DocumentDetail> {
+  return requestData<DocumentDetail>({
+    method: 'POST',
+    path: `${API_PREFIX}/documents`,
+    body: input,
+    idempotencyKey: idempotencyKey('doc-create'),
+  });
+}
+
+export async function updateDocument(
+  id: string,
+  input: DocumentInput,
+): Promise<DocumentDetail> {
+  return requestData<DocumentDetail>({
+    method: 'PUT',
+    path: `${API_PREFIX}/documents/${encodeURIComponent(id)}`,
+    body: input,
+  });
+}
+
+export type DocumentTransition = 'submit' | 'approve' | 'unapprove' | 'void';
+
+export async function transitionDocument(
+  id: string,
+  action: DocumentTransition,
+): Promise<DocumentDetail> {
+  return requestData<DocumentDetail>({
+    method: 'POST',
+    path: `${API_PREFIX}/documents/${encodeURIComponent(id)}/${action}`,
+    idempotencyKey: idempotencyKey(`doc-${action}`),
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Master data                                                        */
+/* ------------------------------------------------------------------ */
+
+export async function listUnits(
+  params: { page?: number; pageSize?: number } = {},
+): Promise<PaginatedResult<Unit>> {
+  return requestPage<Unit>(
+    `${API_PREFIX}/units`,
+    paginationQuery(params.page, params.pageSize),
+  );
+}
+
+export async function createUnit(input: CreateUnitInput): Promise<Unit> {
+  return requestData<Unit>({
+    method: 'POST',
+    path: `${API_PREFIX}/units`,
+    body: input,
+  });
+}
+
+export async function listCategories(
+  params: { page?: number; pageSize?: number } = {},
+): Promise<PaginatedResult<Category>> {
+  return requestPage<Category>(
+    `${API_PREFIX}/categories`,
+    paginationQuery(params.page, params.pageSize),
+  );
+}
+
+export async function createCategory(
+  input: CreateCategoryInput,
+): Promise<Category> {
+  return requestData<Category>({
+    method: 'POST',
+    path: `${API_PREFIX}/categories`,
+    body: input,
+  });
+}
+
+export async function listWarehouses(
+  params: { page?: number; pageSize?: number } = {},
+): Promise<PaginatedResult<Warehouse>> {
+  return requestPage<Warehouse>(
+    `${API_PREFIX}/warehouses`,
+    paginationQuery(params.page, params.pageSize),
+  );
+}
+
+export async function createWarehouse(input: WarehouseInput): Promise<Warehouse> {
+  return requestData<Warehouse>({
+    method: 'POST',
+    path: `${API_PREFIX}/warehouses`,
+    body: input,
+  });
+}
+
+export async function updateWarehouse(
+  id: string,
+  input: WarehouseInput,
+): Promise<Warehouse> {
+  return requestData<Warehouse>({
+    method: 'PUT',
+    path: `${API_PREFIX}/warehouses/${encodeURIComponent(id)}`,
+    body: input,
+  });
+}
+
+export async function listPartners(
+  params: PartnerListParams = {},
+): Promise<PaginatedResult<Partner>> {
+  const query = paginationQuery(params.page, params.pageSize);
+  addQuery(query, 'partner_type', params.partnerType);
+  addQuery(query, 'q', params.q?.trim());
+  if (params.enabled !== undefined) {
+    query.enabled = String(params.enabled);
+  }
+  return requestPage<Partner>(`${API_PREFIX}/partners`, query);
+}
+
+export async function createPartner(input: PartnerInput): Promise<Partner> {
+  return requestData<Partner>({
+    method: 'POST',
+    path: `${API_PREFIX}/partners`,
+    body: input,
+  });
+}
+
+export async function updatePartner(
+  id: string,
+  input: PartnerInput,
+): Promise<Partner> {
+  return requestData<Partner>({
+    method: 'PUT',
+    path: `${API_PREFIX}/partners/${encodeURIComponent(id)}`,
+    body: input,
+  });
+}
+
+export async function listProducts(
+  params: ProductListParams = {},
+): Promise<PaginatedResult<Product>> {
+  const query = paginationQuery(params.page, params.pageSize);
+  addQuery(query, 'q', params.q?.trim());
+  addQuery(query, 'category_id', params.categoryId);
+  if (params.enabled !== undefined) {
+    query.enabled = String(params.enabled);
+  }
+  return requestPage<Product>(`${API_PREFIX}/products`, query);
+}
+
+export async function getProduct(id: string): Promise<Product> {
+  return requestData<Product>({
+    method: 'GET',
+    path: `${API_PREFIX}/products/${encodeURIComponent(id)}`,
+  });
+}
+
+export async function createProduct(input: ProductInput): Promise<Product> {
+  return requestData<Product>({
+    method: 'POST',
+    path: `${API_PREFIX}/products`,
+    body: input,
+  });
+}
+
+export async function updateProduct(
+  id: string,
+  input: ProductInput,
+): Promise<Product> {
+  return requestData<Product>({
+    method: 'PUT',
+    path: `${API_PREFIX}/products/${encodeURIComponent(id)}`,
+    body: input,
+  });
+}
+
+export async function searchProducts(params: {
+  q?: string;
+  barcode?: string;
+}): Promise<Product[]> {
+  const query: Record<string, string> = {};
+  addQuery(query, 'q', params.q?.trim());
+  addQuery(query, 'barcode', params.barcode?.trim());
   const envelope = await requestEnvelope<unknown>({
     method: 'GET',
-    path: `${API_PREFIX}/documents`,
+    path: `${API_PREFIX}/products/search`,
     query,
   });
+  return extractCollection(envelope.data) as Product[];
+}
 
-  const items = extractCollection(envelope.data).filter(isDocumentSummary);
+/* ------------------------------------------------------------------ */
+/* Inventory                                                          */
+/* ------------------------------------------------------------------ */
+
+export async function listStock(
+  params: StockListParams = {},
+): Promise<PaginatedResult<StockRow>> {
+  const query = paginationQuery(params.page, params.pageSize);
+  addQuery(query, 'product_id', params.productId);
+  addQuery(query, 'warehouse_id', params.warehouseId);
+  addQuery(query, 'q', params.q?.trim());
+  return requestPage<StockRow>(`${API_PREFIX}/inventory/stock`, query);
+}
+
+export async function listLedger(
+  params: LedgerListParams = {},
+): Promise<PaginatedResult<LedgerRow>> {
+  const query = paginationQuery(params.page, params.pageSize);
+  addQuery(query, 'product_id', params.productId);
+  addQuery(query, 'warehouse_id', params.warehouseId);
+  addQuery(query, 'from', params.from);
+  addQuery(query, 'to', params.to);
+  addQuery(query, 'doc_type', params.docType);
+  addQuery(query, 'q', params.q?.trim());
+  return requestPage<LedgerRow>(`${API_PREFIX}/inventory/ledger`, query);
+}
+
+/* ------------------------------------------------------------------ */
+/* Shared request helpers                                             */
+/* ------------------------------------------------------------------ */
+
+async function requestPage<T>(
+  path: string,
+  query: Record<string, string>,
+): Promise<PaginatedResult<T>> {
+  const envelope = await requestEnvelope<unknown>({
+    method: 'GET',
+    path,
+    query,
+  });
+  const items = Array.isArray(envelope.data)
+    ? (envelope.data as T[])
+    : (extractCollection(envelope.data) as T[]);
   return {
     items,
     total: numberValue(envelope.meta?.total) ?? items.length,
-    page: numberValue(envelope.meta?.page) ?? params.page ?? 1,
-    pageSize: numberValue(envelope.meta?.page_size) ?? params.pageSize ?? 20,
+    page: numberValue(envelope.meta?.page) ?? 1,
+    pageSize: numberValue(envelope.meta?.page_size) ?? (items.length || 20),
   };
+}
+
+function paginationQuery(page?: number, pageSize?: number): Record<string, string> {
+  return {
+    page: String(page && page > 0 ? page : 1),
+    page_size: String(pageSize && pageSize > 0 ? pageSize : 20),
+  };
+}
+
+function addQuery(
+  query: Record<string, string>,
+  key: string,
+  value: string | undefined,
+): void {
+  if (value !== undefined && value !== '') {
+    query[key] = value;
+  }
+}
+
+function idempotencyKey(prefix: string): string {
+  const random =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  return `${prefix}-${random}`;
 }
 
 export async function getSystemInfo(): Promise<SystemInfo> {
@@ -404,10 +677,6 @@ function isDocumentTypeSummary(value: unknown): value is DocumentTypeSummary {
     typeof value.doc_type === 'string' &&
     typeof value.name === 'string'
   );
-}
-
-function isDocumentSummary(value: unknown): value is DocumentSummary {
-  return isRecord(value) && typeof value.id === 'string';
 }
 
 function parseDetails(value: unknown): FieldError[] {

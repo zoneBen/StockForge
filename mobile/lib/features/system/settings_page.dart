@@ -143,7 +143,7 @@ class SettingsPage extends ConsumerWidget {
         ),
         const SizedBox(height: 12),
         Text(
-          'StockForge M0 · 移动端骨架',
+          'StockForge M1 · 移动端',
           textAlign: TextAlign.center,
           style: theme.textTheme.bodySmall?.copyWith(
             color: scheme.onSurfaceVariant,
@@ -158,7 +158,7 @@ class SettingsPage extends ConsumerWidget {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('退出登录'),
-        content: const Text('退出后需要重新输入账号密码。未提交草稿的处理将在 M1 接入。'),
+        content: const Text('退出后需要重新输入账号密码，未提交的编辑内容将丢失。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),

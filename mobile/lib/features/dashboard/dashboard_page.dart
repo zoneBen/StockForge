@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
 import '../../core/auth/session_controller.dart';
+import '../../core/permissions/permissions.dart';
 
 class DashboardPage extends ConsumerWidget {
   const DashboardPage({super.key});
@@ -15,6 +16,9 @@ class DashboardPage extends ConsumerWidget {
     final roles = capabilities?.user.roles ?? const <String>[];
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final canPurchase = session.can(Perm.purchaseReceiptView);
+    final canStock = session.can(Perm.stockView);
+    final canMasterData = Perm.masterDataView.any(session.can);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
@@ -26,7 +30,7 @@ class DashboardPage extends ConsumerWidget {
           theme: theme,
         ),
         const SizedBox(height: 22),
-        _SectionTitle(title: '快捷入口', caption: 'M0 骨架'),
+        _SectionTitle(title: '快捷入口', caption: 'M1 移动端'),
         const SizedBox(height: 12),
         GridView.count(
           crossAxisCount: 2,
@@ -37,26 +41,28 @@ class DashboardPage extends ConsumerWidget {
           physics: const NeverScrollableScrollPhysics(),
           children: [
             _QuickActionCard(
-              icon: Icons.add_box_outlined,
-              title: '开单 / 编辑',
-              caption: '元数据驱动单据',
+              icon: Icons.receipt_long_outlined,
+              title: '采购入库',
+              caption: canPurchase ? '开单 / 提审 / 审核' : '无查看权限',
               accent: scheme.primary,
-              onTap: () => context.go('/documents'),
+              locked: !canPurchase,
+              onTap: canPurchase ? () => context.go('/documents') : null,
             ),
             _QuickActionCard(
               icon: Icons.inventory_2_outlined,
               title: '库存查询',
-              caption: '库存与台账',
+              caption: canStock ? '余额与台账' : '无库存权限',
               accent: scheme.tertiary,
-              onTap: () => context.go('/inventory'),
+              locked: !canStock,
+              onTap: canStock ? () => context.go('/inventory') : null,
             ),
             _QuickActionCard(
-              icon: Icons.qr_code_scanner,
-              title: '扫码开单',
-              caption: '连续扫码录入',
+              icon: Icons.dataset_outlined,
+              title: '主数据',
+              caption: canMasterData ? '商品 / 伙伴 / 仓库' : '无主数据权限',
               accent: scheme.secondary,
-              badge: 'M1',
-              onTap: null,
+              locked: !canMasterData,
+              onTap: canMasterData ? () => context.go('/masterdata') : null,
             ),
             _QuickActionCard(
               icon: Icons.tune_outlined,
@@ -79,40 +85,47 @@ class DashboardPage extends ConsumerWidget {
         ),
         const SizedBox(height: 16),
         Card(
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: scheme.secondaryContainer,
-                    borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            onTap: canPurchase ? () => context.go('/documents') : null,
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: scheme.secondaryContainer,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(
+                      Icons.event_note_outlined,
+                      color: scheme.onSecondaryContainer,
+                    ),
                   ),
-                  child: Icon(
-                    Icons.event_note_outlined,
-                    color: scheme.onSecondaryContainer,
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('待办与最近单据', style: theme.textTheme.titleMedium),
-                      const SizedBox(height: 4),
-                      Text(
-                        'M1 接入 /api/v1/documents 后，这里显示待审核、待提交与最近编辑。',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                          height: 1.4,
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('采购入库工作台', style: theme.textTheme.titleMedium),
+                        const SizedBox(height: 4),
+                        Text(
+                          canPurchase
+                              ? '按状态筛选、搜索单号，进入单据可编辑明细、提交与审核。'
+                              : '当前账号没有采购入库查看权限。',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                            height: 1.4,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                  if (canPurchase)
+                    Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+                ],
+              ),
             ),
           ),
         ),
@@ -181,7 +194,7 @@ class _HeroCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: const Text(
-                        'M0 移动端骨架',
+                        'M1 移动端',
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: 11,
@@ -255,7 +268,7 @@ class _QuickActionCard extends StatelessWidget {
     required this.title,
     required this.caption,
     required this.accent,
-    this.badge,
+    this.locked = false,
     this.onTap,
   });
 
@@ -263,71 +276,55 @@ class _QuickActionCard extends StatelessWidget {
   final String title;
   final String caption;
   final Color accent;
-  final String? badge;
+  final bool locked;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return Card(
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(15),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(icon, size: 20, color: accent),
-                  ),
-                  const Spacer(),
-                  if (badge != null)
+    return Opacity(
+      opacity: locked ? 0.62 : 1,
+      child: Card(
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(15),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 3,
-                      ),
+                      width: 38,
+                      height: 38,
                       decoration: BoxDecoration(
-                        color: scheme.surfaceContainerHigh,
-                        borderRadius: BorderRadius.circular(6),
+                        color: accent.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Text(
-                        badge!,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    )
-                  else
+                      child: Icon(icon, size: 20, color: accent),
+                    ),
+                    const Spacer(),
                     Icon(
-                      Icons.arrow_outward,
+                      locked ? Icons.lock_outline : Icons.arrow_outward,
                       size: 16,
                       color: scheme.onSurfaceVariant,
                     ),
-                ],
-              ),
-              const Spacer(),
-              Text(title, style: theme.textTheme.titleMedium),
-              const SizedBox(height: 2),
-              Text(
-                caption,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
+                  ],
                 ),
-              ),
-            ],
+                const Spacer(),
+                Text(title, style: theme.textTheme.titleMedium),
+                const SizedBox(height: 2),
+                Text(
+                  caption,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

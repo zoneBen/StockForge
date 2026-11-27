@@ -1,0 +1,259 @@
+import 'json_utils.dart';
+
+/// `GET /api/v1/units` item.
+class UnitOfMeasure {
+  const UnitOfMeasure({
+    required this.id,
+    required this.name,
+    required this.decimals,
+  });
+
+  final String id;
+  final String name;
+  final int decimals;
+
+  factory UnitOfMeasure.fromJson(Object? json) {
+    final map = asJsonMap(json) ?? const <String, dynamic>{};
+    return UnitOfMeasure(
+      id: asJsonString(map['id']),
+      name: asJsonString(map['name']),
+      decimals: asJsonInt(map['decimals']),
+    );
+  }
+}
+
+/// `GET /api/v1/categories` item.
+class Category {
+  const Category({
+    required this.id,
+    required this.name,
+    this.parentId,
+    this.sortNo = 0,
+  });
+
+  final String id;
+  final String name;
+  final String? parentId;
+  final int sortNo;
+
+  factory Category.fromJson(Object? json) {
+    final map = asJsonMap(json) ?? const <String, dynamic>{};
+    return Category(
+      id: asJsonString(map['id']),
+      name: asJsonString(map['name']),
+      parentId: asJsonStringOrNull(map['parent_id']),
+      sortNo: asJsonInt(map['sort_no']),
+    );
+  }
+}
+
+/// `GET /api/v1/warehouses` item.
+class Warehouse {
+  const Warehouse({
+    required this.id,
+    required this.code,
+    required this.name,
+    this.address,
+    this.isDefault = false,
+    this.enabled = true,
+  });
+
+  final String id;
+  final String code;
+  final String name;
+  final String? address;
+  final bool isDefault;
+  final bool enabled;
+
+  factory Warehouse.fromJson(Object? json) {
+    final map = asJsonMap(json) ?? const <String, dynamic>{};
+    return Warehouse(
+      id: asJsonString(map['id']),
+      code: asJsonString(map['code']),
+      name: asJsonString(map['name']),
+      address: asJsonStringOrNull(map['address']),
+      isDefault: asJsonBool(map['is_default']),
+      enabled: asJsonBool(map['enabled'], fallback: true),
+    );
+  }
+}
+
+/// `GET /api/v1/partners` item (customer / supplier / both).
+class Partner {
+  const Partner({
+    required this.id,
+    required this.code,
+    required this.name,
+    required this.partnerType,
+    this.enabled = true,
+    this.contact,
+    this.phone,
+    this.address,
+    this.taxNo,
+    this.bankName,
+    this.bankAccount,
+    this.creditLimit,
+    this.paymentDays = 0,
+  });
+
+  final String id;
+  final String code;
+  final String name;
+  final String partnerType;
+  final bool enabled;
+  final String? contact;
+  final String? phone;
+  final String? address;
+  final String? taxNo;
+  final String? bankName;
+  final String? bankAccount;
+  final String? creditLimit;
+  final int paymentDays;
+
+  bool get isSupplier => partnerType == 'SUPPLIER' || partnerType == 'BOTH';
+  bool get isCustomer => partnerType == 'CUSTOMER' || partnerType == 'BOTH';
+
+  String get typeLabel => switch (partnerType) {
+    'SUPPLIER' => '供应商',
+    'CUSTOMER' => '客户',
+    'BOTH' => '客户/供应商',
+    _ => partnerType,
+  };
+
+  factory Partner.fromJson(Object? json) {
+    final map = asJsonMap(json) ?? const <String, dynamic>{};
+    return Partner(
+      id: asJsonString(map['id']),
+      code: asJsonString(map['code']),
+      name: asJsonString(map['name']),
+      partnerType: asJsonString(map['partner_type']),
+      enabled: asJsonBool(map['enabled'], fallback: true),
+      contact: asJsonStringOrNull(map['contact']),
+      phone: asJsonStringOrNull(map['phone']),
+      address: asJsonStringOrNull(map['address']),
+      taxNo: asJsonStringOrNull(map['tax_no']),
+      bankName: asJsonStringOrNull(map['bank_name']),
+      bankAccount: asJsonStringOrNull(map['bank_account']),
+      creditLimit: asJsonStringOrNull(map['credit_limit']),
+      paymentDays: asJsonInt(map['payment_days']),
+    );
+  }
+}
+
+/// `GET /api/v1/products` / `/products/search` item.
+class UnitConversion {
+  const UnitConversion({
+    required this.unitId,
+    required this.unitName,
+    required this.ratioToBase,
+  });
+
+  final String unitId;
+  final String unitName;
+  final String ratioToBase;
+
+  factory UnitConversion.fromJson(Object? json) {
+    final map = asJsonMap(json) ?? const <String, dynamic>{};
+    return UnitConversion(
+      unitId: asJsonString(map['unit_id']),
+      unitName: asJsonString(map['unit_name']),
+      ratioToBase: asJsonString(map['ratio_to_base']),
+    );
+  }
+}
+
+class Product {
+  const Product({
+    required this.id,
+    required this.code,
+    required this.name,
+    this.categoryId,
+    this.categoryName,
+    this.productType = '',
+    this.baseUnitId = '',
+    this.baseUnitName = '',
+    this.brand,
+    this.model,
+    this.spec,
+    this.barcodeDefault,
+    this.trackBatch = false,
+    this.trackSerial = false,
+    this.shelfLifeDays,
+    this.lowSafeStock,
+    this.highSafeStock,
+    this.enabled = true,
+    this.defaultSkuId = '',
+    this.purchasePrice,
+    this.retailPrice,
+    this.wholesalePrice,
+    this.minPrice,
+    this.unitConversions = const <UnitConversion>[],
+  });
+
+  final String id;
+  final String code;
+  final String name;
+  final String? categoryId;
+  final String? categoryName;
+  final String productType;
+  final String baseUnitId;
+  final String baseUnitName;
+  final String? brand;
+  final String? model;
+  final String? spec;
+  final String? barcodeDefault;
+  final bool trackBatch;
+  final bool trackSerial;
+  final int? shelfLifeDays;
+  final String? lowSafeStock;
+  final String? highSafeStock;
+  final bool enabled;
+  final String defaultSkuId;
+  final String? purchasePrice;
+  final String? retailPrice;
+  final String? wholesalePrice;
+  final String? minPrice;
+  final List<UnitConversion> unitConversions;
+
+  String get typeLabel => switch (productType) {
+    'RAW' => '原材料',
+    'SEMI' => '半成品',
+    'FINISHED' => '成品',
+    'SERVICE' => '服务',
+    _ => productType.isEmpty ? '未分类' : productType,
+  };
+
+  bool get hasBatchTracking => trackBatch;
+
+  factory Product.fromJson(Object? json) {
+    final map = asJsonMap(json) ?? const <String, dynamic>{};
+    return Product(
+      id: asJsonString(map['id']),
+      code: asJsonString(map['code']),
+      name: asJsonString(map['name']),
+      categoryId: asJsonStringOrNull(map['category_id']),
+      categoryName: asJsonStringOrNull(map['category_name']),
+      productType: asJsonString(map['product_type']),
+      baseUnitId: asJsonString(map['base_unit_id']),
+      baseUnitName: asJsonString(map['base_unit_name']),
+      brand: asJsonStringOrNull(map['brand']),
+      model: asJsonStringOrNull(map['model']),
+      spec: asJsonStringOrNull(map['spec']),
+      barcodeDefault: asJsonStringOrNull(map['barcode_default']),
+      trackBatch: asJsonBool(map['track_batch']),
+      trackSerial: asJsonBool(map['track_serial']),
+      shelfLifeDays: asJsonIntOrNull(map['shelf_life_days']),
+      lowSafeStock: asJsonStringOrNull(map['low_safe_stock']),
+      highSafeStock: asJsonStringOrNull(map['high_safe_stock']),
+      enabled: asJsonBool(map['enabled'], fallback: true),
+      defaultSkuId: asJsonString(map['default_sku_id']),
+      purchasePrice: asJsonStringOrNull(map['purchase_price']),
+      retailPrice: asJsonStringOrNull(map['retail_price']),
+      wholesalePrice: asJsonStringOrNull(map['wholesale_price']),
+      minPrice: asJsonStringOrNull(map['min_price']),
+      unitConversions: List<UnitConversion>.unmodifiable(
+        asJsonList(map['unit_conversions']).map(UnitConversion.fromJson),
+      ),
+    );
+  }
+}

@@ -20,7 +20,11 @@ import (
 	"stockforge/server/internal/core/database"
 	"stockforge/server/internal/core/idgen"
 	"stockforge/server/internal/core/logging"
+	"stockforge/server/internal/demo"
 	"stockforge/server/internal/modules/identity"
+	"stockforge/server/internal/modules/inventory"
+	"stockforge/server/internal/modules/masterdata"
+	"stockforge/server/internal/modules/purchasing"
 )
 
 // Set by GoReleaser via -ldflags.
@@ -43,6 +47,7 @@ func run(args []string) error {
 	configPath := fs.String("config", "", "path to YAML config (env overrides still apply)")
 	dumpOpenAPI := fs.Bool("dump-openapi", false, "write api/openapi.json and exit (no database required)")
 	migrateOnly := fs.Bool("migrate-only", false, "run embedded migrations and exit")
+	seedDemo := fs.Bool("seed-demo", false, "seed demo master data and a warehouse user before starting")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -109,6 +114,11 @@ func run(args []string) error {
 	if err := identity.Seed(rootCtx, db, ids, logger); err != nil {
 		return err
 	}
+	if *seedDemo {
+		if err := demo.Run(rootCtx, db, ids, logger); err != nil {
+			return err
+		}
+	}
 
 	jwt, err := authx.NewJWTManager(authx.JWTConfig{
 		Secret:     cfg.Auth.JWTSecret,
@@ -127,6 +137,17 @@ func run(args []string) error {
 		PermissionVersion: 1,
 	})
 
+	masterDataService := masterdata.NewService(masterdata.NewStore(db, ids, clock.System{}))
+	inventoryStore := inventory.NewStore(db)
+	inventoryPosting := inventory.NewPostingService(db, ids, clock.System{})
+	inventoryService := inventory.NewService(inventoryStore)
+	purchasingService := purchasing.NewService(
+		purchasing.NewStore(db, ids, clock.System{}),
+		masterDataService,
+		inventoryPosting,
+		clock.System{},
+	)
+
 	a := app.Build(app.Options{
 		Config:            cfg,
 		Logger:            logger,
@@ -134,6 +155,9 @@ func run(args []string) error {
 		JWT:               jwt,
 		CapabilityLoader:  identityService,
 		Identity:          identityService,
+		MasterData:        masterDataService,
+		Inventory:         inventoryService,
+		Purchasing:        purchasingService,
 		ServerVersion:     cfg.App.ServerVersion,
 		MinClientVersions: cfg.App.MinClientVersions,
 	})

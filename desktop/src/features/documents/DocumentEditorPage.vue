@@ -1,209 +1,326 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { RouterLink, useRoute } from 'vue-router';
-import { Button } from 'ant-design-vue';
+import { RouterLink } from 'vue-router';
 import PageHeader from '@/components/PageHeader.vue';
-import MetadataField from './MetadataField.vue';
-import { errorMessage, getDocumentType } from '@/api/client';
-import type {
-  DocumentField,
-  DocumentFieldValue,
-  DocumentType,
-} from '@/api/types';
+import ReceiptLinesEditor from './ReceiptLinesEditor.vue';
+import { useReceiptEditor } from './useReceiptEditor';
+import { useCapabilitiesStore } from '@/stores/capabilities';
+import {
+  documentStatusLabel,
+  documentStatusTone,
+} from './documentModel';
+import type { DocumentTransition } from '@/api/client';
+import type { Partner, Warehouse } from '@/api/types';
 
-const route = useRoute();
+const capabilities = useCapabilitiesStore();
+const editor = useReceiptEditor();
+const {
+  form,
+  metadata,
+  products,
+  loading,
+  loadError,
+  optionsError,
+  saving,
+  busyAction,
+  formError,
+  validationErrors,
+  fieldErrors,
+  notice,
+  noticeTone,
+  conflict,
+  priceMasked,
+  editable,
+  supplierOptions,
+  warehouseOptions,
+  title,
+  subtitle,
+  load,
+  setLines,
+  saveDraft,
+  runTransition,
+  reload,
+  dismissNotice,
+  dismissConflict,
+  metaLabel,
+} = editor;
 
-const metadata = ref<DocumentType | null>(null);
-const headerValues = ref<Record<string, DocumentFieldValue>>({});
-const lineValues = ref<Record<string, DocumentFieldValue>[]>([]);
-const loading = ref(true);
-const loadError = ref<string | null>(null);
-const dirty = ref(false);
-const actionNotice = ref<string | null>(null);
+const pendingAction = ref<DocumentTransition | null>(null);
 
-const docType = computed(() => {
-  const value = route.params.docType;
-  return typeof value === 'string' ? value : '';
-});
-const documentId = computed(() => {
-  const value = route.params.documentId;
-  return typeof value === 'string' ? value : null;
-});
-const isCreate = computed(() => !documentId.value);
-const title = computed(() => metadata.value?.name ?? '单据编辑器');
-const headerFields = computed<DocumentField[]>(() => metadata.value?.header_fields ?? []);
-const customFields = computed<DocumentField[]>(() => metadata.value?.custom_fields ?? []);
-const lineFields = computed<DocumentField[]>(() => metadata.value?.line_fields ?? []);
-const lineTableWidth = computed(() =>
-  `${Math.max(760, lineFields.value.length * 190 + 90)}px`,
+const canCreate = computed(() =>
+  capabilities.can('purchasing.purchase_receipt.create'),
 );
-const subtitle = computed(() => {
-  if (!metadata.value) {
-    return '正在读取 document-type 元数据。';
+const canEdit = computed(() =>
+  capabilities.can('purchasing.purchase_receipt.edit'),
+);
+const canApprove = computed(() =>
+  capabilities.can('purchasing.purchase_receipt.approve'),
+);
+const canVoid = computed(() =>
+  capabilities.can('purchasing.purchase_receipt.void'),
+);
+
+const status = computed(() => form.value.status);
+const isCreate = computed(() => !form.value.id);
+const canSave = computed(() => {
+  if (!editable.value) {
+    return false;
   }
-  return `模板 v${metadata.value.schema_version} · 库存影响 ${metadata.value.inventory_effect} · ${
-    isCreate.value ? '新建草稿' : `单据 ${documentId.value}`
-  }`;
+  return isCreate.value ? canCreate.value : canEdit.value;
+});
+const showSubmit = computed(
+  () => status.value === 'DRAFT' && Boolean(form.value.id) && canEdit.value,
+);
+const showApprove = computed(
+  () => status.value === 'SUBMITTED' && canApprove.value,
+);
+const showUnapprove = computed(
+  () => status.value === 'APPROVED' && canApprove.value,
+);
+const showVoid = computed(
+  () =>
+    Boolean(form.value.id) &&
+    ['DRAFT', 'SUBMITTED', 'APPROVED'].includes(status.value) &&
+    canVoid.value,
+);
+const busy = computed(() => saving.value || busyAction.value !== null);
+const actionInFlight = computed(() => busyAction.value !== null);
+
+const partnerSelectOptions = computed<Partner[]>(() => {
+  const options = [...supplierOptions.value];
+  if (form.value.partner_id && !options.some((item) => item.id === form.value.partner_id)) {
+    options.push({
+      id: form.value.partner_id,
+      code: '',
+      name: '当前供应商',
+      partner_type: 'SUPPLIER',
+      enabled: true,
+      contact: null,
+      phone: null,
+      address: null,
+      tax_no: null,
+      bank_name: null,
+      bank_account: null,
+      credit_limit: '0',
+      payment_days: 0,
+    });
+  }
+  return options;
 });
 
-const ACTION_LABELS: Record<string, string> = {
-  save_draft: '保存草稿',
-  submit: '提交',
-  approve: '审核',
-  unapprove: '反审核',
-  void: '作废',
-  print: '打印 / 预览',
-};
+const warehouseSelectOptions = computed<Warehouse[]>(() => {
+  const options = [...warehouseOptions.value];
+  if (
+    form.value.warehouse_id &&
+    !options.some((item) => item.id === form.value.warehouse_id)
+  ) {
+    options.push({
+      id: form.value.warehouse_id,
+      code: '',
+      name: '当前仓库',
+      address: null,
+      is_default: false,
+      enabled: true,
+    });
+  }
+  return options;
+});
+
+const confirmMessage = computed(() => {
+  switch (pendingAction.value) {
+    case 'approve':
+      return '审核后将写入库存台账，并使单据进入已审核状态。确认审核？';
+    case 'unapprove':
+      return '反审核将冲销已写入的库存台账，并把单据退回草稿。确认反审核？';
+    case 'void':
+      return '作废后不可恢复；如果单据已审核，库存会被冲销。确认作废？';
+    default:
+      return '';
+  }
+});
 
 onMounted(load);
 
-async function load(): Promise<void> {
-  loading.value = true;
-  loadError.value = null;
-  actionNotice.value = null;
-  if (!docType.value) {
-    loadError.value = '路由缺少单据类型（docType）';
-    loading.value = false;
+async function handleSave(): Promise<void> {
+  if (!canSave.value) {
     return;
   }
+  await saveDraft();
+}
 
-  try {
-    const definition = await getDocumentType(docType.value);
-    metadata.value = definition;
-
-    const nextHeader: Record<string, DocumentFieldValue> = { ...definition.defaults };
-    for (const field of [...definition.header_fields, ...definition.custom_fields]) {
-      if (!Object.prototype.hasOwnProperty.call(nextHeader, field.key)) {
-        nextHeader[field.key] = null;
-      }
-    }
-    headerValues.value = nextHeader;
-    lineValues.value = [emptyLine(definition.line_fields)];
-    dirty.value = false;
-  } catch (loadFailure: unknown) {
-    loadError.value = errorMessage(loadFailure);
-  } finally {
-    loading.value = false;
+function requestAction(action: DocumentTransition): void {
+  if (action === 'approve' || action === 'unapprove' || action === 'void') {
+    pendingAction.value = action;
+    return;
   }
+  void runTransition(action);
 }
 
-function emptyLine(fields: DocumentField[]): Record<string, DocumentFieldValue> {
-  const line: Record<string, DocumentFieldValue> = {};
-  for (const field of fields) {
-    line[field.key] = null;
+async function confirmAction(): Promise<void> {
+  const action = pendingAction.value;
+  if (!action) {
+    return;
   }
-  return line;
+  pendingAction.value = null;
+  await runTransition(action);
 }
 
-function updateHeader(key: string, value: DocumentFieldValue): void {
-  headerValues.value = { ...headerValues.value, [key]: value };
-  markDirty();
+function cancelAction(): void {
+  pendingAction.value = null;
 }
 
-function updateLine(index: number, key: string, value: DocumentFieldValue): void {
-  lineValues.value = lineValues.value.map((line, lineIndex) =>
-    lineIndex === index ? { ...line, [key]: value } : line,
-  );
-  markDirty();
-}
-
-function addLine(): void {
-  lineValues.value = [...lineValues.value, emptyLine(lineFields.value)];
-  markDirty();
-}
-
-function removeLine(index: number): void {
-  if (lineValues.value.length <= 1) {
-    lineValues.value = [emptyLine(lineFields.value)];
-  } else {
-    lineValues.value = lineValues.value.filter((_, lineIndex) => lineIndex !== index);
-  }
-  markDirty();
-}
-
-function markDirty(): void {
-  dirty.value = true;
-  actionNotice.value = null;
-}
-
-function actionLabel(action: string): string {
-  return ACTION_LABELS[action] ?? action;
-}
-
-function handleAction(action: string): void {
-  actionNotice.value = `${actionLabel(action)}：M0 占位动作。写接口、校验与状态迁移将在服务端契约就绪后接入。`;
+function fieldError(field: string): string | undefined {
+  return fieldErrors.value.find((item) => item.field === field)?.message;
 }
 </script>
 
 <template>
   <section class="editor-page">
-    <PageHeader eyebrow="DOCUMENT / METADATA DRIVEN" :title="title" :description="subtitle">
+    <PageHeader eyebrow="PURCHASE RECEIPT / DOCUMENT" :title="title" :description="subtitle">
       <template #actions>
         <div class="header-actions">
-          <span v-if="dirty" class="status-pill status-pill--warn">未保存</span>
-          <RouterLink to="/documents" class="back-link">← 返回单据中心</RouterLink>
+          <span class="status-pill" :class="documentStatusTone(status)">
+            {{ documentStatusLabel(status) }}
+          </span>
+          <RouterLink to="/documents" class="back-link">← 返回列表</RouterLink>
         </div>
       </template>
     </PageHeader>
 
     <div v-if="loading" class="state-block">
       <div class="spinner" />
-      <strong>正在读取单据定义</strong>
-      <p>从 /api/v1/meta/document-types 获取表头、明细与动作。</p>
+      <strong>正在加载单据</strong>
+      <p>读取采购入库明细、供应商、仓库与商品选项。</p>
     </div>
 
     <div v-else-if="loadError" class="state-block state-block--error">
-      <strong>单据元数据加载失败</strong>
+      <strong>单据加载失败</strong>
       <p>{{ loadError }}</p>
       <div class="state-actions">
-        <Button @click="load">重新加载</Button>
+        <button type="button" class="ghost-button" @click="load">重新加载</button>
         <RouterLink to="/documents" class="text-link">返回列表</RouterLink>
       </div>
     </div>
 
-    <template v-else-if="metadata">
-      <div class="editor-layout">
+    <template v-else>
+      <div v-if="optionsError" class="inline-warning">
+        <span>部分选项未加载：{{ optionsError }}</span>
+        <button type="button" @click="load">重试</button>
+      </div>
+
+      <div v-if="formError" class="notice-banner notice-banner--error" role="alert">
+        <div>
+          <strong>{{ formError }}</strong>
+          <ul v-if="validationErrors.length">
+            <li v-for="item in validationErrors" :key="item">{{ item }}</li>
+          </ul>
+          <ul v-else-if="fieldErrors.length">
+            <li v-for="item in fieldErrors" :key="`${item.field}-${item.message}`">
+              {{ item.field }}：{{ item.message }}
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div v-if="conflict" class="notice-banner notice-banner--error" role="alert">
+        <div>
+          <strong>版本冲突 / 状态已变化</strong>
+          <span>
+            服务端上的单据已被其他操作修改。可以重新加载服务端最新版本，或保留当前本地修改并稍后另存。
+          </span>
+        </div>
+        <div class="conflict-actions">
+          <button type="button" @click="reload">重新加载</button>
+          <button type="button" @click="dismissConflict">保留本地修改</button>
+        </div>
+      </div>
+
+      <div
+        v-if="notice"
+        class="notice-banner"
+        :class="{
+          'notice-banner--success': noticeTone === 'success',
+          'notice-banner--error': noticeTone === 'error',
+        }"
+        role="status"
+      >
+        <span>{{ notice }}</span>
+        <button type="button" @click="dismissNotice">关闭</button>
+      </div>
+
+      <div class="split-layout">
         <div class="editor-main">
           <section class="panel document-sheet">
             <div class="sheet-head">
               <div>
                 <p class="eyebrow">HEADER / 表头</p>
-                <h2>{{ metadata.name }}</h2>
+                <h2>{{ metadata?.name ?? '采购入库' }}</h2>
               </div>
-              <div class="sheet-head__meta">
-                <span class="tag">{{ metadata.doc_type }}</span>
-                <span class="tag">{{ isCreate ? 'NEW' : 'EDIT' }}</span>
-                <span class="mono">{{ isCreate ? '未编号草稿' : documentId }}</span>
+              <div class="sheet-meta">
+                <span class="tag">{{ form.doc_type }}</span>
+                <span class="tag">{{ isCreate ? 'NEW' : `v${form.version}` }}</span>
+                <span class="mono">{{ form.doc_no || '未编号草稿' }}</span>
               </div>
             </div>
 
-            <div v-if="headerFields.length" class="header-grid">
-              <MetadataField
-                v-for="field in headerFields"
-                :key="field.key"
-                :field="field"
-                :model-value="headerValues[field.key] ?? null"
-                :resource="metadata.doc_type"
-                @update:model-value="(value) => updateHeader(field.key, value)"
-              />
-            </div>
-            <p v-else class="inline-empty">该单据没有表头字段。</p>
-
-            <div v-if="customFields.length" class="custom-fields">
-              <div class="subhead">
-                <span>CUSTOM FIELDS</span>
-                <span>{{ customFields.length }}</span>
-              </div>
-              <div class="header-grid">
-                <MetadataField
-                  v-for="field in customFields"
-                  :key="field.key"
-                  :field="field"
-                  :model-value="headerValues[field.key] ?? null"
-                  :resource="metadata.doc_type"
-                  @update:model-value="(value) => updateHeader(field.key, value)"
+            <div class="form-grid">
+              <label class="form-field">
+                <span>{{ metaLabel('doc_date', '单据日期') }} <em>*</em></span>
+                <input
+                  v-model="form.doc_date"
+                  type="date"
+                  :disabled="!editable"
                 />
-              </div>
+                <span v-if="fieldError('doc_date')" class="form-error">
+                  {{ fieldError('doc_date') }}
+                </span>
+              </label>
+
+              <label class="form-field">
+                <span>{{ metaLabel('partner_id', '供应商') }} <em>*</em></span>
+                <select v-model="form.partner_id" :disabled="!editable">
+                  <option value="">请选择供应商</option>
+                  <option
+                    v-for="partner in partnerSelectOptions"
+                    :key="partner.id"
+                    :value="partner.id"
+                  >
+                    {{ partner.code ? `${partner.code} · ` : '' }}{{ partner.name }}{{
+                      partner.enabled ? '' : '（停用）'
+                    }}
+                  </option>
+                </select>
+                <span v-if="fieldError('partner_id')" class="form-error">
+                  {{ fieldError('partner_id') }}
+                </span>
+              </label>
+
+              <label class="form-field">
+                <span>{{ metaLabel('warehouse_id', '仓库') }} <em>*</em></span>
+                <select v-model="form.warehouse_id" :disabled="!editable">
+                  <option value="">请选择仓库</option>
+                  <option
+                    v-for="warehouse in warehouseSelectOptions"
+                    :key="warehouse.id"
+                    :value="warehouse.id"
+                  >
+                    {{ warehouse.code ? `${warehouse.code} · ` : '' }}{{ warehouse.name }}
+                  </option>
+                </select>
+                <span v-if="fieldError('warehouse_id')" class="form-error">
+                  {{ fieldError('warehouse_id') }}
+                </span>
+              </label>
+
+              <label class="form-field form-field--full">
+                <span>{{ metaLabel('remark', '备注') }}</span>
+                <textarea
+                  v-model="form.remark"
+                  :disabled="!editable"
+                  rows="2"
+                  maxlength="1000"
+                />
+              </label>
             </div>
           </section>
 
@@ -211,124 +328,140 @@ function handleAction(action: string): void {
             <div class="lines-head">
               <div>
                 <p class="eyebrow">LINES / 明细</p>
-                <h2>明细行 <span class="mono">{{ lineValues.length }}</span></h2>
+                <h2>明细行 <span class="mono">{{ form.lines.length }}</span></h2>
               </div>
-              <Button size="small" @click="addLine">+ 新增明细</Button>
+              <span v-if="priceMasked" class="policy-badge">单价 / 金额已屏蔽</span>
             </div>
 
-            <div v-if="lineFields.length" class="line-scroll">
-              <div class="line-table" :style="{ minWidth: lineTableWidth }">
-                <div class="line-row line-row--head">
-                  <span class="line-cell line-cell--index">#</span>
-                  <span
-                    v-for="field in lineFields"
-                    :key="field.key"
-                    class="line-cell line-cell--head"
-                  >
-                    {{ field.label }}
-                    <em v-if="field.required">*</em>
-                  </span>
-                  <span class="line-cell line-cell--action">操作</span>
-                </div>
-
-                <div
-                  v-for="(line, lineIndex) in lineValues"
-                  :key="lineIndex"
-                  class="line-row"
-                >
-                  <span class="line-cell line-cell--index">{{ lineIndex + 1 }}</span>
-                  <span
-                    v-for="field in lineFields"
-                    :key="field.key"
-                    class="line-cell"
-                  >
-                    <MetadataField
-                      :field="field"
-                      compact
-                      :model-value="line[field.key] ?? null"
-                      :resource="metadata.doc_type"
-                      @update:model-value="(value) => updateLine(lineIndex, field.key, value)"
-                    />
-                  </span>
-                  <span class="line-cell line-cell--action">
-                    <button
-                      type="button"
-                      class="remove-line"
-                      :aria-label="`删除第 ${lineIndex + 1} 行`"
-                      @click="removeLine(lineIndex)"
-                    >
-                      移除
-                    </button>
-                  </span>
-                </div>
-              </div>
-            </div>
-            <p v-else class="inline-empty">该单据没有明细字段。</p>
-
-            <div class="lines-foot">
-              <span>Enter / Tab 键盘流、商品拾取、扫码与合计校验将在 M1 接入。</span>
-              <span class="mono">{{ lineFields.length }} fields / row</span>
-            </div>
+            <ReceiptLinesEditor
+              :lines="form.lines"
+              :products="products"
+              :disabled="!editable"
+              :price-masked="priceMasked"
+              :doc-type="form.doc_type"
+              @update:lines="setLines"
+            />
           </section>
         </div>
 
-        <aside class="editor-side">
+        <aside class="split-side">
           <section class="panel side-card">
-            <p class="eyebrow">SCHEMA</p>
-            <dl class="meta-list">
+            <p class="eyebrow">ACTIONS</p>
+            <div class="action-stack">
+              <button
+                v-if="canSave"
+                type="button"
+                class="primary-button"
+                :disabled="busy"
+                @click="handleSave"
+              >
+                {{ saving ? '保存中…' : '保存草稿' }}
+              </button>
+              <p v-else-if="editable" class="action-note">当前账号无保存权限。</p>
+
+              <button
+                v-if="showSubmit"
+                type="button"
+                class="ghost-button"
+                :disabled="busy"
+                @click="requestAction('submit')"
+              >
+                {{ busyAction === 'submit' ? '提交中…' : '提交审核' }}
+              </button>
+              <p v-else-if="status === 'DRAFT' && !form.id" class="action-note">
+                保存草稿后可提交。
+              </p>
+
+              <button
+                v-if="showApprove"
+                type="button"
+                class="primary-button"
+                :disabled="busy"
+                @click="requestAction('approve')"
+              >
+                {{ busyAction === 'approve' ? '审核中…' : '审核通过' }}
+              </button>
+              <button
+                v-if="showUnapprove"
+                type="button"
+                class="ghost-button"
+                :disabled="busy"
+                @click="requestAction('unapprove')"
+              >
+                {{ busyAction === 'unapprove' ? '处理中…' : '反审核' }}
+              </button>
+              <button
+                v-if="showVoid"
+                type="button"
+                class="danger-button"
+                :disabled="busy"
+                @click="requestAction('void')"
+              >
+                {{ busyAction === 'void' ? '作废中…' : '作废单据' }}
+              </button>
+
+              <p v-if="!editable && !showApprove && !showUnapprove && !showVoid" class="action-note">
+                当前状态下没有可执行动作。
+              </p>
+            </div>
+          </section>
+
+          <section class="panel side-card">
+            <p class="eyebrow">DOCUMENT</p>
+            <dl class="summary-list">
+              <div>
+                <dt>单据号</dt>
+                <dd>{{ form.doc_no || '—' }}</dd>
+              </div>
+              <div>
+                <dt>状态</dt>
+                <dd>{{ documentStatusLabel(status) }}</dd>
+              </div>
               <div>
                 <dt>版本</dt>
-                <dd>v{{ metadata.schema_version }}</dd>
+                <dd>v{{ form.version }}</dd>
+              </div>
+              <div>
+                <dt>明细行</dt>
+                <dd>{{ form.lines.length }}</dd>
               </div>
               <div>
                 <dt>库存影响</dt>
-                <dd>{{ metadata.inventory_effect }}</dd>
-              </div>
-              <div>
-                <dt>字段</dt>
-                <dd>{{ headerFields.length }} 表头 / {{ lineFields.length }} 明细</dd>
-              </div>
-              <div>
-                <dt>打印模板</dt>
-                <dd>{{ metadata.print?.template_doc_type ?? '—' }}</dd>
+                <dd>{{ metadata?.inventory_effect ?? 'IN' }}</dd>
               </div>
             </dl>
-          </section>
-
-          <section class="panel side-card side-card--actions">
-            <p class="eyebrow">ACTIONS</p>
-            <div class="action-stack">
-              <Button
-                v-for="action in metadata.actions"
-                :key="action"
-                :type="action === 'save_draft' ? 'primary' : 'default'"
-                block
-                @click="handleAction(action)"
-              >
-                {{ actionLabel(action) }}
-              </Button>
-            </div>
-            <p class="action-note">
-              M0 仅渲染元数据动作，不发送写请求，避免产生伪数据。
-            </p>
           </section>
 
           <section class="policy-note">
             <span class="policy-note__mark">POLICY</span>
             <p>
-              价格与成本字段由元数据和服务端字段策略共同裁剪。客户端不会把已屏蔽的
-              明文金额用于展示或计算。
+              价格、成本与合计始终由服务端投影。被屏蔽的字段不会把明文带到客户端；
+              保存与审核仍以服务端校验和库存记账为准。
             </p>
           </section>
         </aside>
       </div>
-
-      <div v-if="actionNotice" class="action-banner" role="status">
-        <span class="action-banner__dot" />
-        <span>{{ actionNotice }}</span>
-        <button type="button" @click="actionNotice = null">知道了</button>
-      </div>
     </template>
+
+    <div v-if="pendingAction" class="confirm-scrim" role="presentation">
+      <div class="confirm-dialog" role="alertdialog" aria-modal="true">
+        <p class="eyebrow">CONFIRM</p>
+        <h3>{{ confirmMessage }}</h3>
+        <div class="confirm-actions">
+          <button type="button" class="ghost-button" :disabled="actionInFlight" @click="cancelAction">
+            取消
+          </button>
+          <button
+            type="button"
+            :class="pendingAction === 'void' ? 'danger-button' : 'primary-button'"
+            :disabled="actionInFlight"
+            @click="confirmAction"
+          >
+            确认
+          </button>
+        </div>
+      </div>
+    </div>
   </section>
 </template>
 
@@ -360,13 +493,6 @@ function handleAction(action: string): void {
   gap: 14px;
 }
 
-.editor-layout {
-  display: grid;
-  align-items: start;
-  gap: 16px;
-  grid-template-columns: minmax(0, 1fr) 280px;
-}
-
 .editor-main {
   display: flex;
   min-width: 0;
@@ -375,7 +501,7 @@ function handleAction(action: string): void {
 }
 
 .document-sheet {
-  padding: clamp(20px, 2.5vw, 30px);
+  padding: clamp(20px, 2.4vw, 28px);
 }
 
 .sheet-head,
@@ -383,17 +509,16 @@ function handleAction(action: string): void {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 20px;
-  margin-bottom: 22px;
+  gap: 18px;
+  margin-bottom: 20px;
 }
 
 .sheet-head h2,
 .lines-head h2 {
   margin: 5px 0 0;
   color: var(--ink-strong);
-  font-size: 1.15rem;
+  font-size: 1.12rem;
   font-weight: 680;
-  letter-spacing: -0.02em;
 }
 
 .lines-head h2 span {
@@ -402,36 +527,14 @@ function handleAction(action: string): void {
   font-weight: 500;
 }
 
-.sheet-head__meta {
+.sheet-meta {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 7px;
   justify-content: flex-end;
   color: var(--ink-faint);
-  font-size: 0.65rem;
-}
-
-.header-grid {
-  display: grid;
-  gap: 18px 16px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.custom-fields {
-  margin-top: 26px;
-  padding-top: 20px;
-  border-top: 1px solid var(--line);
-}
-
-.subhead {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 14px;
-  color: var(--ink-faint);
-  font-family: var(--font-mono);
-  font-size: 0.58rem;
-  letter-spacing: 0.12em;
+  font-size: 0.64rem;
 }
 
 .lines-panel {
@@ -440,136 +543,7 @@ function handleAction(action: string): void {
 
 .lines-head {
   margin: 0;
-  padding: 20px 22px 16px;
-}
-
-.line-scroll {
-  overflow-x: auto;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-}
-
-.line-table {
-  display: flex;
-  flex-direction: column;
-}
-
-.line-row {
-  display: grid;
-  grid-auto-columns: minmax(160px, 1fr);
-  grid-auto-flow: column;
-  border-bottom: 1px solid var(--line);
-}
-
-.line-row:last-child {
-  border-bottom: 0;
-}
-
-.line-row--head {
-  background: var(--surface-muted);
-}
-
-.line-cell {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  padding: 4px 6px;
-  border-right: 1px solid var(--line);
-}
-
-.line-cell:last-child {
-  border-right: 0;
-}
-
-.line-cell--index {
-  min-width: 44px;
-  max-width: 44px;
-  justify-content: center;
-  color: var(--ink-faint);
-  font-family: var(--font-mono);
-  font-size: 0.6rem;
-}
-
-.line-cell--head {
-  min-height: 38px;
-  color: var(--ink-muted);
-  font-size: 0.68rem;
-  font-weight: 620;
-}
-
-.line-cell--head em {
-  margin-left: 3px;
-  color: var(--forge-orange);
-  font-style: normal;
-}
-
-.line-cell--action {
-  min-width: 68px;
-  max-width: 68px;
-  justify-content: center;
-}
-
-.remove-line {
-  border: 0;
-  background: transparent;
-  color: var(--ink-faint);
-  font-size: 0.68rem;
-  cursor: pointer;
-}
-
-.remove-line:hover {
-  color: var(--danger);
-}
-
-.lines-foot {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 22px;
-  color: var(--ink-faint);
-  font-size: 0.64rem;
-}
-
-.editor-side {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.side-card {
-  padding: 20px;
-}
-
-.meta-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  margin: 14px 0 0;
-}
-
-.meta-list > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 9px 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.meta-list > div:last-child {
-  border-bottom: 0;
-}
-
-.meta-list dt {
-  color: var(--ink-faint);
-  font-size: 0.68rem;
-}
-
-.meta-list dd {
-  margin: 0;
-  color: var(--ink);
-  font-family: var(--font-mono);
-  font-size: 0.66rem;
-  text-align: right;
+  padding: 18px 20px 14px;
 }
 
 .action-stack {
@@ -579,15 +553,27 @@ function handleAction(action: string): void {
   margin-top: 14px;
 }
 
+.action-stack .primary-button,
+.action-stack .ghost-button,
+.action-stack .danger-button {
+  width: 100%;
+}
+
 .action-note {
-  margin: 13px 0 0;
+  margin: 4px 0 0;
   color: var(--ink-faint);
-  font-size: 0.63rem;
+  font-size: 0.65rem;
   line-height: 1.5;
 }
 
+.conflict-actions {
+  display: flex;
+  gap: 12px;
+  white-space: nowrap;
+}
+
 .policy-note {
-  padding: 16px;
+  padding: 15px;
   border-left: 2px solid var(--flow-blue);
   border-radius: 0 var(--radius-md) var(--radius-md) 0;
   background: var(--info-wash);
@@ -604,85 +590,48 @@ function handleAction(action: string): void {
 .policy-note p {
   margin: 7px 0 0;
   color: var(--ink-muted);
-  font-size: 0.68rem;
+  font-size: 0.67rem;
   line-height: 1.6;
 }
 
-.inline-empty {
-  margin: 0;
-  color: var(--ink-faint);
-  font-size: 0.76rem;
-}
-
-.action-banner {
+.confirm-scrim {
   position: fixed;
-  right: 24px;
-  bottom: 24px;
-  z-index: 30;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  background: rgba(20, 26, 31, 0.42);
+  backdrop-filter: blur(2px);
+  place-items: center;
+}
+
+.confirm-dialog {
+  width: min(440px, calc(100vw - 40px));
+  padding: 24px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.confirm-dialog h3 {
+  margin: 8px 0 20px;
+  color: var(--ink-strong);
+  font-size: 0.95rem;
+  font-weight: 620;
+  line-height: 1.55;
+}
+
+.confirm-actions {
   display: flex;
-  max-width: min(520px, calc(100vw - 48px));
-  align-items: center;
+  justify-content: flex-end;
   gap: 10px;
-  padding: 12px 14px;
-  border: 1px solid rgba(26, 95, 180, 0.2);
-  border-radius: var(--radius-md);
-  background: var(--info-wash);
-  color: var(--ink-muted);
-  box-shadow: var(--shadow-md);
-  font-size: 0.74rem;
 }
 
-.action-banner__dot {
-  width: 6px;
-  height: 6px;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  background: var(--flow-blue);
-}
-
-.action-banner button {
-  margin-left: 8px;
-  border: 0;
-  background: transparent;
-  color: var(--flow-blue);
-  font-size: 0.7rem;
-  font-weight: 650;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-@media (max-width: 1180px) {
-  .editor-layout {
-    grid-template-columns: 1fr;
-  }
-
-  .editor-side {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .policy-note {
-    grid-column: 1 / -1;
-  }
-}
-
-@media (max-width: 860px) {
-  .header-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 620px) {
-  .header-grid,
-  .editor-side {
-    grid-template-columns: 1fr;
-  }
-
+@media (max-width: 720px) {
   .sheet-head {
     flex-direction: column;
   }
 
-  .sheet-head__meta {
+  .sheet-meta {
     justify-content: flex-start;
   }
 }

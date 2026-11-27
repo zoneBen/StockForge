@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 
@@ -16,10 +17,14 @@ import (
 const (
 	SeedAdminLogin    = "admin"
 	SeedAdminPassword = "Admin@12345"
+
+	// WarehouseRoleCode is the built-in read-mostly role for warehouse staff.
+	WarehouseRoleCode = "warehouse"
 )
 
-// Seed creates tenant 1, the permission catalog and an admin user when the
-// user table is empty.
+// Seed idempotently ensures tenant 1, the permission catalog, the admin user,
+// the built-in warehouse role, data scopes, field policies and version
+// metadata. It is safe to run against an already-seeded database.
 func Seed(ctx context.Context, db *sql.DB, ids *idgen.Generator, logger *slog.Logger) error {
 	if db == nil {
 		return fmt.Errorf("seed: database is nil")
@@ -27,22 +32,6 @@ func Seed(ctx context.Context, db *sql.DB, ids *idgen.Generator, logger *slog.Lo
 	if ids == nil {
 		return fmt.Errorf("seed: id generator is nil")
 	}
-
-	var count int
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sys_user`).Scan(&count); err != nil {
-		return fmt.Errorf("seed: count users: %w", err)
-	}
-	if count > 0 {
-		return nil
-	}
-
-	hash, err := authx.HashPassword(SeedAdminPassword)
-	if err != nil {
-		return fmt.Errorf("seed: hash admin password: %w", err)
-	}
-
-	roleID := ids.Next()
-	userID := ids.Next()
 
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -73,49 +62,6 @@ func Seed(ctx context.Context, db *sql.DB, ids *idgen.Generator, logger *slog.Lo
 	}
 
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO sys_role (id, tenant_id, code, name, description, is_system)
-		VALUES (?, ?, 'admin', '系统管理员', '内置管理员，拥有全部权限', 1)`,
-		roleID, TenantID); err != nil {
-		return fmt.Errorf("seed: admin role: %w", err)
-	}
-
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO sys_user
-		    (id, tenant_id, login_name, password_hash, display_name, status, must_change_password)
-		VALUES (?, ?, ?, ?, '系统管理员', 1, 1)`,
-		userID, TenantID, SeedAdminLogin, hash); err != nil {
-		return fmt.Errorf("seed: admin user: %w", err)
-	}
-
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO sys_user_role (user_id, role_id) VALUES (?, ?)`,
-		userID, roleID); err != nil {
-		return fmt.Errorf("seed: admin user role: %w", err)
-	}
-
-	for _, p := range catalog {
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO sys_role_permission (role_id, permission) VALUES (?, ?)`,
-			roleID, p.Code); err != nil {
-			return fmt.Errorf("seed: role permission %s: %w", p.Code, err)
-		}
-	}
-
-	scopeResources := []string{"inventory.stock", "inventory.ledger"}
-	for _, dt := range meta.List() {
-		scopeResources = append(scopeResources, meta.PolicyResource(dt))
-	}
-	for _, resource := range scopeResources {
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO sys_role_data_scope (role_id, resource, scope_type, custom_ids)
-			VALUES (?, ?, 'ALL', NULL)
-			ON DUPLICATE KEY UPDATE scope_type = VALUES(scope_type)`,
-			roleID, resource); err != nil {
-			return fmt.Errorf("seed: data scope %s: %w", resource, err)
-		}
-	}
-
-	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO sys_company_profile (tenant_id, name, short_name)
 		VALUES (?, '默认公司', '默认公司')
 		ON DUPLICATE KEY UPDATE name = VALUES(name)`,
@@ -131,15 +77,179 @@ func Seed(ctx context.Context, db *sql.DB, ids *idgen.Generator, logger *slog.Lo
 		return fmt.Errorf("seed: permission version: %w", err)
 	}
 
+	adminRoleID, err := ensureRole(ctx, tx, ids, "admin", "系统管理员", "内置管理员，拥有全部权限")
+	if err != nil {
+		return err
+	}
+	for _, p := range catalog {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO sys_role_permission (role_id, permission) VALUES (?, ?)
+			ON DUPLICATE KEY UPDATE permission = VALUES(permission)`,
+			adminRoleID, p.Code); err != nil {
+			return fmt.Errorf("seed: admin role permission %s: %w", p.Code, err)
+		}
+	}
+
+	adminUserID, err := ensureAdminUser(ctx, tx, ids)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO sys_user_role (user_id, role_id) VALUES (?, ?)
+		ON DUPLICATE KEY UPDATE role_id = VALUES(role_id)`,
+		adminUserID, adminRoleID); err != nil {
+		return fmt.Errorf("seed: admin user role: %w", err)
+	}
+
+	warehouseRoleID, err := ensureRole(ctx, tx, ids, WarehouseRoleCode, "仓库角色", "内置仓库角色，价格与成本字段屏蔽")
+	if err != nil {
+		return err
+	}
+	warehousePermissions := []string{
+		"meta.document_type.view",
+		"meta.enums.view",
+		"masterdata.product.view",
+		"masterdata.partner.view",
+		"masterdata.warehouse.view",
+		"masterdata.unit.view",
+		"masterdata.category.view",
+		"purchasing.purchase_receipt.view",
+		"purchasing.purchase_receipt.create",
+		"purchasing.purchase_receipt.edit",
+		"inventory.stock.view",
+		"inventory.ledger.view",
+	}
+	for _, code := range warehousePermissions {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO sys_role_permission (role_id, permission) VALUES (?, ?)
+			ON DUPLICATE KEY UPDATE permission = VALUES(permission)`,
+			warehouseRoleID, code); err != nil {
+			return fmt.Errorf("seed: warehouse role permission %s: %w", code, err)
+		}
+	}
+
+	scopeResources := []string{
+		"masterdata.product",
+		"masterdata.partner",
+		"masterdata.warehouse",
+		"inventory.stock",
+		"inventory.ledger",
+	}
+	for _, dt := range meta.List() {
+		scopeResources = append(scopeResources, meta.PolicyResource(dt))
+	}
+	for _, roleID := range []int64{adminRoleID, warehouseRoleID} {
+		for _, resource := range scopeResources {
+			if _, err := tx.ExecContext(ctx, `
+				INSERT INTO sys_role_data_scope (role_id, resource, scope_type, custom_ids)
+				VALUES (?, ?, 'ALL', NULL)
+				ON DUPLICATE KEY UPDATE scope_type = VALUES(scope_type), custom_ids = NULL`,
+				roleID, resource); err != nil {
+				return fmt.Errorf("seed: data scope %s: %w", resource, err)
+			}
+		}
+	}
+
+	if err := seedWarehouseFieldPolicies(ctx, tx, warehouseRoleID); err != nil {
+		return err
+	}
+
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("seed: commit: %w", err)
 	}
 
 	if logger != nil {
-		logger.Info("seeded initial data",
+		logger.Info("seeded identity, permissions and built-in roles",
 			slog.Int64("tenant_id", TenantID),
 			slog.String("admin_login", SeedAdminLogin),
+			slog.String("warehouse_role", WarehouseRoleCode),
 			slog.Bool("must_change_password", true))
+	}
+	return nil
+}
+
+func ensureRole(ctx context.Context, tx *sql.Tx, ids *idgen.Generator, code, name, description string) (int64, error) {
+	var id int64
+	err := tx.QueryRowContext(ctx, `
+		SELECT id FROM sys_role WHERE tenant_id = ? AND code = ?`,
+		TenantID, code).Scan(&id)
+	if err == nil {
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE sys_role SET name = ?, description = ?, deleted_at = NULL WHERE id = ?`,
+			name, description, id); err != nil {
+			return 0, fmt.Errorf("seed: update role %s: %w", code, err)
+		}
+		return id, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("seed: find role %s: %w", code, err)
+	}
+	id = ids.Next()
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO sys_role (id, tenant_id, code, name, description, is_system)
+		VALUES (?, ?, ?, ?, ?, 1)`, id, TenantID, code, name, description); err != nil {
+		return 0, fmt.Errorf("seed: create role %s: %w", code, err)
+	}
+	return id, nil
+}
+
+func ensureAdminUser(ctx context.Context, tx *sql.Tx, ids *idgen.Generator) (int64, error) {
+	var id int64
+	err := tx.QueryRowContext(ctx, `
+		SELECT id FROM sys_user WHERE tenant_id = ? AND login_name = ? AND deleted_at IS NULL`,
+		TenantID, SeedAdminLogin).Scan(&id)
+	if err == nil {
+		return id, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("seed: find admin user: %w", err)
+	}
+	hash, err := authx.HashPassword(SeedAdminPassword)
+	if err != nil {
+		return 0, fmt.Errorf("seed: hash admin password: %w", err)
+	}
+	id = ids.Next()
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO sys_user
+		    (id, tenant_id, login_name, password_hash, display_name, status, must_change_password)
+		VALUES (?, ?, ?, ?, '系统管理员', 1, 1)`,
+		id, TenantID, SeedAdminLogin, hash); err != nil {
+		return 0, fmt.Errorf("seed: admin user: %w", err)
+	}
+	return id, nil
+}
+
+func seedWarehouseFieldPolicies(ctx context.Context, tx *sql.Tx, roleID int64) error {
+	fields := []string{
+		"purchase_price", "retail_price", "wholesale_price", "min_price",
+		"avg_cost", "stock_amount", "unit_cost", "unit_price", "amount",
+		"total_amount", "discount_amount", "tax_amount",
+	}
+	resources := []string{
+		"masterdata.product",
+		"inventory.stock",
+		"inventory.ledger",
+		"purchasing.purchase_receipt",
+	}
+	for _, resource := range resources {
+		for _, field := range fields {
+			if _, err := tx.ExecContext(ctx, `
+				INSERT INTO sys_role_field_policy (role_id, resource, field_key, access)
+				VALUES (?, ?, ?, 'MASKED')
+				ON DUPLICATE KEY UPDATE access = VALUES(access)`,
+				roleID, resource, field); err != nil {
+				return fmt.Errorf("seed: field policy %s.%s: %w", resource, field, err)
+			}
+		}
+	}
+	for _, resource := range []string{"masterdata.product", "inventory.stock", "inventory.ledger", "purchasing.purchase_receipt"} {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO sys_role_field_policy (role_id, resource, field_key, access)
+			VALUES (?, ?, 'gross_profit', 'HIDDEN')
+			ON DUPLICATE KEY UPDATE access = VALUES(access)`,
+			roleID, resource); err != nil {
+			return fmt.Errorf("seed: field policy %s.gross_profit: %w", resource, err)
+		}
 	}
 	return nil
 }

@@ -145,24 +145,297 @@ export interface DocumentType {
   };
 }
 
+export interface DocumentRef {
+  id: string;
+  name: string;
+}
+
 export interface DocumentSummary {
   id: string;
-  doc_no?: string;
-  doc_type?: string;
-  doc_date?: string;
-  status?: string;
-  partner_name?: string;
-  total_amount?: string;
-  updated_at?: string;
-  [key: string]: unknown;
+  doc_no: string;
+  doc_type: string;
+  doc_date: string;
+  status: string;
+  version: number;
+  total_qty: string;
+  /** Null when the server masks the amount (field policy MASKED). */
+  total_amount: string | null;
+  discount_amount: string | null;
+  tax_amount: string | null;
+  remark: string;
+  created_by: string;
+  partner: DocumentRef | null;
+  warehouse: DocumentRef | null;
+  /** Not part of the M1 contract; rendered as a dash when absent. */
+  updated_at?: string | null;
+}
+
+export interface DocumentLine {
+  id: string;
+  line_no: number;
+  product_id: string;
+  product_code: string;
+  product_name: string;
+  spec: string | null;
+  sku_id: string;
+  unit_id: string;
+  unit_name: string;
+  quantity: string;
+  base_quantity: string;
+  /** Null when the server masks the unit price. */
+  unit_price: string | null;
+  /** Null when the server masks the line amount. */
+  amount: string | null;
+  batch_no: string;
+  remark: string;
+}
+
+export interface DocumentDetail extends DocumentSummary {
+  approved_by: string | null;
+  approved_at: string | null;
+  lines: DocumentLine[];
 }
 
 export interface DocumentListParams {
   docType?: string;
   status?: string;
+  partnerId?: string;
+  warehouseId?: string;
+  from?: string;
+  to?: string;
   q?: string;
   page?: number;
   pageSize?: number;
+}
+
+export interface DocumentLineInput {
+  product_id: string;
+  sku_id?: string;
+  unit_id?: string;
+  quantity: string;
+  unit_price?: string;
+  batch_no?: string;
+  remark?: string;
+}
+
+export interface DocumentInput {
+  doc_type: string;
+  doc_date: string;
+  partner_id: string;
+  warehouse_id: string;
+  remark?: string;
+  version?: number;
+  lines: DocumentLineInput[];
+}
+
+/* ------------------------------------------------------------------ */
+/* Master data                                                        */
+/* ------------------------------------------------------------------ */
+
+export interface Unit {
+  id: string;
+  name: string;
+  decimals: number;
+}
+
+export interface CreateUnitInput {
+  name: string;
+  decimals: number;
+}
+
+export interface Category {
+  id: string;
+  parent_id: string | null;
+  name: string;
+  sort_no: number;
+}
+
+export interface CreateCategoryInput {
+  name: string;
+  parent_id?: string;
+  sort_no?: number;
+}
+
+export interface Warehouse {
+  id: string;
+  code: string;
+  name: string;
+  address: string | null;
+  is_default: boolean;
+  enabled: boolean;
+}
+
+export interface WarehouseInput {
+  code: string;
+  name: string;
+  address?: string;
+  is_default?: boolean;
+  enabled?: boolean;
+}
+
+export interface Partner {
+  id: string;
+  code: string;
+  name: string;
+  partner_type: string;
+  enabled: boolean;
+  contact: string | null;
+  phone: string | null;
+  address: string | null;
+  tax_no: string | null;
+  bank_name: string | null;
+  bank_account: string | null;
+  credit_limit: string;
+  payment_days: number;
+}
+
+export interface PartnerInput {
+  code: string;
+  name: string;
+  partner_type: string;
+  enabled?: boolean;
+  contact?: string;
+  phone?: string;
+  address?: string;
+  tax_no?: string;
+  bank_name?: string;
+  bank_account?: string;
+  credit_limit?: string;
+  payment_days?: number;
+}
+
+export interface UnitConversion {
+  unit_id: string;
+  unit_name: string;
+  ratio_to_base: string;
+}
+
+export interface Product {
+  id: string;
+  code: string;
+  name: string;
+  category_id: string | null;
+  category_name: string | null;
+  product_type: string;
+  base_unit_id: string;
+  base_unit_name: string;
+  brand: string | null;
+  model: string | null;
+  spec: string | null;
+  barcode_default: string | null;
+  track_batch: boolean;
+  track_serial: boolean;
+  shelf_life_days: number | null;
+  low_safe_stock: string;
+  high_safe_stock: string | null;
+  enabled: boolean;
+  default_sku_id: string;
+  /** Price fields are null when the server masks them. */
+  purchase_price: string | null;
+  retail_price: string | null;
+  wholesale_price: string | null;
+  min_price: string | null;
+  unit_conversions: UnitConversion[];
+}
+
+export interface UnitConversionInput {
+  unit_id: string;
+  ratio_to_base: string;
+}
+
+export interface ProductInput {
+  code: string;
+  name: string;
+  category_id?: string;
+  product_type?: string;
+  base_unit_id: string;
+  brand?: string;
+  model?: string;
+  spec?: string;
+  barcode_default?: string;
+  track_batch?: boolean;
+  track_serial?: boolean;
+  shelf_life_days?: number;
+  low_safe_stock?: string;
+  high_safe_stock?: string;
+  enabled?: boolean;
+  purchase_price?: string;
+  retail_price?: string;
+  wholesale_price?: string;
+  min_price?: string;
+  unit_conversions?: UnitConversionInput[];
+}
+
+export interface ProductListParams {
+  q?: string;
+  categoryId?: string;
+  enabled?: boolean;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface PartnerListParams {
+  partnerType?: string;
+  q?: string;
+  enabled?: boolean;
+  page?: number;
+  pageSize?: number;
+}
+
+/* ------------------------------------------------------------------ */
+/* Inventory                                                          */
+/* ------------------------------------------------------------------ */
+
+export interface StockRow {
+  product_id: string;
+  product_code: string;
+  product_name: string;
+  spec: string | null;
+  sku_id: string;
+  sku_barcode: string | null;
+  warehouse_id: string;
+  warehouse_code: string;
+  warehouse_name: string;
+  unit_id: string;
+  unit_name: string;
+  quantity: string;
+  avg_cost: string | null;
+  stock_amount: string | null;
+  updated_at: string;
+}
+
+export interface LedgerRow {
+  id: string;
+  occurred_at: string;
+  document_id: string;
+  doc_no: string;
+  doc_type: string;
+  product_id: string;
+  product_code: string;
+  product_name: string;
+  sku_id: string;
+  warehouse_id: string;
+  warehouse_name: string;
+  biz_type: string;
+  direction: number;
+  quantity: string;
+  unit_cost: string | null;
+  amount: string | null;
+  batch_no: string;
+}
+
+export interface StockListParams {
+  productId?: string;
+  warehouseId?: string;
+  q?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface LedgerListParams extends StockListParams {
+  from?: string;
+  to?: string;
+  docType?: string;
 }
 
 export interface PaginatedResult<T> {

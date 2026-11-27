@@ -57,6 +57,162 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List product categories */
+        get: operations["masterdata.category.list"];
+        put?: never;
+        /** Create a product category */
+        post: operations["masterdata.category.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List documents */
+        get: operations["purchasing.purchase_receipt.list"];
+        put?: never;
+        /** Create a document draft */
+        post: operations["purchasing.purchase_receipt.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a document */
+        get: operations["purchasing.purchase_receipt.get"];
+        /** Update a draft document */
+        put: operations["purchasing.purchase_receipt.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve a submitted document and post inventory */
+        post: operations["purchasing.purchase_receipt.approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit a draft document */
+        post: operations["purchasing.purchase_receipt.submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}/unapprove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unapprove an approved document and reverse inventory */
+        post: operations["purchasing.purchase_receipt.unapprove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Void a document (reverses inventory when approved) */
+        post: operations["purchasing.purchase_receipt.void"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List inventory ledger rows (data-scoped, costs masked by policy) */
+        get: operations["inventory.ledger.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List stock balances (data-scoped, costs masked by policy) */
+        get: operations["inventory.stock.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -142,6 +298,147 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/partners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List customers/suppliers (data-scoped) */
+        get: operations["masterdata.partner.list"];
+        put?: never;
+        /** Create a customer/supplier */
+        post: operations["masterdata.partner.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/partners/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update a customer/supplier */
+        put: operations["masterdata.partner.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List products */
+        get: operations["masterdata.product.list"];
+        put?: never;
+        /** Create a product with its default SKU */
+        post: operations["masterdata.product.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/products/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search products by text or barcode (limit 20) */
+        get: operations["masterdata.product.search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/products/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a product */
+        get: operations["masterdata.product.get"];
+        /** Update a product and its default SKU */
+        put: operations["masterdata.product.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/units": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List units of measure */
+        get: operations["masterdata.unit.list"];
+        put?: never;
+        /** Create a unit of measure */
+        post: operations["masterdata.unit.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List warehouses (data-scoped) */
+        get: operations["masterdata.warehouse.list"];
+        put?: never;
+        /** Create a warehouse */
+        post: operations["masterdata.warehouse.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouses/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update a warehouse */
+        put: operations["masterdata.warehouse.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -169,12 +466,100 @@ export interface components {
             id: string;
             roles: string[] | null;
         };
+        CategoryDTO: {
+            id: string;
+            name: string;
+            parent_id: string | null;
+            /** Format: int64 */
+            sort_no: number;
+        };
+        CreateCategoryRequestBody: {
+            name: string;
+            parent_id?: string;
+            /** Format: int64 */
+            sort_no?: number;
+        };
+        CreateUnitRequestBody: {
+            /**
+             * Format: int64
+             * @description Decimal places (0-6)
+             * @example 0
+             */
+            decimals: number;
+            /** @description Unit name, e.g. 个 / 箱 */
+            name: string;
+        };
         DataScope: {
             department_ids?: string[] | null;
             partner_ids?: string[] | null;
             type: string;
             user_id?: string;
             warehouse_ids?: string[] | null;
+        };
+        DocumentBody: {
+            /** @description YYYY-MM-DD */
+            doc_date: string;
+            /** @description PURCHASE_RECEIPT */
+            doc_type: string;
+            lines: components["schemas"]["DocumentLineBody"][] | null;
+            partner_id: string;
+            remark?: string;
+            /**
+             * Format: int64
+             * @description Required on update
+             */
+            version?: number;
+            warehouse_id: string;
+        };
+        DocumentDTO: {
+            approved_at: string | null;
+            approved_by: string | null;
+            created_by: string;
+            discount_amount: string;
+            doc_date: string;
+            doc_no: string;
+            doc_type: string;
+            id: string;
+            lines: components["schemas"]["LineDTO"][] | null;
+            partner: components["schemas"]["PartnerRef"];
+            remark: string;
+            status: string;
+            tax_amount: string;
+            total_amount: string;
+            total_qty: string;
+            updated_at: string;
+            /** Format: int64 */
+            version: number;
+            warehouse: components["schemas"]["WarehouseRef"];
+        };
+        DocumentLineBody: {
+            batch_no?: string;
+            product_id: string;
+            /** @description Decimal string */
+            quantity: string;
+            remark?: string;
+            sku_id?: string;
+            unit_id?: string;
+            /** @description Decimal string */
+            unit_price?: string;
+        };
+        DocumentSummaryDTO: {
+            created_by: string;
+            discount_amount: string;
+            doc_date: string;
+            doc_no: string;
+            doc_type: string;
+            id: string;
+            partner: components["schemas"]["PartnerRef"];
+            remark: string;
+            status: string;
+            tax_amount: string;
+            total_amount: string;
+            total_qty: string;
+            updated_at: string;
+            /** Format: int64 */
+            version: number;
+            warehouse: components["schemas"]["WarehouseRef"];
         };
         DocumentType: {
             actions: string[] | null;
@@ -201,6 +586,10 @@ export interface components {
             data: components["schemas"]["CapabilitiesDTO"];
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeCategoryDTO: {
+            data: components["schemas"]["CategoryDTO"];
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeDocumentType: {
             data: components["schemas"]["DocumentType"];
             meta: components["schemas"]["Meta"];
@@ -213,16 +602,68 @@ export interface components {
             data: components["schemas"]["Info"];
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeListCategoryDTO: {
+            data: components["schemas"]["CategoryDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeListDocumentType: {
             data: components["schemas"]["DocumentType"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeListPartnerDTO: {
+            data: components["schemas"]["PartnerDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeListProjectedDocumentSummaryDTO: {
+            data: components["schemas"]["DocumentSummaryDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeListProjectedLedgerDTO: {
+            data: components["schemas"]["LedgerDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeListProjectedProductDTO: {
+            data: components["schemas"]["ProductDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeListProjectedStockDTO: {
+            data: components["schemas"]["StockDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeListUnitDTO: {
+            data: components["schemas"]["UnitDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeListWarehouseDTO: {
+            data: components["schemas"]["WarehouseDTO"][] | null;
             meta: components["schemas"]["Meta"];
         };
         EnvelopeLoginResult: {
             data: components["schemas"]["LoginResult"];
             meta: components["schemas"]["Meta"];
         };
+        EnvelopePartnerDTO: {
+            data: components["schemas"]["PartnerDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeProjectedDocumentDTO: {
+            data: components["schemas"]["DocumentDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeProjectedProductDTO: {
+            data: components["schemas"]["ProductDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeUnitDTO: {
+            data: components["schemas"]["UnitDTO"];
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeUserSummary: {
             data: components["schemas"]["UserSummary"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeWarehouseDTO: {
+            data: components["schemas"]["WarehouseDTO"];
             meta: components["schemas"]["Meta"];
         };
         ErrorBody: {
@@ -263,6 +704,44 @@ export interface components {
             schema_version: number;
             server_version: string;
         };
+        LedgerDTO: {
+            amount: string;
+            batch_no: string;
+            biz_type: string;
+            /** Format: int64 */
+            direction: number;
+            doc_no: string;
+            doc_type: string;
+            document_id: string;
+            id: string;
+            occurred_at: string;
+            product_code: string;
+            product_id: string;
+            product_name: string;
+            quantity: string;
+            sku_id: string;
+            unit_cost: string;
+            warehouse_id: string;
+            warehouse_name: string;
+        };
+        LineDTO: {
+            amount: string;
+            base_quantity: string;
+            batch_no: string;
+            id: string;
+            /** Format: int64 */
+            line_no: number;
+            product_code: string;
+            product_id: string;
+            product_name: string;
+            quantity: string;
+            remark: string;
+            sku_id: string;
+            spec: string | null;
+            unit_id: string;
+            unit_name: string;
+            unit_price: string;
+        };
         LoginRequestBody: {
             /** @description Stable device id */
             device_id?: string;
@@ -293,8 +772,100 @@ export interface components {
             total?: number;
             trace_id?: string;
         };
+        PartnerDTO: {
+            address: string | null;
+            bank_account: string | null;
+            bank_name: string | null;
+            code: string;
+            contact: string | null;
+            credit_limit: string;
+            custom_fields?: unknown;
+            enabled: boolean;
+            id: string;
+            name: string;
+            partner_type: string;
+            /** Format: int64 */
+            payment_days: number;
+            phone: string | null;
+            tax_no: string | null;
+        };
+        PartnerRef: {
+            id: string;
+            name: string;
+        };
+        PartnerUpsertBody: {
+            address?: string;
+            bank_account?: string;
+            bank_name?: string;
+            code: string;
+            contact?: string;
+            /** @description Decimal string */
+            credit_limit?: string;
+            custom_fields?: unknown;
+            enabled?: boolean;
+            name: string;
+            /** @description CUSTOMER / SUPPLIER / BOTH */
+            partner_type: string;
+            /** Format: int64 */
+            payment_days?: number;
+            phone?: string;
+            tax_no?: string;
+        };
         PrintInfo: {
             template_doc_type: string;
+        };
+        ProductDTO: {
+            barcode_default: string | null;
+            base_unit_id: string;
+            base_unit_name: string;
+            brand: string | null;
+            category_id: string | null;
+            category_name: string | null;
+            code: string;
+            custom_fields?: unknown;
+            default_sku_id: string;
+            enabled: boolean;
+            high_safe_stock: string | null;
+            id: string;
+            low_safe_stock: string;
+            min_price: string;
+            model: string | null;
+            name: string;
+            product_type: string;
+            purchase_price: string;
+            retail_price: string;
+            /** Format: int64 */
+            shelf_life_days: number | null;
+            spec: string | null;
+            track_batch: boolean;
+            track_serial: boolean;
+            unit_conversions: components["schemas"]["UnitConversionDTO"][] | null;
+            wholesale_price: string;
+        };
+        ProductUpsertBody: {
+            barcode_default?: string;
+            base_unit_id: string;
+            brand?: string;
+            category_id?: string;
+            code: string;
+            custom_fields?: unknown;
+            enabled?: boolean;
+            high_safe_stock?: string;
+            low_safe_stock?: string;
+            min_price?: string;
+            model?: string;
+            name: string;
+            /** @description RAW / SEMI / FINISHED / SERVICE */
+            product_type?: string;
+            purchase_price?: string;
+            retail_price?: string;
+            /** Format: int64 */
+            shelf_life_days?: number;
+            spec?: string;
+            track_batch?: boolean;
+            track_serial?: boolean;
+            unit_conversions?: components["schemas"]["UnitConversionBody"][] | null;
+            wholesale_price?: string;
         };
         RefreshRequestBody: {
             device_id?: string;
@@ -302,12 +873,63 @@ export interface components {
             /** @description Refresh token */
             refresh_token: string;
         };
+        StockDTO: {
+            avg_cost: string;
+            product_code: string;
+            product_id: string;
+            product_name: string;
+            quantity: string;
+            sku_barcode: string | null;
+            sku_id: string;
+            spec: string | null;
+            stock_amount: string;
+            unit_id: string;
+            unit_name: string;
+            updated_at: string;
+            warehouse_code: string;
+            warehouse_id: string;
+            warehouse_name: string;
+        };
+        UnitConversionBody: {
+            ratio_to_base: string;
+            unit_id: string;
+        };
+        UnitConversionDTO: {
+            ratio_to_base: string;
+            unit_id: string;
+            unit_name: string;
+        };
+        UnitDTO: {
+            /** Format: int64 */
+            decimals: number;
+            id: string;
+            name: string;
+        };
         UserSummary: {
             display_name: string;
             id: string;
             login_name: string;
             must_change_password: boolean;
             roles: string[] | null;
+        };
+        WarehouseDTO: {
+            address: string | null;
+            code: string;
+            enabled: boolean;
+            id: string;
+            is_default: boolean;
+            name: string;
+        };
+        WarehouseRef: {
+            id: string;
+            name: string;
+        };
+        WarehouseUpsertBody: {
+            address?: string;
+            code: string;
+            enabled?: boolean;
+            is_default?: boolean;
+            name: string;
         };
     };
     responses: never;
@@ -411,6 +1033,412 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeLoginResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "masterdata.category.list": {
+        parameters: {
+            query?: {
+                /** @description Page number (default 1) */
+                page?: string;
+                /** @description Page size (default 20, max 200) */
+                page_size?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListCategoryDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "masterdata.category.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCategoryRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeCategoryDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "purchasing.purchase_receipt.list": {
+        parameters: {
+            query?: {
+                doc_type?: string;
+                status?: string;
+                partner_id?: string;
+                warehouse_id?: string;
+                /** @description YYYY-MM-DD (inclusive) */
+                from?: string;
+                /** @description YYYY-MM-DD (inclusive) */
+                to?: string;
+                q?: string;
+                page?: string;
+                page_size?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListProjectedDocumentSummaryDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "purchasing.purchase_receipt.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeProjectedDocumentDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "purchasing.purchase_receipt.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeProjectedDocumentDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "purchasing.purchase_receipt.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeProjectedDocumentDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "purchasing.purchase_receipt.approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeProjectedDocumentDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "purchasing.purchase_receipt.submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeProjectedDocumentDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "purchasing.purchase_receipt.unapprove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeProjectedDocumentDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "purchasing.purchase_receipt.void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeProjectedDocumentDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "inventory.ledger.list": {
+        parameters: {
+            query?: {
+                product_id?: string;
+                warehouse_id?: string;
+                /** @description Start date YYYY-MM-DD (inclusive) */
+                from?: string;
+                /** @description End date YYYY-MM-DD (inclusive) */
+                to?: string;
+                doc_type?: string;
+                q?: string;
+                page?: string;
+                page_size?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListProjectedLedgerDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "inventory.stock.list": {
+        parameters: {
+            query?: {
+                product_id?: string;
+                warehouse_id?: string;
+                q?: string;
+                page?: string;
+                page_size?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListProjectedStockDTO"];
                 };
             };
             /** @description Error */
@@ -559,6 +1587,446 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeDocumentType"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "masterdata.partner.list": {
+        parameters: {
+            query?: {
+                partner_type?: string;
+                q?: string;
+                /** @description true/false */
+                enabled?: string;
+                page?: string;
+                page_size?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListPartnerDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "masterdata.partner.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartnerUpsertBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopePartnerDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "masterdata.partner.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartnerUpsertBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopePartnerDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "masterdata.product.list": {
+        parameters: {
+            query?: {
+                q?: string;
+                category_id?: string;
+                /** @description true/false */
+                enabled?: string;
+                page?: string;
+                page_size?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListProjectedProductDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "masterdata.product.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductUpsertBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeProjectedProductDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "masterdata.product.search": {
+        parameters: {
+            query?: {
+                q?: string;
+                barcode?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListProjectedProductDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "masterdata.product.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeProjectedProductDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "masterdata.product.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductUpsertBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeProjectedProductDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "masterdata.unit.list": {
+        parameters: {
+            query?: {
+                /** @description Page number (default 1) */
+                page?: string;
+                /** @description Page size (default 20, max 200) */
+                page_size?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListUnitDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "masterdata.unit.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateUnitRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeUnitDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "masterdata.warehouse.list": {
+        parameters: {
+            query?: {
+                /** @description Page number (default 1) */
+                page?: string;
+                /** @description Page size (default 20, max 200) */
+                page_size?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListWarehouseDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "masterdata.warehouse.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WarehouseUpsertBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeWarehouseDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "masterdata.warehouse.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WarehouseUpsertBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeWarehouseDTO"];
                 };
             };
             /** @description Error */

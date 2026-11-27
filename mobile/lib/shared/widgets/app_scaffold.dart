@@ -2,17 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/auth/session_controller.dart';
 import '../../app/theme.dart';
+import '../../core/auth/session_controller.dart';
+import '../../core/permissions/permissions.dart';
+import '../../data/models/capabilities.dart';
 
-/// Shell scaffold with the primary navigation destinations.
+/// Shell scaffold with permission-filtered primary navigation.
 class AppScaffold extends ConsumerWidget {
   const AppScaffold({super.key, required this.location, required this.child});
 
   final String location;
   final Widget child;
 
-  static const List<_NavItem> _items = <_NavItem>[
+  static const List<_NavItem> _allItems = <_NavItem>[
     _NavItem(
       path: '/',
       label: '工作台',
@@ -21,15 +23,24 @@ class AppScaffold extends ConsumerWidget {
     ),
     _NavItem(
       path: '/documents',
-      label: '单据',
+      label: '采购入库',
       icon: Icons.receipt_long_outlined,
       selectedIcon: Icons.receipt_long,
+      anyPermission: <String>[Perm.purchaseReceiptView],
     ),
     _NavItem(
       path: '/inventory',
       label: '库存',
       icon: Icons.inventory_2_outlined,
       selectedIcon: Icons.inventory_2,
+      anyPermission: <String>[Perm.stockView, Perm.ledgerView],
+    ),
+    _NavItem(
+      path: '/masterdata',
+      label: '主数据',
+      icon: Icons.dataset_outlined,
+      selectedIcon: Icons.dataset,
+      anyPermission: Perm.masterDataView,
     ),
     _NavItem(
       path: '/settings',
@@ -39,27 +50,36 @@ class AppScaffold extends ConsumerWidget {
     ),
   ];
 
-  int get _index {
-    if (location.startsWith('/documents')) return 1;
-    if (location.startsWith('/inventory')) return 2;
-    if (location.startsWith('/settings')) return 3;
-    return 0;
+  static List<_NavItem> _visibleItems(Capabilities? capabilities) {
+    return _allItems
+        .where((item) => item.isVisible(capabilities))
+        .toList(growable: false);
   }
 
-  bool get _showBack => location.startsWith('/documents/');
+  int _indexFor(List<_NavItem> items) {
+    for (var index = 0; index < items.length; index++) {
+      final path = items[index].path;
+      if (path == '/') continue;
+      if (location == path || location.startsWith('$path/')) return index;
+    }
+    return 0;
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(sessionControllerProvider);
+    final items = _visibleItems(session.capabilities);
+    final index = _indexFor(items);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final initial = session.displayName.isEmpty
         ? '?'
         : String.fromCharCodes(session.displayName.runes.take(1));
+    final showBack = location.startsWith('/documents/');
 
     return Scaffold(
       appBar: AppBar(
-        leading: _showBack
+        leading: showBack
             ? IconButton(
                 tooltip: '返回',
                 onPressed: () {
@@ -83,7 +103,7 @@ class AppScaffold extends ConsumerWidget {
               ),
             ),
             const SizedBox(width: 10),
-            Text(_items[_index].label),
+            Text(items.isEmpty ? 'StockForge' : items[index].label),
           ],
         ),
         actions: [
@@ -106,13 +126,16 @@ class AppScaffold extends ConsumerWidget {
       ),
       body: SafeArea(child: child),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (index) {
-          final path = _items[index].path;
+        selectedIndex: items.isEmpty ? 0 : index,
+        onDestinationSelected: (selected) {
+          if (items.isEmpty || selected < 0 || selected >= items.length) {
+            return;
+          }
+          final path = items[selected].path;
           if (path != location) context.go(path);
         },
         destinations: [
-          for (final item in _items)
+          for (final item in items)
             NavigationDestination(
               icon: Icon(item.icon),
               selectedIcon: Icon(item.selectedIcon),
@@ -130,10 +153,20 @@ class _NavItem {
     required this.label,
     required this.icon,
     required this.selectedIcon,
+    this.anyPermission = const <String>[],
   });
 
   final String path;
   final String label;
   final IconData icon;
   final IconData selectedIcon;
+
+  /// Visible when the account has at least one of these permissions.
+  final List<String> anyPermission;
+
+  bool isVisible(Capabilities? capabilities) {
+    if (anyPermission.isEmpty) return true;
+    if (capabilities == null) return false;
+    return anyPermission.any(capabilities.can);
+  }
 }

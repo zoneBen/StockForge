@@ -56,7 +56,7 @@ const routes: RouteRecordRaw[] = [
         path: 'masterdata',
         name: 'masterdata',
         component: () => import('@/features/masterdata/MasterDataPage.vue'),
-        meta: { title: '主数据', permission: 'masterdata.product.view' },
+        meta: { title: '主数据' },
       },
       {
         path: 'system',

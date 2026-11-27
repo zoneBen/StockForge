@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { RouterLink } from 'vue-router';
+import { RouterLink, useRoute } from 'vue-router';
 import { useSessionStore } from '@/stores/session';
 import { useCapabilitiesStore } from '@/stores/capabilities';
 import { isTauriRuntime } from '@/api/transport';
 
 interface NavItem {
   label: string;
-  to: string;
+  path: string;
+  query?: Record<string, string>;
   code: string;
   permission?: string;
+  permissions?: string[];
 }
 
 interface NavSection {
@@ -28,17 +30,57 @@ const emit = defineEmits<{
 const navSections: NavSection[] = [
   {
     label: '总览',
-    items: [{ label: '工作台', to: '/dashboard', code: '01' }],
+    items: [{ label: '工作台', path: '/dashboard', code: '01' }],
   },
   {
     label: '业务',
     items: [
-      { label: '单据中心', to: '/documents', code: '02' },
+      {
+        label: '采购入库',
+        path: '/documents',
+        query: { doc_type: 'PURCHASE_RECEIPT' },
+        code: '02',
+        permission: 'purchasing.purchase_receipt.view',
+      },
+      { label: '单据中心', path: '/documents', code: '03' },
       {
         label: '库存查询',
-        to: '/inventory',
-        code: '03',
+        path: '/inventory',
+        code: '04',
         permission: 'inventory.stock.view',
+      },
+    ],
+  },
+  {
+    label: '主数据',
+    items: [
+      {
+        label: '商品',
+        path: '/masterdata',
+        query: { tab: 'products' },
+        code: '05',
+        permission: 'masterdata.product.view',
+      },
+      {
+        label: '客户供应商',
+        path: '/masterdata',
+        query: { tab: 'partners' },
+        code: '06',
+        permission: 'masterdata.partner.view',
+      },
+      {
+        label: '仓库',
+        path: '/masterdata',
+        query: { tab: 'warehouses' },
+        code: '07',
+        permission: 'masterdata.warehouse.view',
+      },
+      {
+        label: '单位与分类',
+        path: '/masterdata',
+        query: { tab: 'foundation' },
+        code: '08',
+        permissions: ['masterdata.unit.view', 'masterdata.category.view'],
       },
     ],
   },
@@ -46,20 +88,16 @@ const navSections: NavSection[] = [
     label: '配置',
     items: [
       {
-        label: '主数据',
-        to: '/masterdata',
-        code: '04',
-        permission: 'masterdata.product.view',
-      },
-      {
         label: '系统设置',
-        to: '/system',
-        code: '05',
+        path: '/system',
+        code: '09',
         permission: 'system.user.view',
       },
     ],
   },
 ];
+
+const route = useRoute();
 
 const session = useSessionStore();
 const capabilities = useCapabilitiesStore();
@@ -88,7 +126,39 @@ const capabilityLabel = computed(() => {
 });
 
 function isVisible(item: NavItem): boolean {
-  return !item.permission || capabilities.can(item.permission);
+  if (item.permission) {
+    return capabilities.can(item.permission);
+  }
+  if (item.permissions?.length) {
+    return capabilities.canAny(item.permissions);
+  }
+  return true;
+}
+
+function navTarget(item: NavItem): { path: string; query?: Record<string, string> } {
+  return item.query ? { path: item.path, query: item.query } : { path: item.path };
+}
+
+function isActive(item: NavItem): boolean {
+  if (route.path !== item.path) {
+    return false;
+  }
+  if (item.query) {
+    if (
+      item.path === '/masterdata' &&
+      item.query.tab === 'products' &&
+      !route.query.tab
+    ) {
+      return true;
+    }
+    return Object.entries(item.query).every(
+      ([key, value]) => route.query[key] === value,
+    );
+  }
+  if (item.path === '/documents') {
+    return route.query.doc_type !== 'PURCHASE_RECEIPT';
+  }
+  return true;
 }
 </script>
 
@@ -119,12 +189,12 @@ function isVisible(item: NavItem): boolean {
     <nav class="nav" aria-label="主导航">
       <section v-for="section in navSections" :key="section.label" class="nav__section">
         <p class="nav__label">{{ section.label }}</p>
-        <template v-for="item in section.items" :key="item.to">
+        <template v-for="item in section.items" :key="`${item.path}-${item.code}`">
           <RouterLink
             v-if="isVisible(item)"
-            :to="item.to"
+            :to="navTarget(item)"
             class="nav-link"
-            active-class="is-active"
+            :class="{ 'is-active': isActive(item) }"
             @click="emit('close')"
           >
             <span class="nav-link__code">{{ item.code }}</span>
@@ -150,7 +220,7 @@ function isVisible(item: NavItem): boolean {
           <dd>{{ capabilities.permissionCount }} / {{ capabilityLabel }}</dd>
         </div>
       </dl>
-      <span class="version">M0 · v0.1.0</span>
+      <span class="version">M1 · v0.1.0</span>
     </footer>
   </aside>
 </template>

@@ -1,0 +1,220 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stockforge_mobile/data/models/document.dart';
+import 'package:stockforge_mobile/data/models/envelope.dart';
+import 'package:stockforge_mobile/data/models/master_data.dart';
+import 'package:stockforge_mobile/data/models/paged_result.dart';
+import 'package:stockforge_mobile/data/models/stock.dart';
+
+void main() {
+  group('Document parsing', () {
+    test('parses a summary and keeps masked amounts as null', () {
+      final summary = DocumentSummary.fromJson(<String, Object?>{
+        'id': '100',
+        'doc_no': 'CG-1',
+        'doc_type': 'PURCHASE_RECEIPT',
+        'doc_date': '2026-11-27',
+        'partner': <String, Object?>{'id': '10', 'name': '示例供应商'},
+        'warehouse': <String, Object?>{'id': '20', 'name': '主仓'},
+        'status': 'DRAFT',
+        'version': 4,
+        'total_qty': '3.000000',
+        'total_amount': null,
+        'discount_amount': null,
+        'tax_amount': null,
+        'remark': '',
+        'created_by': '1',
+      });
+
+      expect(summary.docNo, 'CG-1');
+      expect(summary.partner?.name, '示例供应商');
+      expect(summary.totalQty, '3.000000');
+      expect(summary.totalAmount, isNull);
+      expect(summary.version, 4);
+    });
+
+    test('parses detail lines and nullable prices', () {
+      final detail = DocumentDetail.fromJson(<String, Object?>{
+        'id': '100',
+        'doc_no': 'CG-1',
+        'doc_type': 'PURCHASE_RECEIPT',
+        'doc_date': '2026-11-27',
+        'partner': <String, Object?>{'id': '10', 'name': '示例供应商'},
+        'warehouse': <String, Object?>{'id': '20', 'name': '主仓'},
+        'status': 'APPROVED',
+        'version': 2,
+        'total_qty': '3.000000',
+        'total_amount': null,
+        'lines': <Object?>[
+          <String, Object?>{
+            'id': '900',
+            'line_no': 1,
+            'product_id': '1',
+            'product_code': 'FIN-BM-001',
+            'product_name': '标准标签',
+            'spec': null,
+            'sku_id': '2',
+            'unit_id': '3',
+            'unit_name': '张',
+            'quantity': '3.000000',
+            'base_quantity': '3.000000',
+            'unit_price': null,
+            'amount': null,
+            'batch_no': 'B001',
+            'remark': '',
+          },
+        ],
+      });
+
+      expect(detail.status, 'APPROVED');
+      expect(detail.lines, hasLength(1));
+      expect(detail.lines.first.unitPrice, isNull);
+      expect(detail.lines.first.batchNo, 'B001');
+    });
+
+    test('payload omits version on create and includes it on update', () {
+      const line = DocumentLineInput(
+        productId: '1',
+        quantity: '2',
+        unitId: '3',
+        unitPrice: '4.5',
+      );
+      const create = DocumentPayload(
+        docType: 'PURCHASE_RECEIPT',
+        docDate: '2026-11-27',
+        partnerId: '10',
+        warehouseId: '20',
+        lines: <DocumentLineInput>[line],
+      );
+      expect(create.toJson().containsKey('version'), isFalse);
+
+      const update = DocumentPayload(
+        docType: 'PURCHASE_RECEIPT',
+        docDate: '2026-11-27',
+        partnerId: '10',
+        warehouseId: '20',
+        version: 3,
+        lines: <DocumentLineInput>[line],
+      );
+      expect(update.toJson()['version'], 3);
+      final lines = update.toJson()['lines'] as List<Object?>;
+      final first = lines.first as Map<String, Object?>;
+      expect(first['unit_price'], '4.5');
+      expect(first.containsKey('batch_no'), isFalse);
+    });
+  });
+
+  group('Master data parsing', () {
+    test('parses a product with masked prices as null', () {
+      final product = Product.fromJson(<String, Object?>{
+        'id': '1',
+        'code': 'FIN-BM-001',
+        'name': '标准标签',
+        'category_name': '金属制品',
+        'product_type': 'FINISHED',
+        'base_unit_id': '3',
+        'base_unit_name': '张',
+        'spec': '标准规格',
+        'track_batch': true,
+        'low_safe_stock': '0.000000',
+        'enabled': true,
+        'default_sku_id': '2',
+        'purchase_price': null,
+        'retail_price': null,
+        'wholesale_price': null,
+        'min_price': null,
+        'unit_conversions': <Object?>[
+          <String, Object?>{
+            'unit_id': '4',
+            'unit_name': '箱',
+            'ratio_to_base': '100',
+          },
+        ],
+      });
+
+      expect(product.typeLabel, '成品');
+      expect(product.purchasePrice, isNull);
+      expect(product.trackBatch, isTrue);
+      expect(product.unitConversions.single.unitName, '箱');
+    });
+
+    test('parses partner type helpers', () {
+      final partner = Partner.fromJson(<String, Object?>{
+        'id': '10',
+        'code': 'SUP-001',
+        'name': '示例供应商',
+        'partner_type': 'BOTH',
+        'enabled': true,
+        'credit_limit': '0.0000',
+        'payment_days': 30,
+      });
+      expect(partner.isSupplier, isTrue);
+      expect(partner.isCustomer, isTrue);
+      expect(partner.typeLabel, '客户/供应商');
+    });
+  });
+
+  group('Inventory parsing', () {
+    test('parses stock and ledger with masked costs', () {
+      final stock = StockItem.fromJson(<String, Object?>{
+        'product_id': '1',
+        'product_code': 'RAW-METAL-001',
+        'product_name': '金属片',
+        'sku_id': '2',
+        'warehouse_id': '20',
+        'warehouse_code': 'MAIN',
+        'warehouse_name': '主仓',
+        'unit_id': '3',
+        'unit_name': '个',
+        'quantity': '12.000000',
+        'avg_cost': null,
+        'stock_amount': null,
+        'updated_at': '2026-11-27T14:28:35Z',
+      });
+      expect(stock.quantity, '12.000000');
+      expect(stock.avgCost, isNull);
+
+      final ledger = LedgerEntry.fromJson(<String, Object?>{
+        'id': '5',
+        'occurred_at': '2026-11-27T14:28:35Z',
+        'document_id': '100',
+        'doc_no': 'CG-1',
+        'doc_type': 'PURCHASE_RECEIPT',
+        'product_id': '1',
+        'product_code': 'RAW-METAL-001',
+        'product_name': '金属片',
+        'sku_id': '2',
+        'warehouse_id': '20',
+        'warehouse_name': '主仓',
+        'biz_type': 'PURCHASE_RECEIPT',
+        'direction': -1,
+        'quantity': '-3.000000',
+        'unit_cost': null,
+        'amount': null,
+        'batch_no': '',
+      });
+      expect(ledger.isInbound, isFalse);
+      expect(ledger.directionLabel, '出');
+      expect(ledger.amount, isNull);
+    });
+  });
+
+  group('PageResult', () {
+    test('reads pagination and trace id from the envelope', () {
+      final envelope = Envelope<List<DocumentSummary>>(
+        data: <DocumentSummary>[],
+        meta: EnvelopeMeta.fromJson(<String, Object?>{
+          'page': 2,
+          'page_size': 20,
+          'total': 45,
+          'trace_id': 'trace-1',
+        }),
+      );
+      final page = PageResult.fromEnvelope(envelope);
+      expect(page.page, 2);
+      expect(page.pageSize, 20);
+      expect(page.total, 45);
+      expect(page.traceId, 'trace-1');
+      expect(page.hasMore, isTrue);
+    });
+  });
+}

@@ -46,6 +46,11 @@ bool asJsonBool(Object? value, {bool fallback = false}) {
   return fallback;
 }
 
+/// Decodes a bare JSON list payload into typed objects.
+List<T> decodeJsonList<T>(Object? value, T Function(Object? json) parse) {
+  return List<T>.unmodifiable(asJsonList(value).map(parse));
+}
+
 List<String> asJsonStringList(Object? value) {
   return asJsonList(value)
       .map((item) => item?.toString() ?? '')

@@ -5,9 +5,10 @@ import 'package:go_router/go_router.dart';
 import '../core/auth/session_controller.dart';
 import '../features/auth/login_page.dart';
 import '../features/dashboard/dashboard_page.dart';
-import '../features/documents/document_editor_page.dart';
-import '../features/documents/document_list_page.dart';
-import '../features/inventory/stock_page.dart';
+import '../features/inventory/inventory_page.dart';
+import '../features/masterdata/master_data_page.dart';
+import '../features/purchasing/purchase_receipt_editor_page.dart';
+import '../features/purchasing/purchase_receipt_list_page.dart';
 import '../features/system/settings_page.dart';
 import '../shared/widgets/app_scaffold.dart';
 
@@ -47,20 +48,29 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/documents',
             name: 'documents',
-            builder: (context, state) => const DocumentListPage(),
+            builder: (context, state) => const PurchaseReceiptListPage(),
           ),
           GoRoute(
-            path: '/documents/:docType/new',
-            name: 'documentEditor',
-            builder: (context, state) => DocumentEditorPage(
-              docType: state.pathParameters['docType'] ?? '',
-              demo: state.uri.queryParameters['demo'] == '1',
+            path: '/documents/new',
+            name: 'documentCreate',
+            builder: (context, state) => const PurchaseReceiptEditorPage(),
+          ),
+          GoRoute(
+            path: '/documents/:id/edit',
+            name: 'documentEdit',
+            builder: (context, state) => PurchaseReceiptEditorPage(
+              documentId: state.pathParameters['id'] ?? '',
             ),
+          ),
+          GoRoute(
+            path: '/masterdata',
+            name: 'masterdata',
+            builder: (context, state) => const MasterDataPage(),
           ),
           GoRoute(
             path: '/inventory',
             name: 'inventory',
-            builder: (context, state) => const StockPage(),
+            builder: (context, state) => const InventoryPage(),
           ),
           GoRoute(
             path: '/settings',

@@ -21,6 +21,9 @@ import (
 	"stockforge/server/internal/core/policy"
 	"stockforge/server/internal/meta"
 	"stockforge/server/internal/modules/identity"
+	"stockforge/server/internal/modules/inventory"
+	"stockforge/server/internal/modules/masterdata"
+	"stockforge/server/internal/modules/purchasing"
 )
 
 // Options are the dependencies needed to build the HTTP app.
@@ -31,6 +34,9 @@ type Options struct {
 	JWT               *authx.JWTManager
 	CapabilityLoader  authx.CapabilityLoader
 	Identity          *identity.Service
+	MasterData        *masterdata.Service
+	Inventory         *inventory.Service
+	Purchasing        *purchasing.Service
 	ServerVersion     string
 	MinClientVersions map[string]string
 }
@@ -76,7 +82,7 @@ func Build(opts Options) *App {
 	}
 
 	hcfg := huma.DefaultConfig("StockForge API", version)
-	hcfg.Info.Description = "StockForge ERP server API (M0 skeleton). All responses use the {data,meta} or {error} envelope."
+	hcfg.Info.Description = "StockForge ERP server API (M1 vertical slice). All responses use the {data,meta} or {error} envelope."
 	// Huma's default schema-link transformer rewrites structs by reflection and
 	// would bypass apperr.Error.MarshalJSON, breaking the {error:{...}} envelope.
 	// Keep the wire format authoritative and drop the $schema/Link decoration.
@@ -107,6 +113,9 @@ func Build(opts Options) *App {
 		Projector:         policy.New(),
 	})
 	identity.Register(api, opts.Identity)
+	masterdata.Register(api, opts.MasterData)
+	inventory.Register(api, opts.Inventory)
+	purchasing.Register(api, opts.Purchasing)
 
 	a := &App{router: router, api: api, logger: logger, db: opts.DB}
 	router.Get("/healthz", a.healthz)
