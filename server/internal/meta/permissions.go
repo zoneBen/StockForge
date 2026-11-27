@@ -2,7 +2,7 @@ package meta
 
 // CatalogVersion increments whenever permission codes change; it is exposed
 // to clients so they can detect a stale capability cache.
-const CatalogVersion = 2
+const CatalogVersion = 3
 
 // Permission is one row of the permission catalog seeded into sys_permission.
 type Permission struct {
@@ -114,9 +114,15 @@ func Catalog() []Permission {
 		// Finance.
 		{"finance.payment.view", "查看收付款", "MENU", "", "", 600},
 		{"finance.payment.create", "新增收付款", "ACTION", "finance.payment.view", "", 601},
-		{"finance.payment.approve", "审核收付款", "ACTION", "finance.payment.view", "", 602},
+		{"finance.payment.edit", "编辑收付款", "ACTION", "finance.payment.view", "", 602},
+		{"finance.payment.approve", "审核收付款", "ACTION", "finance.payment.view", "", 603},
+		{"finance.payment.void", "作废收付款", "ACTION", "finance.payment.view", "", 604},
+		{"finance.transfer.create", "新增资金转账", "ACTION", "finance.payment.view", "", 605},
+		{"finance.transfer.approve", "审核资金转账", "ACTION", "finance.payment.view", "", 606},
 		{"finance.account.view", "查看资金账户", "MENU", "", "", 610},
-		{"finance.ar_ap.view", "查看应收应付", "MENU", "", "", 611},
+		{"finance.account.create", "新增资金账户", "ACTION", "finance.account.view", "", 611},
+		{"finance.account.edit", "编辑资金账户", "ACTION", "finance.account.view", "", 612},
+		{"finance.ar_ap.view", "查看应收应付", "MENU", "", "", 620},
 
 		// Contracts and printing.
 		{"contract.contract.view", "查看合同", "MENU", "", "", 700},

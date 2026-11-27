@@ -7,6 +7,7 @@ type DataScope struct {
 	Type          string   `json:"type"`
 	WarehouseIDs  []string `json:"warehouse_ids,omitempty"`
 	PartnerIDs    []string `json:"partner_ids,omitempty"`
+	AccountIDs    []string `json:"account_ids,omitempty"`
 	DepartmentIDs []string `json:"department_ids,omitempty"`
 	UserID        string   `json:"user_id,omitempty"`
 }

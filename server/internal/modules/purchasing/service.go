@@ -2,6 +2,7 @@ package purchasing
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"strings"
 	"time"
@@ -221,6 +222,20 @@ func (s *Service) Void(ctx context.Context, tenantID int64, caps *authx.Capabili
 	return s.transition(ctx, tenantID, caps, actor, id, ActionVoid)
 }
 
+// ensureNoFinanceAllocations blocks unapprove/void of an approved bill while
+// an approved receipt/payment still allocates against it. This keeps the
+// finance paid/debt pair from being erased by a bill reversal.
+func (s *Service) ensureNoFinanceAllocations(ctx context.Context, tx *sql.Tx, doc *Document) error {
+	has, err := s.store.HasActiveFinanceAllocations(ctx, tx, doc.TenantID, doc.ID)
+	if err != nil {
+		return internal(err)
+	}
+	if has {
+		return invalidState("document has finance allocations; unapprove or void the payment first")
+	}
+	return nil
+}
+
 func (s *Service) transition(ctx context.Context, tenantID int64, caps *authx.Capabilities, actor audit.Actor, id int64, action string) (*DocumentDTO, error) {
 	actor.TenantID = tenantID
 	tx, err := s.store.db.BeginTx(ctx, nil)
@@ -264,12 +279,18 @@ func (s *Service) transition(ctx context.Context, tenantID int64, caps *authx.Ca
 		if err := s.ensureNoDownstream(ctx, tx, doc); err != nil {
 			return nil, err
 		}
+		if err := s.ensureNoFinanceAllocations(ctx, tx, doc); err != nil {
+			return nil, err
+		}
 		if err := s.reverse(ctx, tx, doc, lines, actor.UserID); err != nil {
 			return nil, err
 		}
 	case ActionVoid:
 		if doc.Status == StatusApproved {
 			if err := s.ensureNoDownstream(ctx, tx, doc); err != nil {
+				return nil, err
+			}
+			if err := s.ensureNoFinanceAllocations(ctx, tx, doc); err != nil {
 				return nil, err
 			}
 			if err := s.reverse(ctx, tx, doc, lines, actor.UserID); err != nil {

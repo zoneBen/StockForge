@@ -186,7 +186,8 @@ func TestM2DocumentLifecycle(t *testing.T) {
 		Lines: []LineInput{{ProductID: productID, Quantity: decOf("20"), UnitPrice: decOf("10")}},
 	})
 	receipt = approve(receipt)
-	if receipt.Status != StatusApproved || receipt.DebtAmount != "0.0000" {
+	// M2-B AP foundation: an approved receipt is a payable (20 @ 10 = 200).
+	if receipt.Status != StatusApproved || receipt.DebtAmount != "200.0000" {
 		t.Fatalf("receipt status/debt = %s/%s", receipt.Status, receipt.DebtAmount)
 	}
 	receiptID := mustInt(t, receipt.ID)

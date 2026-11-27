@@ -2,16 +2,19 @@
 
 StockForge ERP server: chi + huma v2, MySQL 8, goose migrations, Argon2id +
 JWT auth, the unified response envelope, data scopes, field masking and the
-M1/M2-A document vertical slice: master data, purchase receipt/return, sales
-order/delivery/return, transfer, stocktake and real inventory posting. The
-structure follows `docs/08` and `docs/09`.
+M1/M2-A/M2-B vertical slice: master data, purchase receipt/return, sales
+order/delivery/return, transfer, stocktake, real inventory posting, finance
+accounts, receipts/payments/fund transfers, AR/AP and aging. The structure
+follows `docs/08` and `docs/09`.
 
 > M1 implemented `masterdata`, `inventory` (posting + queries) and
 > `purchasing` (PURCHASE_RECEIPT). M2-A extends the shared
 > `biz_document` service to `SALES_ORDER`, `SALES_DELIVERY`, `SALES_RETURN`,
 > `PURCHASE_RETURN`, `TRANSFER`, `STOCKTAKE_ENTRY`, `STOCKTAKE_ADJUST` (plus
-> the metadata-only `OTHER_IN`/`OTHER_OUT`). Manufacturing, finance and
-> printing remain future milestones.
+> the metadata-only `OTHER_IN`/`OTHER_OUT`). M2-B adds the `finance` module:
+> accounts, receipts, payments, fund transfers, allocation to AR/AP bills,
+> account ledger and aging. Manufacturing and printing remain future
+> milestones.
 
 ## Requirements
 
@@ -33,10 +36,11 @@ server/
 │   ├── modules/masterdata/         units, categories, warehouses, partners, products
 │   ├── modules/inventory/           posting (moving average, transfer, stocktake) + queries
 │   ├── modules/purchasing/          shared document lifecycle for all M2-A doc types
+│   ├── modules/finance/             accounts, receipts/payments/transfers, AR/AP, aging
 │   ├── demo/                        idempotent demo seed (--seed-demo)
 │   └── app/                        chi + huma wiring and middleware
 ├── db/
-│   ├── migrations/                 embedded goose migrations (00001-00004)
+│   ├── migrations/                 embedded goose migrations (00001-00005)
 │   └── queries/identity/*.sql      sqlc sources (generation not run yet)
 ├── api/openapi.json                generated snapshot (committed)
 ├── sqlc.yaml
@@ -111,10 +115,11 @@ when users exist). It upserts:
   is never overwritten) with `must_change_password = 1`
 - built-in role `warehouse` with `meta.document_type.view`/`meta.enums.view`,
   view/create/edit permissions for master data and purchase receipts, and
-  inventory view (no approve permission)
+  inventory view (no approve permission, and **no `finance.*` permission**)
 - data scope `ALL` for `masterdata.product`, `masterdata.partner`,
   `masterdata.warehouse`, `inventory.stock`, `inventory.ledger` and each
-  document policy resource
+  document policy resource; admin additionally gets `finance.payment`,
+  `finance.account` and `finance.ar_ap` scopes
 - for `warehouse`: field policies masking `purchase_price`, `retail_price`,
   `wholesale_price`, `min_price`, `avg_cost`, `stock_amount`, `unit_cost`,
   `unit_price`, `amount`, `total_amount`, `discount_amount`, `tax_amount`
@@ -126,6 +131,7 @@ when users exist). It upserts:
 - warehouse `MAIN` (`主仓`, default), supplier `SUP-001` (`示例供应商`)
 - products `FIN-BM-001`, `RAW-METAL-001`, `RAW-BOX-001`, `RAW-MANUAL-001`
   with default SKUs and purchase/retail prices
+- finance accounts `现金` (`CASH`) and `银行账户` (`BANK`), balance 0
 - user `wh` / `Warehouse@12345` with the `warehouse` role and
   `must_change_password = 1`
 
@@ -147,6 +153,9 @@ when users exist). It upserts:
   `returned_quantity` and `counted_quantity` to `biz_document_line`,
   `fulfillment_status` to `biz_document`, and source/status lookup indexes.
   Rollback is a documented compensating script (forward-only).
+- `00005_m2b_finance_indexes.sql` adds finance/AR-AP lookup indexes on
+  `fin_payment`, `fin_payment_allocation` and `biz_document`. It does not
+  change column semantics; rollback is a documented compensating script.
 - Migrations are forward-only. Add a new timestamped file (`00002_...sql`)
   instead of editing an applied migration; ship a compensating script for
   rollbacks.
@@ -194,6 +203,18 @@ Implemented endpoints:
 | POST | `/api/v1/documents/{id}/void` | `<resource>.void` |
 | GET | `/api/v1/inventory/stock` | `inventory.stock.view` |
 | GET | `/api/v1/inventory/ledger` | `inventory.ledger.view` |
+| GET, POST | `/api/v1/accounts` | `finance.account.view` / `.create` |
+| GET, PUT | `/api/v1/accounts/{id}` | `finance.account.view` / `.edit` |
+| GET | `/api/v1/accounts/{id}/ledger` | `finance.account.view` |
+| GET | `/api/v1/payments?payment_type=&...` | `finance.payment.view` |
+| POST | `/api/v1/payments` | `finance.payment.create` (`finance.transfer.create` for `TRANSFER_FUND`) |
+| GET, PUT | `/api/v1/payments/{id}` | `finance.payment.view` / `.edit` |
+| POST | `/api/v1/payments/{id}/submit` | `finance.payment.edit` (compatibility no-op) |
+| POST | `/api/v1/payments/{id}/approve` | `finance.payment.approve` (`finance.transfer.approve` for transfers) |
+| POST | `/api/v1/payments/{id}/unapprove` | same as approve |
+| POST | `/api/v1/payments/{id}/void` | `finance.payment.void` |
+| GET | `/api/v1/ar-ap?type=AR\|AP&...` | `finance.ar_ap.view` |
+| GET | `/api/v1/ar-ap/aging?type=AR\|AP&as_of=&partner_id=` | `finance.ar_ap.view` |
 
 - Bearer access tokens live 30 minutes; refresh tokens live 14 days and rotate
   on every refresh. Only SHA-256 token hashes are stored.
@@ -221,9 +242,10 @@ Implemented endpoints:
   lock at approval. Delivery approval updates the order line
   `fulfilled_quantity` and the order `fulfillment_status`
   (`NONE`/`PARTIAL`/`COMPLETE`); returns update `returned_quantity`.
-- AR/AP: `SALES_DELIVERY.debt_amount = total_amount`, `SALES_RETURN` and
-  `PURCHASE_RETURN` set a negative `debt_amount`, and unapprove/void reset it
-  to zero. Purchase receipts and orders keep `debt_amount = 0` in M2-A.
+- AR/AP: `SALES_DELIVERY` and (since M2-B) `PURCHASE_RECEIPT` set
+  `debt_amount = +total_amount`; `SALES_RETURN` and `PURCHASE_RETURN` set a
+  negative `debt_amount`; orders keep zero. Unapprove/void of a bill is
+  rejected while an approved finance payment still allocates against it.
 - Return costs come from the original ledger snapshot (`SALES_RETURN` uses the
   delivery outbound cost; `PURCHASE_RETURN` the receipt inbound cost). When no
   source/ledger row exists, the current moving average is used and the action
@@ -249,6 +271,37 @@ Implemented endpoints:
   `sales.sales_return`, `inventory.transfer`, `inventory.stocktake`,
   `inventory.other_in/out`, `masterdata.product`, `inventory.stock` and
   `inventory.ledger`.
+
+### Finance (M2-B)
+
+- Payments use `fin_payment.payment_type` = `RECEIPT` / `PAYMENT` /
+  `TRANSFER_FUND`, numbers `SK-YYYYMM-00001`, `FK-...`, `ZZ-...`. Status is
+  `DRAFT -> APPROVED -> DRAFT` (unapprove) or `-> VOID`; approve/unapprove/void
+  are single transactions and `submit` is a compatibility no-op.
+- `balance` starts at `initial_amount` on account create and then changes only
+  through approved receipts/payments/transfers. `initial_amount` is immutable
+  on update. Account rows are locked in ascending id order (transfers lock both
+  sides) to avoid deadlocks.
+- `debt_amount` is the **open** receivable/payable and `paid_amount` is the
+  cumulative allocated amount (`total_amount = paid + debt` for positive
+  bills). Allocations reduce `debt_amount` and increase `paid_amount`; a bill
+  cannot be over-allocated, and the unallocated remainder of a receipt/payment
+  is allowed as an advance/prepayment. AR/AP open debt is `debt_amount`.
+- Receipts credit the account and require a `CUSTOMER`/`BOTH` partner; payments
+  debit it and require a `SUPPLIER`/`BOTH` partner, rejecting insufficient
+  balance (there is no negative-balance config). Transfers move money between
+  two accounts and take no partner/allocations. Reversals (unapprove/void) may
+  drive a balance negative so an approved document can always be undone.
+- Finance data scopes: `finance.payment` (partner), `finance.account`
+  (account ids), `finance.ar_ap` (partner). Field policies apply to
+  `finance.account` (`initial_amount`, `balance`), `finance.payment`
+  (`amount`, allocation amounts) and `finance.ar_ap` (`total_amount`,
+  `paid_amount`, `open_debt`, aging buckets).
+- Aging uses `doc_date` buckets `0-30 / 31-60 / 61-90 / 90+` (30/60/90 belong
+  to the lower bucket), only positive open debt, `as_of` defaults to today.
+  Negative bills (returns/credits) appear in AR/AP totals but are not aged.
+- The account ledger lists approved payments touching the account, including
+  both transfer legs; it does not show the opening `initial_amount` row.
 
 ## Regenerate OpenAPI
 
@@ -302,6 +355,10 @@ Covered without MySQL:
 - `internal/modules/purchasing` — state machine per type, quantity validation,
   source-quantity rules, order fulfillment computation, doc-type
   prefixes/permissions, purchase-receipt field projection
+- `internal/modules/finance` — allocation totals/bill open-debt validation,
+  payment state machine (double approve/void = 409 `INVALID_STATE`), aging
+  bucket boundaries (30/60/90), amount/account-type validation, input
+  normalization, and field projection for accounts/payments/AR-AP
 
 Integration tests (real MySQL; skipped unless the DSN is set):
 
@@ -309,6 +366,7 @@ Integration tests (real MySQL; skipped unless the DSN is set):
 cd server
 export STOCKFORGE_TEST_DSN='stockforge:stockforge_dev@tcp(127.0.0.1:3307)/stockforge?parseTime=true&loc=UTC&charset=utf8mb4&time_zone=%27%2B00%3A00%27'
 go test -race ./internal/modules/purchasing -run 'TestPurchaseReceiptLifecycle|TestM2DocumentLifecycle' -v
+go test -race ./internal/modules/finance -run TestFinanceLifecycle -v
 go test -race ./internal/app -run TestWarehouseMetadataAndChineseSearchIntegration -v
 ```
 
@@ -320,7 +378,16 @@ purchase return 2 at original cost -> transfer 3 with mixed-direction
 unapprove/void -> stocktake gain/loss with double-approve rejection ->
 stocktake entry (no stock effect) -> list filtering. It deletes its rows.
 
-## Known M2-A limitations / next steps
+`TestFinanceLifecycle` creates a purchase receipt (AP 100) and sales delivery
+(AR 100), then exercises account opening balances, receipt 60 with a 40
+allocation, over-allocation rejection, double-approve rejection, bill
+unapprove protection, receipt unapprove/void reversals, payment 30 with a 20
+allocation, transfer between accounts, insufficient-balance rejection, AR/AP
+lists/totals, aging, partner/account data scopes, account ledger and audit
+rows. It also asserts the seeded warehouse role has zero `finance.*`
+permissions.
+
+## Known M2-A/M2-B limitations / next steps
 
 - No `COMPLETED` status transition for orders: fulfillment is tracked in
   `fulfillment_status`, the order stays `APPROVED`.
@@ -338,3 +405,15 @@ stocktake entry (no stock effect) -> list filtering. It deletes its rows.
   `testcontainers-go` CI wiring are not implemented.
 - `md_partner.enabled` is added by migration `00002`; the original `docs/03`
   DDL predates it.
+- Finance M2-B has no negative-balance configuration: payments/transfers with
+  insufficient balance are always rejected, while unapprove/void reversals are
+  allowed to go negative.
+- Bill unapprove/void is blocked while an approved finance allocation exists,
+  but there is no automatic reversal of finance documents when a bill is
+  voided directly in the database.
+- Aging does not net negative bills (returns/credits) into positive buckets;
+  AR/AP totals include them. The ledger omits the opening `initial_amount`
+  row and has no running balance.
+- Multi-currency, exchange gains/losses, fees, invoices/tax reporting,
+  reconciliation statements, prepayment application and bank import are out
+  of M2-B scope.

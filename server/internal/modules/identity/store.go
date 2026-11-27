@@ -328,12 +328,14 @@ func applyCustomIDs(scope *authx.DataScope, raw []byte) {
 	var obj struct {
 		WarehouseIDs  []any `json:"warehouse_ids"`
 		PartnerIDs    []any `json:"partner_ids"`
+		AccountIDs    []any `json:"account_ids"`
 		DepartmentIDs []any `json:"department_ids"`
 		UserID        any   `json:"user_id"`
 	}
 	if err := json.Unmarshal(raw, &obj); err == nil {
 		scope.WarehouseIDs = idsToStrings(obj.WarehouseIDs)
 		scope.PartnerIDs = idsToStrings(obj.PartnerIDs)
+		scope.AccountIDs = idsToStrings(obj.AccountIDs)
 		scope.DepartmentIDs = idsToStrings(obj.DepartmentIDs)
 		if obj.UserID != nil {
 			scope.UserID = anyToString(obj.UserID)

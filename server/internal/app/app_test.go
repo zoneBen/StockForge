@@ -249,6 +249,29 @@ func TestLoginRequestBodyBinding(t *testing.T) {
 	}
 }
 
+func TestFinanceEndpointsRequirePermission(t *testing.T) {
+	h, jwt := newTestApp(t)
+	token, _, err := jwt.IssueAccess(1001, 1, 1)
+	if err != nil {
+		t.Fatalf("issue token: %v", err)
+	}
+	for _, path := range []string{
+		"/api/v1/accounts",
+		"/api/v1/payments",
+		"/api/v1/ar-ap?type=AR",
+		"/api/v1/ar-ap/aging?type=AP",
+	} {
+		rec, body := request(t, h, http.MethodGet, path, token)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("%s status = %d body=%s, want 403", path, rec.Code, rec.Body.String())
+		}
+		e, ok := body["error"].(map[string]any)
+		if !ok || e["code"] != "FORBIDDEN" {
+			t.Fatalf("%s error = %#v", path, body)
+		}
+	}
+}
+
 func TestUnknownRouteUsesEnvelope(t *testing.T) {
 	h, _ := newTestApp(t)
 	rec, body := request(t, h, http.MethodGet, "/api/v1/does-not-exist", "")

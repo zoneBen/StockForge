@@ -22,6 +22,7 @@ import (
 	"stockforge/server/internal/core/logging"
 	"stockforge/server/internal/demo"
 	"stockforge/server/internal/meta"
+	"stockforge/server/internal/modules/finance"
 	"stockforge/server/internal/modules/identity"
 	"stockforge/server/internal/modules/inventory"
 	"stockforge/server/internal/modules/masterdata"
@@ -148,6 +149,11 @@ func run(args []string) error {
 		inventoryPosting,
 		clock.System{},
 	)
+	financeService := finance.NewService(
+		finance.NewStore(db, ids, clock.System{}),
+		masterDataService,
+		clock.System{},
+	)
 
 	a := app.Build(app.Options{
 		Config:            cfg,
@@ -159,6 +165,7 @@ func run(args []string) error {
 		MasterData:        masterDataService,
 		Inventory:         inventoryService,
 		Purchasing:        purchasingService,
+		Finance:           financeService,
 		ServerVersion:     cfg.App.ServerVersion,
 		MinClientVersions: cfg.App.MinClientVersions,
 	})

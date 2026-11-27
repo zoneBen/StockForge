@@ -164,6 +164,18 @@ func Seed(ctx context.Context, db *sql.DB, ids *idgen.Generator, logger *slog.Lo
 		}
 	}
 
+	// Finance resources are admin-only: the built-in warehouse role must not
+	// gain any finance read/write capability (docs/08 §7.6).
+	for _, resource := range []string{"finance.payment", "finance.account", "finance.ar_ap"} {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO sys_role_data_scope (role_id, resource, scope_type, custom_ids)
+			VALUES (?, ?, 'ALL', NULL)
+			ON DUPLICATE KEY UPDATE scope_type = VALUES(scope_type), custom_ids = NULL`,
+			adminRoleID, resource); err != nil {
+			return fmt.Errorf("seed: finance data scope %s: %w", resource, err)
+		}
+	}
+
 	if err := seedWarehouseFieldPolicies(ctx, tx, warehouseRoleID); err != nil {
 		return err
 	}

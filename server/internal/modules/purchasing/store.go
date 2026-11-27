@@ -135,6 +135,23 @@ func (s *Store) HasDownstream(ctx context.Context, q queryer, tenantID, sourceID
 	return count > 0, nil
 }
 
+// HasActiveFinanceAllocations reports whether an approved receipt/payment is
+// still allocated against billID. Unapproving/voiding the bill would otherwise
+// erase paid_amount/debt_amount maintained by the finance module.
+func (s *Store) HasActiveFinanceAllocations(ctx context.Context, q queryer, tenantID, billID int64) (bool, error) {
+	var count int
+	if err := q.QueryRowContext(ctx, `
+		SELECT COUNT(*)
+		FROM fin_payment_allocation a
+		JOIN fin_payment p ON p.tenant_id = a.tenant_id AND p.id = a.payment_id
+		WHERE a.tenant_id = ? AND a.bill_id = ?
+		  AND p.status = 'APPROVED' AND p.deleted_at IS NULL`,
+		tenantID, billID).Scan(&count); err != nil {
+		return false, fmt.Errorf("check finance allocations: %w", err)
+	}
+	return count > 0, nil
+}
+
 // DocumentType returns only the doc_type of a document. It is used to enforce
 // the per-type permission before loading the full (scoped) document.
 func (s *Store) DocumentType(ctx context.Context, tenantID, id int64) (string, error) {

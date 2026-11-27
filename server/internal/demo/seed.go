@@ -12,6 +12,7 @@ import (
 	"stockforge/server/internal/core/authx"
 	"stockforge/server/internal/core/dec"
 	"stockforge/server/internal/core/idgen"
+	"stockforge/server/internal/modules/finance"
 	"stockforge/server/internal/modules/identity"
 	"stockforge/server/internal/modules/masterdata"
 )
@@ -50,6 +51,12 @@ func Run(ctx context.Context, db *sql.DB, ids *idgen.Generator, logger *slog.Log
 		return err
 	}
 	if _, err := ensurePartner(ctx, tx, ids, "SUP-001", "示例供应商"); err != nil {
+		return err
+	}
+	if _, err := ensureAccount(ctx, tx, ids, "现金", finance.AccountCash, "0"); err != nil {
+		return err
+	}
+	if _, err := ensureAccount(ctx, tx, ids, "银行账户", finance.AccountBank, "0"); err != nil {
 		return err
 	}
 
@@ -166,6 +173,34 @@ func ensurePartner(ctx context.Context, tx *sql.Tx, ids *idgen.Generator, code, 
 		VALUES (?, ?, ?, ?, 'SUPPLIER', 1, '张三', '13800000000')`,
 		id, identity.TenantID, code, name); err != nil {
 		return 0, fmt.Errorf("demo seed: partner %s: %w", code, err)
+	}
+	return id, nil
+}
+
+func ensureAccount(ctx context.Context, tx *sql.Tx, ids *idgen.Generator, name, accountType, initial string) (int64, error) {
+	var id int64
+	err := tx.QueryRowContext(ctx, `
+		SELECT id FROM fin_account
+		WHERE tenant_id = ? AND name = ? AND deleted_at IS NULL`,
+		identity.TenantID, name).Scan(&id)
+	if err == nil {
+		return id, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("demo seed: find account %s: %w", name, err)
+	}
+	amount, err := dec.Parse(initial)
+	if err != nil {
+		return 0, err
+	}
+	id = ids.Next()
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO fin_account
+		    (id, tenant_id, name, account_type, initial_amount, balance, enabled)
+		VALUES (?, ?, ?, ?, ?, ?, 1)`,
+		id, identity.TenantID, name, accountType,
+		dec.FormatAmount(amount), dec.FormatAmount(amount)); err != nil {
+		return 0, fmt.Errorf("demo seed: account %s: %w", name, err)
 	}
 	return id, nil
 }

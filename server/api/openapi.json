@@ -1,6 +1,271 @@
 {
   "components": {
     "schemas": {
+      "ARAPPageDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/BillDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ARAPTotalsDTO"
+          }
+        },
+        "required": [
+          "rows",
+          "totals"
+        ],
+        "type": "object"
+      },
+      "ARAPTotalsDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "open_debt": {
+            "type": "string"
+          },
+          "paid_amount": {
+            "type": "string"
+          },
+          "total_amount": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "total_amount",
+          "paid_amount",
+          "open_debt"
+        ],
+        "type": "object"
+      },
+      "AccountBody": {
+        "additionalProperties": false,
+        "properties": {
+          "account_type": {
+            "description": "CASH / BANK / WECHAT / ALIPAY / OTHER",
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "initial_amount": {
+            "description": "Decimal string; only applied on create",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "account_type"
+        ],
+        "type": "object"
+      },
+      "AccountDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "account_type": {
+            "type": "string"
+          },
+          "balance": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "initial_amount": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "account_type",
+          "initial_amount",
+          "balance",
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "AgingBucketsDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "bucket_0_30": {
+            "type": "string"
+          },
+          "bucket_31_60": {
+            "type": "string"
+          },
+          "bucket_61_90": {
+            "type": "string"
+          },
+          "bucket_over_90": {
+            "type": "string"
+          },
+          "total": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bucket_0_30",
+          "bucket_31_60",
+          "bucket_61_90",
+          "bucket_over_90",
+          "total"
+        ],
+        "type": "object"
+      },
+      "AgingResultDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "type": "string"
+          },
+          "partners": {
+            "items": {
+              "$ref": "#/components/schemas/PartnerAgingDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "totals": {
+            "$ref": "#/components/schemas/AgingBucketsDTO"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "as_of",
+          "type",
+          "partners",
+          "totals"
+        ],
+        "type": "object"
+      },
+      "AllocationBody": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "description": "Decimal string \u003e 0",
+            "type": "string"
+          },
+          "bill_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bill_id",
+          "amount"
+        ],
+        "type": "object"
+      },
+      "AllocationDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "bill_date": {
+            "type": "string"
+          },
+          "bill_doc_no": {
+            "type": "string"
+          },
+          "bill_doc_type": {
+            "type": "string"
+          },
+          "bill_id": {
+            "type": "string"
+          },
+          "bill_open_debt": {
+            "type": "string"
+          },
+          "bill_paid": {
+            "type": "string"
+          },
+          "bill_total": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "bill_id",
+          "bill_doc_no",
+          "bill_doc_type",
+          "bill_date",
+          "bill_total",
+          "bill_paid",
+          "bill_open_debt",
+          "amount"
+        ],
+        "type": "object"
+      },
+      "BillDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "doc_date": {
+            "type": "string"
+          },
+          "doc_no": {
+            "type": "string"
+          },
+          "doc_type": {
+            "type": "string"
+          },
+          "due_date": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "open_debt": {
+            "type": "string"
+          },
+          "paid_amount": {
+            "type": "string"
+          },
+          "partner": {
+            "$ref": "#/components/schemas/FinancePartnerRef"
+          },
+          "status": {
+            "type": "string"
+          },
+          "total_amount": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "doc_no",
+          "doc_type",
+          "doc_date",
+          "partner",
+          "total_amount",
+          "paid_amount",
+          "open_debt",
+          "due_date",
+          "status"
+        ],
+        "type": "object"
+      },
       "CapabilitiesDTO": {
         "additionalProperties": false,
         "properties": {
@@ -154,6 +419,15 @@
       "DataScope": {
         "additionalProperties": false,
         "properties": {
+          "account_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "department_ids": {
             "items": {
               "type": "string"
@@ -719,6 +993,28 @@
         ],
         "type": "object"
       },
+      "EnvelopeListProjectedAccountDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AccountDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "EnvelopeListProjectedDocumentSummaryDTO": {
         "additionalProperties": false,
         "properties": {
@@ -747,6 +1043,50 @@
           "data": {
             "items": {
               "$ref": "#/components/schemas/LedgerDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeListProjectedLedgerRowDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/LedgerRowDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeListProjectedPaymentSummaryDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentSummaryDTO"
             },
             "type": [
               "array",
@@ -883,11 +1223,75 @@
         ],
         "type": "object"
       },
+      "EnvelopeProjectedARAPPageDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ARAPPageDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeProjectedAccountDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AccountDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeProjectedAgingResultDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AgingResultDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "EnvelopeProjectedDocumentDTO": {
         "additionalProperties": false,
         "properties": {
           "data": {
             "$ref": "#/components/schemas/DocumentDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeProjectedPaymentDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PaymentDTO"
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
@@ -1051,6 +1455,38 @@
         ],
         "type": "object"
       },
+      "FinanceAccountRef": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "FinancePartnerRef": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
       "HumaError": {
         "additionalProperties": false,
         "properties": {
@@ -1170,6 +1606,50 @@
           "unit_cost",
           "amount",
           "batch_no"
+        ],
+        "type": "object"
+      },
+      "LedgerRowDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "direction": {
+            "type": "string"
+          },
+          "doc_date": {
+            "type": "string"
+          },
+          "doc_no": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "partner": {
+            "$ref": "#/components/schemas/FinancePartnerRef"
+          },
+          "payment_type": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "signed_amount": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "doc_no",
+          "payment_type",
+          "doc_date",
+          "partner",
+          "direction",
+          "amount",
+          "signed_amount",
+          "remark"
         ],
         "type": "object"
       },
@@ -1348,6 +1828,22 @@
         },
         "type": "object"
       },
+      "PartnerAgingDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "buckets": {
+            "$ref": "#/components/schemas/AgingBucketsDTO"
+          },
+          "partner": {
+            "$ref": "#/components/schemas/FinancePartnerRef"
+          }
+        },
+        "required": [
+          "partner",
+          "buckets"
+        ],
+        "type": "object"
+      },
       "PartnerDTO": {
         "additionalProperties": false,
         "properties": {
@@ -1492,6 +1988,215 @@
           "code",
           "name",
           "partner_type"
+        ],
+        "type": "object"
+      },
+      "PaymentBody": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/AllocationBody"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "amount": {
+            "description": "Decimal string \u003e 0",
+            "type": "string"
+          },
+          "doc_date": {
+            "description": "YYYY-MM-DD",
+            "type": "string"
+          },
+          "partner_id": {
+            "type": "string"
+          },
+          "payment_type": {
+            "description": "RECEIPT / PAYMENT / TRANSFER_FUND",
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "target_account_id": {
+            "description": "TRANSFER_FUND only",
+            "type": "string"
+          },
+          "version": {
+            "description": "Required on update",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "account_id",
+          "amount",
+          "doc_date"
+        ],
+        "type": "object"
+      },
+      "PaymentDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/FinanceAccountRef"
+          },
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/AllocationDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "amount": {
+            "type": "string"
+          },
+          "approved_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "approved_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "doc_date": {
+            "type": "string"
+          },
+          "doc_no": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "partner": {
+            "$ref": "#/components/schemas/FinancePartnerRef"
+          },
+          "payment_type": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "target_account": {
+            "$ref": "#/components/schemas/FinanceAccountRef"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "doc_no",
+          "payment_type",
+          "partner",
+          "account",
+          "target_account",
+          "amount",
+          "doc_date",
+          "status",
+          "remark",
+          "created_by",
+          "approved_by",
+          "approved_at",
+          "created_at",
+          "version"
+        ],
+        "type": "object"
+      },
+      "PaymentSummaryDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/FinanceAccountRef"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "approved_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "approved_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "doc_date": {
+            "type": "string"
+          },
+          "doc_no": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "partner": {
+            "$ref": "#/components/schemas/FinancePartnerRef"
+          },
+          "payment_type": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "target_account": {
+            "$ref": "#/components/schemas/FinanceAccountRef"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "doc_no",
+          "payment_type",
+          "partner",
+          "account",
+          "target_account",
+          "amount",
+          "doc_date",
+          "status",
+          "remark",
+          "created_by",
+          "approved_by",
+          "approved_at",
+          "created_at",
+          "version"
         ],
         "type": "object"
       },
@@ -2000,6 +2705,470 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/accounts": {
+      "get": {
+        "operationId": "finance.account.list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "account_type",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "enabled",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeListProjectedAccountDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List finance accounts (balance masked by policy)",
+        "tags": [
+          "finance"
+        ]
+      },
+      "post": {
+        "operationId": "finance.account.create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeProjectedAccountDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Create a finance account",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}": {
+      "get": {
+        "operationId": "finance.account.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeProjectedAccountDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get a finance account",
+        "tags": [
+          "finance"
+        ]
+      },
+      "put": {
+        "operationId": "finance.account.update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeProjectedAccountDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Update account name/type/enabled (balance is immutable)",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}/ledger": {
+      "get": {
+        "operationId": "finance.account.ledger",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "YYYY-MM-DD inclusive",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "YYYY-MM-DD inclusive",
+              "type": "string"
+            }
+          },
+          {
+            "description": "YYYY-MM-DD inclusive",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "YYYY-MM-DD inclusive",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeListProjectedLedgerRowDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Account ledger of approved receipts/payments/transfers",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/api/v1/ar-ap": {
+      "get": {
+        "operationId": "finance.arap.list",
+        "parameters": [
+          {
+            "description": "AR or AP",
+            "explode": false,
+            "in": "query",
+            "name": "type",
+            "required": true,
+            "schema": {
+              "description": "AR or AP",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "partner_id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "YYYY-MM-DD inclusive",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "YYYY-MM-DD inclusive",
+              "type": "string"
+            }
+          },
+          {
+            "description": "YYYY-MM-DD inclusive",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "YYYY-MM-DD inclusive",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeProjectedARAPPageDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List AR/AP bills with paid/open amounts and totals",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/api/v1/ar-ap/aging": {
+      "get": {
+        "operationId": "finance.arap.aging",
+        "parameters": [
+          {
+            "description": "AR or AP",
+            "explode": false,
+            "in": "query",
+            "name": "type",
+            "required": true,
+            "schema": {
+              "description": "AR or AP",
+              "type": "string"
+            }
+          },
+          {
+            "description": "YYYY-MM-DD; defaults to today",
+            "explode": false,
+            "in": "query",
+            "name": "as_of",
+            "schema": {
+              "description": "YYYY-MM-DD; defaults to today",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "partner_id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeProjectedAgingResultDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "AR/AP aging buckets 0-30/31-60/61-90/90+",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "operationId": "auth.login",
@@ -3246,6 +4415,442 @@
         "summary": "Update a customer/supplier",
         "tags": [
           "masterdata"
+        ]
+      }
+    },
+    "/api/v1/payments": {
+      "get": {
+        "operationId": "finance.payment.list",
+        "parameters": [
+          {
+            "description": "RECEIPT / PAYMENT / TRANSFER_FUND",
+            "explode": false,
+            "in": "query",
+            "name": "payment_type",
+            "schema": {
+              "description": "RECEIPT / PAYMENT / TRANSFER_FUND",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "partner_id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "YYYY-MM-DD inclusive",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "YYYY-MM-DD inclusive",
+              "type": "string"
+            }
+          },
+          {
+            "description": "YYYY-MM-DD inclusive",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "YYYY-MM-DD inclusive",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeListProjectedPaymentSummaryDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List receipts, payments and fund transfers (data-scoped)",
+        "tags": [
+          "finance"
+        ]
+      },
+      "post": {
+        "operationId": "finance.payment.create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeProjectedPaymentDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Create a draft receipt, payment or fund transfer",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/api/v1/payments/{id}": {
+      "get": {
+        "operationId": "finance.payment.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeProjectedPaymentDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get a receipt/payment/transfer with allocations",
+        "tags": [
+          "finance"
+        ]
+      },
+      "put": {
+        "operationId": "finance.payment.update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeProjectedPaymentDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Update a draft receipt/payment/transfer",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/api/v1/payments/{id}/approve": {
+      "post": {
+        "operationId": "finance.payment.approve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeProjectedPaymentDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Approve a payment, moving account balances and allocations",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/api/v1/payments/{id}/submit": {
+      "post": {
+        "operationId": "finance.payment.submit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeProjectedPaymentDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Submit a draft (compatibility no-op)",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/api/v1/payments/{id}/unapprove": {
+      "post": {
+        "operationId": "finance.payment.unapprove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeProjectedPaymentDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Unapprove and reverse a payment",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/api/v1/payments/{id}/void": {
+      "post": {
+        "operationId": "finance.payment.void",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeProjectedPaymentDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Void a payment (reverses when approved)",
+        "tags": [
+          "finance"
         ]
       }
     },

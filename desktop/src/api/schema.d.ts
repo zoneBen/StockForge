@@ -6,6 +6,93 @@
  */
 
 export interface paths {
+    "/api/v1/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List finance accounts (balance masked by policy) */
+        get: operations["finance.account.list"];
+        put?: never;
+        /** Create a finance account */
+        post: operations["finance.account.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a finance account */
+        get: operations["finance.account.get"];
+        /** Update account name/type/enabled (balance is immutable) */
+        put: operations["finance.account.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{id}/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Account ledger of approved receipts/payments/transfers */
+        get: operations["finance.account.ledger"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ar-ap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List AR/AP bills with paid/open amounts and totals */
+        get: operations["finance.arap.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ar-ap/aging": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** AR/AP aging buckets 0-30/31-60/61-90/90+ */
+        get: operations["finance.arap.aging"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -333,6 +420,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List receipts, payments and fund transfers (data-scoped) */
+        get: operations["finance.payment.list"];
+        put?: never;
+        /** Create a draft receipt, payment or fund transfer */
+        post: operations["finance.payment.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a receipt/payment/transfer with allocations */
+        get: operations["finance.payment.get"];
+        /** Update a draft receipt/payment/transfer */
+        put: operations["finance.payment.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve a payment, moving account balances and allocations */
+        post: operations["finance.payment.approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit a draft (compatibility no-op) */
+        post: operations["finance.payment.submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/{id}/unapprove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unapprove and reverse a payment */
+        post: operations["finance.payment.unapprove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Void a payment (reverses when approved) */
+        post: operations["finance.payment.void"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/products": {
         parameters: {
             query?: never;
@@ -443,6 +634,72 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ARAPPageDTO: {
+            rows: components["schemas"]["BillDTO"][] | null;
+            totals: components["schemas"]["ARAPTotalsDTO"];
+        };
+        ARAPTotalsDTO: {
+            open_debt: string;
+            paid_amount: string;
+            total_amount: string;
+        };
+        AccountBody: {
+            /** @description CASH / BANK / WECHAT / ALIPAY / OTHER */
+            account_type: string;
+            enabled?: boolean;
+            /** @description Decimal string; only applied on create */
+            initial_amount?: string;
+            name: string;
+        };
+        AccountDTO: {
+            account_type: string;
+            balance: string;
+            enabled: boolean;
+            id: string;
+            initial_amount: string;
+            name: string;
+        };
+        AgingBucketsDTO: {
+            bucket_0_30: string;
+            bucket_31_60: string;
+            bucket_61_90: string;
+            bucket_over_90: string;
+            total: string;
+        };
+        AgingResultDTO: {
+            as_of: string;
+            partners: components["schemas"]["PartnerAgingDTO"][] | null;
+            totals: components["schemas"]["AgingBucketsDTO"];
+            type: string;
+        };
+        AllocationBody: {
+            /** @description Decimal string > 0 */
+            amount: string;
+            bill_id: string;
+        };
+        AllocationDTO: {
+            amount: string;
+            bill_date: string;
+            bill_doc_no: string;
+            bill_doc_type: string;
+            bill_id: string;
+            bill_open_debt: string;
+            bill_paid: string;
+            bill_total: string;
+            id: string;
+        };
+        BillDTO: {
+            doc_date: string;
+            doc_no: string;
+            doc_type: string;
+            due_date: string;
+            id: string;
+            open_debt: string;
+            paid_amount: string;
+            partner: components["schemas"]["FinancePartnerRef"];
+            status: string;
+            total_amount: string;
+        };
         CapabilitiesDTO: {
             data_scopes: {
                 [key: string]: components["schemas"]["DataScope"];
@@ -490,6 +747,7 @@ export interface components {
             name: string;
         };
         DataScope: {
+            account_ids?: string[] | null;
             department_ids?: string[] | null;
             partner_ids?: string[] | null;
             type: string;
@@ -628,12 +886,24 @@ export interface components {
             data: components["schemas"]["PartnerDTO"][] | null;
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeListProjectedAccountDTO: {
+            data: components["schemas"]["AccountDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeListProjectedDocumentSummaryDTO: {
             data: components["schemas"]["DocumentSummaryDTO"][] | null;
             meta: components["schemas"]["Meta"];
         };
         EnvelopeListProjectedLedgerDTO: {
             data: components["schemas"]["LedgerDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeListProjectedLedgerRowDTO: {
+            data: components["schemas"]["LedgerRowDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeListProjectedPaymentSummaryDTO: {
+            data: components["schemas"]["PaymentSummaryDTO"][] | null;
             meta: components["schemas"]["Meta"];
         };
         EnvelopeListProjectedProductDTO: {
@@ -660,8 +930,24 @@ export interface components {
             data: components["schemas"]["PartnerDTO"];
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeProjectedARAPPageDTO: {
+            data: components["schemas"]["ARAPPageDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeProjectedAccountDTO: {
+            data: components["schemas"]["AccountDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeProjectedAgingResultDTO: {
+            data: components["schemas"]["AgingResultDTO"];
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeProjectedDocumentDTO: {
             data: components["schemas"]["DocumentDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeProjectedPaymentDTO: {
+            data: components["schemas"]["PaymentDTO"];
             meta: components["schemas"]["Meta"];
         };
         EnvelopeProjectedProductDTO: {
@@ -704,6 +990,14 @@ export interface components {
             type: string;
             visible_when?: string;
         };
+        FinanceAccountRef: {
+            id: string;
+            name: string;
+        };
+        FinancePartnerRef: {
+            id: string;
+            name: string;
+        };
         HumaError: {
             error: components["schemas"]["ErrorBody"];
         };
@@ -737,6 +1031,17 @@ export interface components {
             unit_cost: string;
             warehouse_id: string;
             warehouse_name: string;
+        };
+        LedgerRowDTO: {
+            amount: string;
+            direction: string;
+            doc_date: string;
+            doc_no: string;
+            id: string;
+            partner: components["schemas"]["FinancePartnerRef"];
+            payment_type: string;
+            remark: string;
+            signed_amount: string;
         };
         LineDTO: {
             amount: string;
@@ -793,6 +1098,10 @@ export interface components {
             total?: number;
             trace_id?: string;
         };
+        PartnerAgingDTO: {
+            buckets: components["schemas"]["AgingBucketsDTO"];
+            partner: components["schemas"]["FinancePartnerRef"];
+        };
         PartnerDTO: {
             address: string | null;
             bank_account: string | null;
@@ -831,6 +1140,62 @@ export interface components {
             payment_days?: number;
             phone?: string;
             tax_no?: string;
+        };
+        PaymentBody: {
+            account_id: string;
+            allocations?: components["schemas"]["AllocationBody"][] | null;
+            /** @description Decimal string > 0 */
+            amount: string;
+            /** @description YYYY-MM-DD */
+            doc_date: string;
+            partner_id?: string;
+            /** @description RECEIPT / PAYMENT / TRANSFER_FUND */
+            payment_type?: string;
+            remark?: string;
+            /** @description TRANSFER_FUND only */
+            target_account_id?: string;
+            /**
+             * Format: int64
+             * @description Required on update
+             */
+            version?: number;
+        };
+        PaymentDTO: {
+            account: components["schemas"]["FinanceAccountRef"];
+            allocations?: components["schemas"]["AllocationDTO"][] | null;
+            amount: string;
+            approved_at: string | null;
+            approved_by: string | null;
+            created_at: string;
+            created_by: string;
+            doc_date: string;
+            doc_no: string;
+            id: string;
+            partner: components["schemas"]["FinancePartnerRef"];
+            payment_type: string;
+            remark: string;
+            status: string;
+            target_account: components["schemas"]["FinanceAccountRef"];
+            /** Format: int64 */
+            version: number;
+        };
+        PaymentSummaryDTO: {
+            account: components["schemas"]["FinanceAccountRef"];
+            amount: string;
+            approved_at: string | null;
+            approved_by: string | null;
+            created_at: string;
+            created_by: string;
+            doc_date: string;
+            doc_no: string;
+            id: string;
+            partner: components["schemas"]["FinancePartnerRef"];
+            payment_type: string;
+            remark: string;
+            status: string;
+            target_account: components["schemas"]["FinanceAccountRef"];
+            /** Format: int64 */
+            version: number;
         };
         PrintInfo: {
             template_doc_type: string;
@@ -961,6 +1326,252 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "finance.account.list": {
+        parameters: {
+            query?: {
+                q?: string;
+                account_type?: string;
+                enabled?: string;
+                page?: string;
+                page_size?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListProjectedAccountDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "finance.account.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeProjectedAccountDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "finance.account.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeProjectedAccountDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "finance.account.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeProjectedAccountDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "finance.account.ledger": {
+        parameters: {
+            query?: {
+                /** @description YYYY-MM-DD inclusive */
+                from?: string;
+                /** @description YYYY-MM-DD inclusive */
+                to?: string;
+                page?: string;
+                page_size?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListProjectedLedgerRowDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "finance.arap.list": {
+        parameters: {
+            query: {
+                /** @description AR or AP */
+                type: string;
+                partner_id?: string;
+                /** @description YYYY-MM-DD inclusive */
+                from?: string;
+                /** @description YYYY-MM-DD inclusive */
+                to?: string;
+                page?: string;
+                page_size?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeProjectedARAPPageDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "finance.arap.aging": {
+        parameters: {
+            query: {
+                /** @description AR or AP */
+                type: string;
+                /** @description YYYY-MM-DD; defaults to today */
+                as_of?: string;
+                partner_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeProjectedAgingResultDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
     "auth.login": {
         parameters: {
             query?: never;
@@ -1713,6 +2324,270 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopePartnerDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "finance.payment.list": {
+        parameters: {
+            query?: {
+                /** @description RECEIPT / PAYMENT / TRANSFER_FUND */
+                payment_type?: string;
+                partner_id?: string;
+                status?: string;
+                /** @description YYYY-MM-DD inclusive */
+                from?: string;
+                /** @description YYYY-MM-DD inclusive */
+                to?: string;
+                q?: string;
+                page?: string;
+                page_size?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListProjectedPaymentSummaryDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "finance.payment.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeProjectedPaymentDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "finance.payment.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeProjectedPaymentDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "finance.payment.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeProjectedPaymentDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "finance.payment.approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeProjectedPaymentDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "finance.payment.submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeProjectedPaymentDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "finance.payment.unapprove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeProjectedPaymentDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "finance.payment.void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeProjectedPaymentDTO"];
                 };
             };
             /** @description Error */

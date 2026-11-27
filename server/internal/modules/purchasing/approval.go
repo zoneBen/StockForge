@@ -20,7 +20,18 @@ func (s *Service) approve(ctx context.Context, tx *sql.Tx, doc *Document, lines 
 		return decimal.Zero, nil, apperr.Validation("unsupported document type: " + doc.DocType)
 	}
 	switch doc.DocType {
-	case DocTypePurchaseReceipt, DocTypeOtherIn:
+	case DocTypePurchaseReceipt:
+		plans, err := inboundCostPlans(lines)
+		if err != nil {
+			return decimal.Zero, nil, err
+		}
+		if err := s.postPlans(ctx, tx, doc, plans, 1, actorID); err != nil {
+			return decimal.Zero, nil, err
+		}
+		// M2-B AP foundation: an approved receipt is a payable.
+		return doc.TotalAmount, nil, nil
+
+	case DocTypeOtherIn:
 		plans, err := inboundCostPlans(lines)
 		if err != nil {
 			return decimal.Zero, nil, err

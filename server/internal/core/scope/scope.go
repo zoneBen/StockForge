@@ -48,6 +48,26 @@ func PartnerIDs(caps *authx.Capabilities, resources ...string) (ids []string, re
 	return nil, false
 }
 
+// AccountIDs returns the finance-account restriction for the first matching
+// resource. restricted=false means ALL (or no scope configured).
+func AccountIDs(caps *authx.Capabilities, resources ...string) (ids []string, restricted bool) {
+	for _, resource := range resources {
+		s, ok := lookup(caps, resource)
+		if !ok {
+			continue
+		}
+		switch s.Type {
+		case "ALL", "":
+			return nil, false
+		case "CUSTOM":
+			return s.AccountIDs, true
+		default:
+			return nil, false
+		}
+	}
+	return nil, false
+}
+
 func lookup(caps *authx.Capabilities, resource string) (authx.DataScope, bool) {
 	if caps == nil || caps.DataScopes == nil {
 		return authx.DataScope{}, false
