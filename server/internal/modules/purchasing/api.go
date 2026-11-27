@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/shopspring/decimal"
 
 	"stockforge/server/internal/core/apperr"
 	"stockforge/server/internal/core/audit"
@@ -20,20 +21,24 @@ import (
 var secured = []map[string][]string{{"bearerAuth": {}}}
 
 type documentLineBody struct {
-	ProductID string `json:"product_id" required:"true"`
-	SKUID     string `json:"sku_id,omitempty"`
-	UnitID    string `json:"unit_id,omitempty"`
-	Quantity  string `json:"quantity" required:"true" doc:"Decimal string"`
-	UnitPrice string `json:"unit_price,omitempty" doc:"Decimal string"`
-	BatchNo   string `json:"batch_no,omitempty"`
-	Remark    string `json:"remark,omitempty"`
+	ProductID         string `json:"product_id" required:"true"`
+	SKUID             string `json:"sku_id,omitempty"`
+	UnitID            string `json:"unit_id,omitempty"`
+	Quantity          string `json:"quantity,omitempty" doc:"Decimal string; required unless counted_quantity is supplied"`
+	UnitPrice         string `json:"unit_price,omitempty" doc:"Decimal string"`
+	BatchNo           string `json:"batch_no,omitempty"`
+	Remark            string `json:"remark,omitempty"`
+	SourceLineID      string `json:"source_line_id,omitempty"`
+	TargetWarehouseID string `json:"target_warehouse_id,omitempty"`
+	CountedQuantity   string `json:"counted_quantity,omitempty" doc:"Absolute stocktake count (decimal string)"`
 }
 
 type documentBody struct {
-	DocType     string             `json:"doc_type" doc:"PURCHASE_RECEIPT"`
+	DocType     string             `json:"doc_type,omitempty" doc:"PURCHASE_RECEIPT / SALES_ORDER / ..."`
 	DocDate     string             `json:"doc_date" required:"true" doc:"YYYY-MM-DD"`
-	PartnerID   string             `json:"partner_id" required:"true"`
+	PartnerID   string             `json:"partner_id,omitempty"`
 	WarehouseID string             `json:"warehouse_id" required:"true"`
+	SourceDocID string             `json:"source_doc_id,omitempty"`
 	Remark      string             `json:"remark,omitempty"`
 	Version     int                `json:"version,omitempty" doc:"Required on update"`
 	Lines       []documentLineBody `json:"lines" required:"true"`
@@ -50,7 +55,7 @@ type documentIDRequest struct {
 }
 
 type documentListRequest struct {
-	DocType     string `query:"doc_type"`
+	DocType     string `query:"doc_type" doc:"Defaults to PURCHASE_RECEIPT"`
 	Status      string `query:"status"`
 	PartnerID   string `query:"partner_id"`
 	WarehouseID string `query:"warehouse_id"`
@@ -61,21 +66,30 @@ type documentListRequest struct {
 	PageSize    string `query:"page_size"`
 }
 
-// Register mounts purchase receipt endpoints.
+// Register mounts the shared document endpoints. Permissions are checked per
+// document type inside each handler because one path serves every doc_type.
 func Register(api huma.API, svc *Service) {
 	proj := policy.New()
 
 	huma.Register(api, huma.Operation{
-		OperationID: "purchasing.purchase_receipt.list",
+		OperationID: "documents.list",
 		Method:      http.MethodGet,
 		Path:        "/api/v1/documents",
-		Summary:     "List documents",
-		Tags:        []string{"purchasing"},
+		Summary:     "List documents by doc_type (data-scoped)",
+		Tags:        []string{"documents"},
 		Security:    secured,
-		Middlewares: huma.Middlewares{authx.RequireAuth(), authx.RequirePerm("purchasing.purchase_receipt.view")},
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
 	}, func(ctx context.Context, in *documentListRequest) (*httpx.List[httpx.Projected[DocumentSummaryDTO]], error) {
 		if svc == nil {
-			return nil, apperr.Internal("purchasing service is not configured")
+			return nil, apperr.Internal("document service is not configured")
+		}
+		caps := authx.CapabilitiesFrom(ctx)
+		docType := normalizeDocType(in.DocType)
+		if docType == "" {
+			docType = DocTypePurchaseReceipt
+		}
+		if err := requireAction(caps, docType, "view"); err != nil {
+			return nil, err
 		}
 		page, err := httpx.ParsePagination(in.Page, in.PageSize)
 		if err != nil {
@@ -89,32 +103,39 @@ func Register(api huma.API, svc *Service) {
 		if err != nil {
 			return nil, err
 		}
-		out, total, err := svc.List(ctx, tenantID, authx.CapabilitiesFrom(ctx), filter, page)
+		out, total, err := svc.List(ctx, tenantID, caps, filter, page)
 		if err != nil {
 			return nil, err
 		}
-		caps := authx.CapabilitiesFrom(ctx)
 		items := make([]httpx.Projected[DocumentSummaryDTO], 0, len(out))
 		for _, item := range out {
-			items = append(items, httpx.NewProjected[DocumentSummaryDTO](proj.Project(PolicyResource, item, caps)))
+			items = append(items, httpx.NewProjected[DocumentSummaryDTO](
+				proj.Project(PolicyResourceFor(item.DocType), item, caps)))
 		}
 		return httpx.NewList(httpx.TraceFrom(ctx), items, page, total), nil
 	})
 
 	huma.Register(api, huma.Operation{
-		OperationID: "purchasing.purchase_receipt.create",
+		OperationID: "documents.create",
 		Method:      http.MethodPost,
 		Path:        "/api/v1/documents",
 		Summary:     "Create a document draft",
-		Tags:        []string{"purchasing"},
+		Tags:        []string{"documents"},
 		Security:    secured,
-		Middlewares: huma.Middlewares{authx.RequireAuth(), authx.RequirePerm("purchasing.purchase_receipt.create")},
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
 	}, func(ctx context.Context, in *createDocumentRequest) (*httpx.Item[httpx.Projected[DocumentDTO]], error) {
 		if svc == nil {
-			return nil, apperr.Internal("purchasing service is not configured")
+			return nil, apperr.Internal("document service is not configured")
 		}
 		input, err := documentInput(in.Body)
 		if err != nil {
+			return nil, err
+		}
+		if input.DocType == "" {
+			input.DocType = DocTypePurchaseReceipt
+		}
+		caps := authx.CapabilitiesFrom(ctx)
+		if err := requireAction(caps, input.DocType, "create"); err != nil {
 			return nil, err
 		}
 		tenantID, err := tenantFrom(ctx)
@@ -125,37 +146,37 @@ func Register(api huma.API, svc *Service) {
 		if err != nil {
 			return nil, err
 		}
-		out, err := svc.Create(ctx, tenantID, authx.CapabilitiesFrom(ctx), actor, input)
+		out, err := svc.Create(ctx, tenantID, caps, actor, input)
 		if err != nil {
 			return nil, err
 		}
-		projected := proj.Project(PolicyResource, *out, authx.CapabilitiesFrom(ctx))
+		projected := proj.Project(PolicyResourceFor(out.DocType), *out, caps)
 		return httpx.NewItem(httpx.TraceFrom(ctx), httpx.NewProjected[DocumentDTO](projected)), nil
 	})
 
 	huma.Register(api, huma.Operation{
-		OperationID: "purchasing.purchase_receipt.get",
+		OperationID: "documents.get",
 		Method:      http.MethodGet,
 		Path:        "/api/v1/documents/{id}",
 		Summary:     "Get a document",
-		Tags:        []string{"purchasing"},
+		Tags:        []string{"documents"},
 		Security:    secured,
-		Middlewares: huma.Middlewares{authx.RequireAuth(), authx.RequirePerm("purchasing.purchase_receipt.view")},
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
 	}, func(ctx context.Context, in *documentIDRequest) (*httpx.Item[httpx.Projected[DocumentDTO]], error) {
 		return getDocument(ctx, svc, proj, in.ID)
 	})
 
 	huma.Register(api, huma.Operation{
-		OperationID: "purchasing.purchase_receipt.update",
+		OperationID: "documents.update",
 		Method:      http.MethodPut,
 		Path:        "/api/v1/documents/{id}",
 		Summary:     "Update a draft document",
-		Tags:        []string{"purchasing"},
+		Tags:        []string{"documents"},
 		Security:    secured,
-		Middlewares: huma.Middlewares{authx.RequireAuth(), authx.RequirePerm("purchasing.purchase_receipt.edit")},
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
 	}, func(ctx context.Context, in *updateDocumentRequest) (*httpx.Item[httpx.Projected[DocumentDTO]], error) {
 		if svc == nil {
-			return nil, apperr.Internal("purchasing service is not configured")
+			return nil, apperr.Internal("document service is not configured")
 		}
 		id, err := parseID(in.ID)
 		if err != nil {
@@ -172,62 +193,66 @@ func Register(api huma.API, svc *Service) {
 		if err != nil {
 			return nil, err
 		}
+		caps := authx.CapabilitiesFrom(ctx)
+		if err := requireAction(caps, docTypeOrLegacy(ctx, svc, tenantID, id), "edit"); err != nil {
+			return nil, err
+		}
 		actor, err := actorFrom(ctx)
 		if err != nil {
 			return nil, err
 		}
-		out, err := svc.Update(ctx, tenantID, authx.CapabilitiesFrom(ctx), actor, id, input)
+		out, err := svc.Update(ctx, tenantID, caps, actor, id, input)
 		if err != nil {
 			return nil, err
 		}
-		projected := proj.Project(PolicyResource, *out, authx.CapabilitiesFrom(ctx))
+		projected := proj.Project(PolicyResourceFor(out.DocType), *out, caps)
 		return httpx.NewItem(httpx.TraceFrom(ctx), httpx.NewProjected[DocumentDTO](projected)), nil
 	})
 
 	huma.Register(api, huma.Operation{
-		OperationID: "purchasing.purchase_receipt.submit",
+		OperationID: "documents.submit",
 		Method:      http.MethodPost,
 		Path:        "/api/v1/documents/{id}/submit",
 		Summary:     "Submit a draft document",
-		Tags:        []string{"purchasing"},
+		Tags:        []string{"documents"},
 		Security:    secured,
-		Middlewares: huma.Middlewares{authx.RequireAuth(), authx.RequirePerm("purchasing.purchase_receipt.edit")},
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
 	}, func(ctx context.Context, in *documentIDRequest) (*httpx.Item[httpx.Projected[DocumentDTO]], error) {
 		return transitionDocument(ctx, svc, proj, in.ID, "submit")
 	})
 
 	huma.Register(api, huma.Operation{
-		OperationID: "purchasing.purchase_receipt.approve",
+		OperationID: "documents.approve",
 		Method:      http.MethodPost,
 		Path:        "/api/v1/documents/{id}/approve",
 		Summary:     "Approve a submitted document and post inventory",
-		Tags:        []string{"purchasing"},
+		Tags:        []string{"documents"},
 		Security:    secured,
-		Middlewares: huma.Middlewares{authx.RequireAuth(), authx.RequirePerm("purchasing.purchase_receipt.approve")},
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
 	}, func(ctx context.Context, in *documentIDRequest) (*httpx.Item[httpx.Projected[DocumentDTO]], error) {
 		return transitionDocument(ctx, svc, proj, in.ID, "approve")
 	})
 
 	huma.Register(api, huma.Operation{
-		OperationID: "purchasing.purchase_receipt.unapprove",
+		OperationID: "documents.unapprove",
 		Method:      http.MethodPost,
 		Path:        "/api/v1/documents/{id}/unapprove",
 		Summary:     "Unapprove an approved document and reverse inventory",
-		Tags:        []string{"purchasing"},
+		Tags:        []string{"documents"},
 		Security:    secured,
-		Middlewares: huma.Middlewares{authx.RequireAuth(), authx.RequirePerm("purchasing.purchase_receipt.approve")},
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
 	}, func(ctx context.Context, in *documentIDRequest) (*httpx.Item[httpx.Projected[DocumentDTO]], error) {
 		return transitionDocument(ctx, svc, proj, in.ID, "unapprove")
 	})
 
 	huma.Register(api, huma.Operation{
-		OperationID: "purchasing.purchase_receipt.void",
+		OperationID: "documents.void",
 		Method:      http.MethodPost,
 		Path:        "/api/v1/documents/{id}/void",
 		Summary:     "Void a document (reverses inventory when approved)",
-		Tags:        []string{"purchasing"},
+		Tags:        []string{"documents"},
 		Security:    secured,
-		Middlewares: huma.Middlewares{authx.RequireAuth(), authx.RequirePerm("purchasing.purchase_receipt.void")},
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
 	}, func(ctx context.Context, in *documentIDRequest) (*httpx.Item[httpx.Projected[DocumentDTO]], error) {
 		return transitionDocument(ctx, svc, proj, in.ID, "void")
 	})
@@ -235,7 +260,7 @@ func Register(api huma.API, svc *Service) {
 
 func getDocument(ctx context.Context, svc *Service, proj *policy.Projector, rawID string) (*httpx.Item[httpx.Projected[DocumentDTO]], error) {
 	if svc == nil {
-		return nil, apperr.Internal("purchasing service is not configured")
+		return nil, apperr.Internal("document service is not configured")
 	}
 	id, err := parseID(rawID)
 	if err != nil {
@@ -245,17 +270,21 @@ func getDocument(ctx context.Context, svc *Service, proj *policy.Projector, rawI
 	if err != nil {
 		return nil, err
 	}
-	out, err := svc.Get(ctx, tenantID, authx.CapabilitiesFrom(ctx), id)
+	caps := authx.CapabilitiesFrom(ctx)
+	if err := requireAction(caps, docTypeOrLegacy(ctx, svc, tenantID, id), "view"); err != nil {
+		return nil, err
+	}
+	out, err := svc.Get(ctx, tenantID, caps, id)
 	if err != nil {
 		return nil, err
 	}
-	projected := proj.Project(PolicyResource, *out, authx.CapabilitiesFrom(ctx))
+	projected := proj.Project(PolicyResourceFor(out.DocType), *out, caps)
 	return httpx.NewItem(httpx.TraceFrom(ctx), httpx.NewProjected[DocumentDTO](projected)), nil
 }
 
 func transitionDocument(ctx context.Context, svc *Service, proj *policy.Projector, rawID, action string) (*httpx.Item[httpx.Projected[DocumentDTO]], error) {
 	if svc == nil {
-		return nil, apperr.Internal("purchasing service is not configured")
+		return nil, apperr.Internal("document service is not configured")
 	}
 	id, err := parseID(rawID)
 	if err != nil {
@@ -263,13 +292,25 @@ func transitionDocument(ctx context.Context, svc *Service, proj *policy.Projecto
 	}
 	tenantID, err := tenantFrom(ctx)
 	if err != nil {
+		return nil, err
+	}
+	caps := authx.CapabilitiesFrom(ctx)
+	required := map[string]string{
+		"submit":    "edit",
+		"approve":   "approve",
+		"unapprove": "approve",
+		"void":      "void",
+	}[action]
+	if required == "" {
+		return nil, apperr.Internal("unknown transition")
+	}
+	if err := requireAction(caps, docTypeOrLegacy(ctx, svc, tenantID, id), required); err != nil {
 		return nil, err
 	}
 	actor, err := actorFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
-	caps := authx.CapabilitiesFrom(ctx)
 	var out *DocumentDTO
 	switch action {
 	case "submit":
@@ -280,14 +321,34 @@ func transitionDocument(ctx context.Context, svc *Service, proj *policy.Projecto
 		out, err = svc.Unapprove(ctx, tenantID, caps, actor, id)
 	case "void":
 		out, err = svc.Void(ctx, tenantID, caps, actor, id)
-	default:
-		return nil, apperr.Internal("unknown transition")
 	}
 	if err != nil {
 		return nil, err
 	}
-	projected := proj.Project(PolicyResource, *out, caps)
+	projected := proj.Project(PolicyResourceFor(out.DocType), *out, caps)
 	return httpx.NewItem(httpx.TraceFrom(ctx), httpx.NewProjected[DocumentDTO](projected)), nil
+}
+
+// docTypeOrLegacy resolves the doc type for permission checks without leaking
+// the full document. Missing rows fall back to the historical default so the
+// permission gate still runs before the 404 (M1 middleware behaviour).
+func docTypeOrLegacy(ctx context.Context, svc *Service, tenantID, id int64) string {
+	docType, err := svc.store.DocumentType(ctx, tenantID, id)
+	if err != nil || docType == "" {
+		return DocTypePurchaseReceipt
+	}
+	return docType
+}
+
+func requireAction(caps *authx.Capabilities, docType, action string) error {
+	code, ok := PermissionFor(docType, action)
+	if !ok {
+		return apperr.Validation("unsupported document type: " + docType)
+	}
+	if caps == nil || !caps.Has(code) {
+		return apperr.Forbidden("missing permission: " + code)
+	}
+	return nil
 }
 
 func documentInput(body documentBody) (DocumentInput, error) {
@@ -298,13 +359,17 @@ func documentInput(body documentBody) (DocumentInput, error) {
 	if err != nil {
 		return DocumentInput{}, apperr.Validation("doc_date must be YYYY-MM-DD")
 	}
-	partnerID, err := parseID(body.PartnerID)
+	partnerID, err := parseOptionalID(body.PartnerID)
 	if err != nil {
 		return DocumentInput{}, apperr.Validation("partner_id is invalid")
 	}
 	warehouseID, err := parseID(body.WarehouseID)
 	if err != nil {
 		return DocumentInput{}, apperr.Validation("warehouse_id is invalid")
+	}
+	sourceDocID, err := parseOptionalID(body.SourceDocID)
+	if err != nil {
+		return DocumentInput{}, apperr.Validation("source_doc_id is invalid")
 	}
 	if len(body.Lines) == 0 {
 		return DocumentInput{}, apperr.Validation("lines must not be empty")
@@ -315,21 +380,23 @@ func documentInput(body documentBody) (DocumentInput, error) {
 		if err != nil {
 			return DocumentInput{}, apperr.Validation("lines[" + strconv.Itoa(i) + "].product_id is invalid")
 		}
-		var skuID int64
-		if strings.TrimSpace(raw.SKUID) != "" {
-			skuID, err = parseID(raw.SKUID)
-			if err != nil {
-				return DocumentInput{}, apperr.Validation("lines[" + strconv.Itoa(i) + "].sku_id is invalid")
-			}
+		skuID, err := parseOptionalID(raw.SKUID)
+		if err != nil {
+			return DocumentInput{}, apperr.Validation("lines[" + strconv.Itoa(i) + "].sku_id is invalid")
 		}
-		var unitID int64
-		if strings.TrimSpace(raw.UnitID) != "" {
-			unitID, err = parseID(raw.UnitID)
-			if err != nil {
-				return DocumentInput{}, apperr.Validation("lines[" + strconv.Itoa(i) + "].unit_id is invalid")
-			}
+		unitID, err := parseOptionalID(raw.UnitID)
+		if err != nil {
+			return DocumentInput{}, apperr.Validation("lines[" + strconv.Itoa(i) + "].unit_id is invalid")
 		}
-		quantity, err := dec.Parse(raw.Quantity)
+		sourceLineID, err := parseOptionalID(raw.SourceLineID)
+		if err != nil {
+			return DocumentInput{}, apperr.Validation("lines[" + strconv.Itoa(i) + "].source_line_id is invalid")
+		}
+		targetWarehouseID, err := parseOptionalID(raw.TargetWarehouseID)
+		if err != nil {
+			return DocumentInput{}, apperr.Validation("lines[" + strconv.Itoa(i) + "].target_warehouse_id is invalid")
+		}
+		quantity, err := dec.ParseOrZero(raw.Quantity)
 		if err != nil {
 			return DocumentInput{}, apperr.Validation("lines[" + strconv.Itoa(i) + "].quantity is invalid")
 		}
@@ -337,17 +404,32 @@ func documentInput(body documentBody) (DocumentInput, error) {
 		if err != nil {
 			return DocumentInput{}, apperr.Validation("lines[" + strconv.Itoa(i) + "].unit_price is invalid")
 		}
-		lines = append(lines, LineInput{
+		var counted *decimal.Decimal
+		if strings.TrimSpace(raw.CountedQuantity) != "" {
+			value, err := dec.Parse(raw.CountedQuantity)
+			if err != nil {
+				return DocumentInput{}, apperr.Validation("lines[" + strconv.Itoa(i) + "].counted_quantity is invalid")
+			}
+			c := value
+			counted = &c
+		}
+		line := LineInput{
 			ProductID: productID, SKUID: skuID, UnitID: unitID,
 			Quantity: quantity, UnitPrice: price,
 			BatchNo: strings.TrimSpace(raw.BatchNo), Remark: strings.TrimSpace(raw.Remark),
-		})
+			SourceLineID: sourceLineID, TargetWarehouseID: targetWarehouseID,
+		}
+		if counted != nil {
+			line.CountedQuantity = counted
+		}
+		lines = append(lines, line)
 	}
 	return DocumentInput{
-		DocType:     strings.ToUpper(strings.TrimSpace(body.DocType)),
+		DocType:     normalizeDocType(body.DocType),
 		DocDate:     docDate,
 		PartnerID:   partnerID,
 		WarehouseID: warehouseID,
+		SourceDocID: sourceDocID,
 		Remark:      strings.TrimSpace(body.Remark),
 		Version:     body.Version,
 		Lines:       lines,
@@ -398,6 +480,13 @@ func parseID(raw string) (int64, error) {
 		return 0, apperr.Validation("id must be a positive integer string")
 	}
 	return id, nil
+}
+
+func parseOptionalID(raw string) (int64, error) {
+	if strings.TrimSpace(raw) == "" {
+		return 0, nil
+	}
+	return parseID(raw)
 }
 
 func tenantFrom(ctx context.Context) (int64, error) {

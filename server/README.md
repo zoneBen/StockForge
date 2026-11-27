@@ -1,13 +1,17 @@
 # StockForge Server (Go)
 
 StockForge ERP server: chi + huma v2, MySQL 8, goose migrations, Argon2id +
-JWT auth, the unified response envelope, data scopes, field masking and the M1
-vertical slice: master data, purchase receipts and real inventory posting.
-The structure follows `docs/08` and `docs/09`.
+JWT auth, the unified response envelope, data scopes, field masking and the
+M1/M2-A document vertical slice: master data, purchase receipt/return, sales
+order/delivery/return, transfer, stocktake and real inventory posting. The
+structure follows `docs/08` and `docs/09`.
 
-> M1 implements `masterdata`, `inventory` (posting + queries) and
-> `purchasing` (PURCHASE_RECEIPT). Sales, manufacturing, finance and printing
-> remain future milestones.
+> M1 implemented `masterdata`, `inventory` (posting + queries) and
+> `purchasing` (PURCHASE_RECEIPT). M2-A extends the shared
+> `biz_document` service to `SALES_ORDER`, `SALES_DELIVERY`, `SALES_RETURN`,
+> `PURCHASE_RETURN`, `TRANSFER`, `STOCKTAKE_ENTRY`, `STOCKTAKE_ADJUST` (plus
+> the metadata-only `OTHER_IN`/`OTHER_OUT`). Manufacturing, finance and
+> printing remain future milestones.
 
 ## Requirements
 
@@ -27,12 +31,12 @@ server/
 │   ├── meta/                       document-type registry + permission catalog
 │   ├── modules/identity/           login, refresh rotation, me, capabilities, seed
 │   ├── modules/masterdata/         units, categories, warehouses, partners, products
-│   ├── modules/inventory/           posting (moving average) + stock/ledger queries
-│   ├── modules/purchasing/          PURCHASE_RECEIPT lifecycle
+│   ├── modules/inventory/           posting (moving average, transfer, stocktake) + queries
+│   ├── modules/purchasing/          shared document lifecycle for all M2-A doc types
 │   ├── demo/                        idempotent demo seed (--seed-demo)
 │   └── app/                        chi + huma wiring and middleware
 ├── db/
-│   ├── migrations/                 embedded goose migrations (00001-00003)
+│   ├── migrations/                 embedded goose migrations (00001-00004)
 │   └── queries/identity/*.sql      sqlc sources (generation not run yet)
 ├── api/openapi.json                generated snapshot (committed)
 ├── sqlc.yaml
@@ -139,6 +143,10 @@ when users exist). It upserts:
 - `00003_m1_posting_cycles.sql` adds `inv_stock_posting` and
   `inv_stock_ledger.posting_id` so each approve creates a posting cycle and
   unapprove/void reverses only that cycle.
+- `00004_m2a_document_lines.sql` adds `fulfilled_quantity`,
+  `returned_quantity` and `counted_quantity` to `biz_document_line`,
+  `fulfillment_status` to `biz_document`, and source/status lookup indexes.
+  Rollback is a documented compensating script (forward-only).
 - Migrations are forward-only. Add a new timestamped file (`00002_...sql`)
   instead of editing an applied migration; ship a compensating script for
   rollbacks.
@@ -177,13 +185,13 @@ Implemented endpoints:
 | GET, POST | `/api/v1/products` | `masterdata.product.view` / `.create` |
 | GET, PUT | `/api/v1/products/{id}` | `masterdata.product.view` / `.edit` |
 | GET | `/api/v1/products/search?q=&barcode=` | `masterdata.product.view` |
-| GET | `/api/v1/documents?doc_type=PURCHASE_RECEIPT&...` | `purchasing.purchase_receipt.view` |
-| POST | `/api/v1/documents` | `purchasing.purchase_receipt.create` |
-| GET, PUT | `/api/v1/documents/{id}` | `.view` / `.edit` |
-| POST | `/api/v1/documents/{id}/submit` | `purchasing.purchase_receipt.edit` |
-| POST | `/api/v1/documents/{id}/approve` | `purchasing.purchase_receipt.approve` |
-| POST | `/api/v1/documents/{id}/unapprove` | `purchasing.purchase_receipt.approve` |
-| POST | `/api/v1/documents/{id}/void` | `purchasing.purchase_receipt.void` |
+| GET | `/api/v1/documents?doc_type=...&...` | `<resource>.view` of the doc type |
+| POST | `/api/v1/documents` | `<resource>.create` of `doc_type` |
+| GET, PUT | `/api/v1/documents/{id}` | `<resource>.view` / `.edit` |
+| POST | `/api/v1/documents/{id}/submit` | `<resource>.edit` |
+| POST | `/api/v1/documents/{id}/approve` | `<resource>.approve` |
+| POST | `/api/v1/documents/{id}/unapprove` | `<resource>.approve` |
+| POST | `/api/v1/documents/{id}/void` | `<resource>.void` |
 | GET | `/api/v1/inventory/stock` | `inventory.stock.view` |
 | GET | `/api/v1/inventory/ledger` | `inventory.ledger.view` |
 
@@ -191,28 +199,56 @@ Implemented endpoints:
   on every refresh. Only SHA-256 token hashes are stored.
 - IDs are strings in JSON; money/quantity values are decimal strings
   (quantity/cost 6 dp, amount/total 4 dp).
-- Document types: `PURCHASE_RECEIPT`, `SALES_DELIVERY`, `OTHER_IN`,
-  `OTHER_OUT`. Metadata is filtered by the caller's permissions and field
-  policies; `HIDDEN` field-policy fields are removed from the metadata.
-- M1 document endpoints accept `PURCHASE_RECEIPT` only. Product `sku_id` may
-  be omitted (the default SKU is resolved) and `unit_id` may be omitted or set
-  to a configured product conversion; `base_quantity` is derived from
-  `ratio_to_base`.
-- Purchase receipt numbers use `CG-YYYYMM-00001` from `sys_doc_sequence`
-  inside the create transaction.
-- Document responses include `updated_at` (RFC3339). Create/update/action
-  responses re-read the persisted row inside the transaction, so `version` and
-  totals are already the post-write values (no re-fetch needed).
+- Document types and number prefixes: `PURCHASE_RECEIPT` (`CG`),
+  `PURCHASE_RETURN` (`CGTH`), `SALES_ORDER` (`XS`), `SALES_DELIVERY` (`XSCK`),
+  `SALES_RETURN` (`XSTH`), `TRANSFER` (`DB`), `STOCKTAKE_ENTRY` (`PD`),
+  `STOCKTAKE_ADJUST` (`PDTZ`), plus metadata-only `OTHER_IN`/`OTHER_OUT`
+  (`QTRK`/`QTCK`, now also served by the shared endpoints).
+- One path serves every `doc_type`; the handler resolves the document type and
+  enforces `<resource>.<action>` dynamically (`purchasing.purchase_receipt`,
+  `purchasing.purchase_return`, `sales.sales_order`, `sales.sales_delivery`,
+  `sales.sales_return`, `inventory.transfer`, `inventory.stocktake`,
+  `inventory.other_in/out`). `doc_type` defaults to `PURCHASE_RECEIPT` when
+  omitted (list/create).
+- Product `sku_id` may be omitted (the default SKU is resolved) and `unit_id`
+  may be omitted or set to a configured product conversion; `base_quantity` is
+  derived from `ratio_to_base`. `source_doc_id` is optional and, when set,
+  requires a `source_line_id` on every line.
+- Source rules: `SALES_DELIVERY` may reference an approved `SALES_ORDER`,
+  `SALES_RETURN` an approved `SALES_DELIVERY`, `PURCHASE_RETURN` an approved
+  `PURCHASE_RECEIPT`. Quantities are validated in base units against
+  `quantity - fulfilled/returned` both at draft creation and again under a row
+  lock at approval. Delivery approval updates the order line
+  `fulfilled_quantity` and the order `fulfillment_status`
+  (`NONE`/`PARTIAL`/`COMPLETE`); returns update `returned_quantity`.
+- AR/AP: `SALES_DELIVERY.debt_amount = total_amount`, `SALES_RETURN` and
+  `PURCHASE_RETURN` set a negative `debt_amount`, and unapprove/void reset it
+  to zero. Purchase receipts and orders keep `debt_amount = 0` in M2-A.
+- Return costs come from the original ledger snapshot (`SALES_RETURN` uses the
+  delivery outbound cost; `PURCHASE_RETURN` the receipt inbound cost). When no
+  source/ledger row exists, the current moving average is used and the action
+  response carries `warnings`.
+- `TRANSFER` writes both legs in one transaction: outbound from the header
+  warehouse at the current average, inbound to each line's
+  `target_warehouse_id` at the same cost. `STOCKTAKE_ADJUST` compares each
+  counted (base) quantity with the locked on-hand balance and posts gains at
+  the current average / losses at the current average, rejecting negative
+  stock. `STOCKTAKE_ENTRY` records counts only.
 - Approval posts inventory in the same transaction (moving weighted average,
   6-decimal rounding) and appends signed `inv_stock_ledger` rows linked to a
-  new `inv_stock_posting` cycle. Unapprove and void of an approved receipt
+  new `inv_stock_posting` cycle. Unapprove and void of an approved document
   reverse only the latest unreversed cycle (same `posting_id`), mark
-  `reversed_at`/`reversed_by`, and never touch earlier cycles. Reverse outbound
-  that would make stock negative is rejected with `INSUFFICIENT_STOCK`.
-- Warehouse/partner data scopes are enforced on lists and detail/actions.
-  `policy.Project` masks `purchasing.purchase_receipt`, `masterdata.product`,
-  `inventory.stock` and `inventory.ledger` fields for roles such as
-  `warehouse`.
+  `reversed_at`/`reversed_by`, and never touch earlier cycles. Mixed-direction
+  cycles (transfer/stocktake) are reversed by grouping ledger rows by
+  direction, so both legs reverse. Reverse outbound that would make stock
+  negative is rejected with `INSUFFICIENT_STOCK`.
+- Warehouse/partner data scopes and field policies are applied to every new
+  doc type. `policy.Project` masks unit prices/amounts/costs/debt for roles
+  such as `warehouse` on `purchasing.purchase_receipt`,
+  `purchasing.purchase_return`, `sales.sales_order`, `sales.sales_delivery`,
+  `sales.sales_return`, `inventory.transfer`, `inventory.stocktake`,
+  `inventory.other_in/out`, `masterdata.product`, `inventory.stock` and
+  `inventory.ledger`.
 
 ## Regenerate OpenAPI
 
@@ -261,27 +297,41 @@ Covered without MySQL:
   `/api/v1/meta`, document-type list/get, auth requirement, 404 mapping and
   field-policy filtering (no database)
 - `internal/modules/inventory` — moving-average inbound/outbound, zero
-  balance, insufficient stock, rounding
-- `internal/modules/purchasing` — state machine, line/unit-conversion math,
-  purchase-receipt field projection
+  balance, insufficient stock, rounding, stocktake difference, mixed-direction
+  reversal grouping
+- `internal/modules/purchasing` — state machine per type, quantity validation,
+  source-quantity rules, order fulfillment computation, doc-type
+  prefixes/permissions, purchase-receipt field projection
 
-Integration test (real MySQL; skipped unless the DSN is set):
+Integration tests (real MySQL; skipped unless the DSN is set):
 
 ```bash
 cd server
-STOCKFORGE_TEST_DSN='stockforge:stockforge_dev@tcp(127.0.0.1:3307)/stockforge?parseTime=true&loc=UTC&charset=utf8mb4&time_zone=%27%2B00%3A00%27' \
-  go test -race ./internal/modules/purchasing -run TestPurchaseReceiptLifecycle -v
+export STOCKFORGE_TEST_DSN='stockforge:stockforge_dev@tcp(127.0.0.1:3307)/stockforge?parseTime=true&loc=UTC&charset=utf8mb4&time_zone=%27%2B00%3A00%27'
+go test -race ./internal/modules/purchasing -run 'TestPurchaseReceiptLifecycle|TestM2DocumentLifecycle' -v
+go test -race ./internal/app -run TestWarehouseMetadataAndChineseSearchIntegration -v
 ```
 
-It applies migrations, creates unique master data, creates/submits/approves a
-receipt, asserts the balance and ledger, then runs two full approve/unapprove
-cycles (asserting each cycle keeps its own posting id and earlier reversals are
-not touched) and a final approve/void, before deleting its rows.
+`TestM2DocumentLifecycle` applies migrations, creates unique master data and
+runs: purchase receipt 20 @ 10 -> sales order 10 -> delivery 4 (partial) ->
+over-delivery rejection -> delivery 6 (complete) -> delivery unapprove/
+re-approve -> sales return 2 at original cost -> over-return rejection ->
+purchase return 2 at original cost -> transfer 3 with mixed-direction
+unapprove/void -> stocktake gain/loss with double-approve rejection ->
+stocktake entry (no stock effect) -> list filtering. It deletes its rows.
 
-## Known M1 limitations / next steps
+## Known M2-A limitations / next steps
 
-- Only `PURCHASE_RECEIPT` has a document workflow; the purchasing structure is
-  reusable for other document types.
+- No `COMPLETED` status transition for orders: fulfillment is tracked in
+  `fulfillment_status`, the order stays `APPROVED`.
+- Sales orders do not reserve stock (docs/03 §10.3); deliveries are validated
+  against the order quantity only, not current stock at draft time.
+- Source links are one-directional and cannot be edited after submission;
+  changing a delivery/return requires unapprove + edit.
+- Returns with a source require the source document to still be `APPROVED`;
+  no partial-return documents across multiple sources.
+- `OTHER_IN`/`OTHER_OUT` are served by the shared endpoints but have no
+  dedicated reason/cost UX in the metadata beyond `unit_price`.
 - Product update replaces the default SKU only; multi-SKU editing, batch/serial
   validation and price agreements are later work.
 - Idempotency keys, rate limiting, refresh-token cleanup jobs and full

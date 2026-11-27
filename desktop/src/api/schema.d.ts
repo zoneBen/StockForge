@@ -82,11 +82,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List documents */
-        get: operations["purchasing.purchase_receipt.list"];
+        /** List documents by doc_type (data-scoped) */
+        get: operations["documents.list"];
         put?: never;
         /** Create a document draft */
-        post: operations["purchasing.purchase_receipt.create"];
+        post: operations["documents.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -101,9 +101,9 @@ export interface paths {
             cookie?: never;
         };
         /** Get a document */
-        get: operations["purchasing.purchase_receipt.get"];
+        get: operations["documents.get"];
         /** Update a draft document */
-        put: operations["purchasing.purchase_receipt.update"];
+        put: operations["documents.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -121,7 +121,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Approve a submitted document and post inventory */
-        post: operations["purchasing.purchase_receipt.approve"];
+        post: operations["documents.approve"];
         delete?: never;
         options?: never;
         head?: never;
@@ -138,7 +138,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Submit a draft document */
-        post: operations["purchasing.purchase_receipt.submit"];
+        post: operations["documents.submit"];
         delete?: never;
         options?: never;
         head?: never;
@@ -155,7 +155,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Unapprove an approved document and reverse inventory */
-        post: operations["purchasing.purchase_receipt.unapprove"];
+        post: operations["documents.unapprove"];
         delete?: never;
         options?: never;
         head?: never;
@@ -172,7 +172,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Void a document (reverses inventory when approved) */
-        post: operations["purchasing.purchase_receipt.void"];
+        post: operations["documents.void"];
         delete?: never;
         options?: never;
         head?: never;
@@ -499,11 +499,12 @@ export interface components {
         DocumentBody: {
             /** @description YYYY-MM-DD */
             doc_date: string;
-            /** @description PURCHASE_RECEIPT */
-            doc_type: string;
+            /** @description PURCHASE_RECEIPT / SALES_ORDER / ... */
+            doc_type?: string;
             lines: components["schemas"]["DocumentLineBody"][] | null;
-            partner_id: string;
+            partner_id?: string;
             remark?: string;
+            source_doc_id?: string;
             /**
              * Format: int64
              * @description Required on update
@@ -515,14 +516,18 @@ export interface components {
             approved_at: string | null;
             approved_by: string | null;
             created_by: string;
+            debt_amount: string;
             discount_amount: string;
             doc_date: string;
             doc_no: string;
             doc_type: string;
+            fulfillment_status: string;
             id: string;
             lines: components["schemas"]["LineDTO"][] | null;
             partner: components["schemas"]["PartnerRef"];
             remark: string;
+            source_doc_id?: string;
+            source_doc_no?: string;
             status: string;
             tax_amount: string;
             total_amount: string;
@@ -531,27 +536,36 @@ export interface components {
             /** Format: int64 */
             version: number;
             warehouse: components["schemas"]["WarehouseRef"];
+            warnings?: string[] | null;
         };
         DocumentLineBody: {
             batch_no?: string;
+            /** @description Absolute stocktake count (decimal string) */
+            counted_quantity?: string;
             product_id: string;
-            /** @description Decimal string */
-            quantity: string;
+            /** @description Decimal string; required unless counted_quantity is supplied */
+            quantity?: string;
             remark?: string;
             sku_id?: string;
+            source_line_id?: string;
+            target_warehouse_id?: string;
             unit_id?: string;
             /** @description Decimal string */
             unit_price?: string;
         };
         DocumentSummaryDTO: {
             created_by: string;
+            debt_amount: string;
             discount_amount: string;
             doc_date: string;
             doc_no: string;
             doc_type: string;
+            fulfillment_status: string;
             id: string;
             partner: components["schemas"]["PartnerRef"];
             remark: string;
+            source_doc_id?: string;
+            source_doc_no?: string;
             status: string;
             tax_amount: string;
             total_amount: string;
@@ -728,6 +742,8 @@ export interface components {
             amount: string;
             base_quantity: string;
             batch_no: string;
+            counted_quantity?: string;
+            fulfilled_quantity: string;
             id: string;
             /** Format: int64 */
             line_no: number;
@@ -736,11 +752,16 @@ export interface components {
             product_name: string;
             quantity: string;
             remark: string;
+            returned_quantity: string;
             sku_id: string;
+            source_line_id?: string;
             spec: string | null;
+            target_warehouse_id?: string;
+            target_warehouse_name?: string;
             unit_id: string;
             unit_name: string;
             unit_price: string;
+            warehouse_id: string;
         };
         LoginRequestBody: {
             /** @description Stable device id */
@@ -1113,9 +1134,10 @@ export interface operations {
             };
         };
     };
-    "purchasing.purchase_receipt.list": {
+    "documents.list": {
         parameters: {
             query?: {
+                /** @description Defaults to PURCHASE_RECEIPT */
                 doc_type?: string;
                 status?: string;
                 partner_id?: string;
@@ -1154,7 +1176,7 @@ export interface operations {
             };
         };
     };
-    "purchasing.purchase_receipt.create": {
+    "documents.create": {
         parameters: {
             query?: never;
             header?: never;
@@ -1187,7 +1209,7 @@ export interface operations {
             };
         };
     };
-    "purchasing.purchase_receipt.get": {
+    "documents.get": {
         parameters: {
             query?: never;
             header?: never;
@@ -1218,7 +1240,7 @@ export interface operations {
             };
         };
     };
-    "purchasing.purchase_receipt.update": {
+    "documents.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -1253,7 +1275,7 @@ export interface operations {
             };
         };
     };
-    "purchasing.purchase_receipt.approve": {
+    "documents.approve": {
         parameters: {
             query?: never;
             header?: never;
@@ -1284,7 +1306,7 @@ export interface operations {
             };
         };
     };
-    "purchasing.purchase_receipt.submit": {
+    "documents.submit": {
         parameters: {
             query?: never;
             header?: never;
@@ -1315,7 +1337,7 @@ export interface operations {
             };
         };
     };
-    "purchasing.purchase_receipt.unapprove": {
+    "documents.unapprove": {
         parameters: {
             query?: never;
             header?: never;
@@ -1346,7 +1368,7 @@ export interface operations {
             };
         };
     };
-    "purchasing.purchase_receipt.void": {
+    "documents.void": {
         parameters: {
             query?: never;
             header?: never;

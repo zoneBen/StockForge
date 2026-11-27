@@ -1,5 +1,9 @@
-// Package purchasing implements the purchase receipt document lifecycle on the
-// shared biz_document skeleton (docs/03 §5, §9, §10).
+// Package purchasing implements the shared biz_document lifecycle for the
+// purchasing, sales and inventory documents (docs/03 §5, §9, §10, §12).
+//
+// Despite the historical package name it owns every M2-A document type: the
+// document-number prefix, partner/inventory rules and source-link validation
+// are selected from doctypes.go.
 package purchasing
 
 import (
@@ -12,10 +16,22 @@ import (
 	"stockforge/server/internal/modules/masterdata"
 )
 
-// DocTypePurchaseReceipt is the only document type implemented in M1.
-const DocTypePurchaseReceipt = "PURCHASE_RECEIPT"
+// Document types implemented by this service.
+const (
+	DocTypePurchaseReceipt = "PURCHASE_RECEIPT"
+	DocTypePurchaseReturn  = "PURCHASE_RETURN"
+	DocTypeSalesOrder      = "SALES_ORDER"
+	DocTypeSalesDelivery   = "SALES_DELIVERY"
+	DocTypeSalesReturn     = "SALES_RETURN"
+	DocTypeTransfer        = "TRANSFER"
+	DocTypeStocktakeEntry  = "STOCKTAKE_ENTRY"
+	DocTypeStocktakeAdjust = "STOCKTAKE_ADJUST"
+	DocTypeOtherIn         = "OTHER_IN"
+	DocTypeOtherOut        = "OTHER_OUT"
+)
 
-// PolicyResource is the field/data policy resource for purchase receipts.
+// PolicyResource is the field/data policy resource for purchase receipts. Use
+// PolicyResourceFor for other types.
 const PolicyResource = "purchasing.purchase_receipt"
 
 // Document statuses.
@@ -24,6 +40,13 @@ const (
 	StatusSubmitted = "SUBMITTED"
 	StatusApproved  = "APPROVED"
 	StatusVoid      = "VOID"
+)
+
+// Fulfillment statuses for order-like documents.
+const (
+	FulfillmentNone     = "NONE"
+	FulfillmentPartial  = "PARTIAL"
+	FulfillmentComplete = "COMPLETE"
 )
 
 // Actions accepted by the state machine.
@@ -36,56 +59,83 @@ const (
 
 // Document is the persisted header domain entity.
 type Document struct {
-	ID            int64
-	TenantID      int64
-	DocType       string
-	DocNo         string
-	DocDate       time.Time
-	PartnerID     int64
-	PartnerName   string
-	WarehouseID   int64
-	WarehouseName string
-	Status        string
-	TotalQty      decimal.Decimal
-	TotalAmount   decimal.Decimal
-	Discount      decimal.Decimal
-	Tax           decimal.Decimal
-	Remark        string
-	CreatedBy     int64
-	ApprovedBy    *int64
-	ApprovedAt    *time.Time
-	Version       int
-	UpdatedAt     time.Time
+	ID                int64
+	TenantID          int64
+	DocType           string
+	DocNo             string
+	DocDate           time.Time
+	PartnerID         int64
+	PartnerName       string
+	WarehouseID       int64
+	WarehouseName     string
+	Status            string
+	FulfillmentStatus string
+	SourceDocID       int64
+	SourceDocNo       string
+	TotalQty          decimal.Decimal
+	TotalAmount       decimal.Decimal
+	Discount          decimal.Decimal
+	Tax               decimal.Decimal
+	DebtAmount        decimal.Decimal
+	Remark            string
+	CreatedBy         int64
+	ApprovedBy        *int64
+	ApprovedAt        *time.Time
+	Version           int
+	UpdatedAt         time.Time
 }
 
 // Line is the persisted document line with joined display fields.
 type Line struct {
+	ID                  int64
+	LineNo              int
+	ProductID           int64
+	ProductCode         string
+	ProductName         string
+	Spec                string
+	SKUID               int64
+	UnitID              int64
+	UnitName            string
+	Quantity            decimal.Decimal
+	BaseQuantity        decimal.Decimal
+	UnitPrice           decimal.Decimal
+	Amount              decimal.Decimal
+	WarehouseID         int64
+	TargetWarehouseID   int64
+	TargetWarehouseName string
+	BatchNo             string
+	Remark              string
+	SourceLineID        int64
+	FulfilledQuantity   decimal.Decimal
+	ReturnedQuantity    decimal.Decimal
+	CountedQuantity     *decimal.Decimal
+}
+
+// SourceLine is the locked subset of a source line needed for quantity
+// validation and rollback.
+type SourceLine struct {
 	ID           int64
-	LineNo       int
 	ProductID    int64
-	ProductCode  string
-	ProductName  string
-	Spec         string
 	SKUID        int64
 	UnitID       int64
-	UnitName     string
 	Quantity     decimal.Decimal
 	BaseQuantity decimal.Decimal
-	UnitPrice    decimal.Decimal
-	Amount       decimal.Decimal
-	BatchNo      string
-	Remark       string
+	Fulfilled    decimal.Decimal
+	Returned     decimal.Decimal
 }
 
 // LineInput is the validated line supplied by the API.
 type LineInput struct {
-	ProductID int64
-	SKUID     int64
-	UnitID    int64
-	Quantity  decimal.Decimal
-	UnitPrice decimal.Decimal
-	BatchNo   string
-	Remark    string
+	ProductID         int64
+	SKUID             int64
+	UnitID            int64
+	Quantity          decimal.Decimal
+	UnitPrice         decimal.Decimal
+	BatchNo           string
+	Remark            string
+	SourceLineID      int64
+	TargetWarehouseID int64
+	CountedQuantity   *decimal.Decimal
 }
 
 // DocumentInput is the use-case input for create/update.
@@ -94,6 +144,7 @@ type DocumentInput struct {
 	DocDate     time.Time
 	PartnerID   int64
 	WarehouseID int64
+	SourceDocID int64
 	Remark      string
 	Version     int
 	Lines       []LineInput
@@ -123,40 +174,51 @@ type WarehouseRef struct {
 
 // LineDTO is the client-facing line.
 type LineDTO struct {
-	ID           string  `json:"id"`
-	LineNo       int     `json:"line_no"`
-	ProductID    string  `json:"product_id"`
-	ProductCode  string  `json:"product_code"`
-	ProductName  string  `json:"product_name"`
-	Spec         *string `json:"spec"`
-	SKUID        string  `json:"sku_id"`
-	UnitID       string  `json:"unit_id"`
-	UnitName     string  `json:"unit_name"`
-	Quantity     string  `json:"quantity"`
-	BaseQuantity string  `json:"base_quantity"`
-	UnitPrice    string  `json:"unit_price"`
-	Amount       string  `json:"amount"`
-	BatchNo      string  `json:"batch_no"`
-	Remark       string  `json:"remark"`
+	ID                  string  `json:"id"`
+	LineNo              int     `json:"line_no"`
+	ProductID           string  `json:"product_id"`
+	ProductCode         string  `json:"product_code"`
+	ProductName         string  `json:"product_name"`
+	Spec                *string `json:"spec"`
+	SKUID               string  `json:"sku_id"`
+	UnitID              string  `json:"unit_id"`
+	UnitName            string  `json:"unit_name"`
+	Quantity            string  `json:"quantity"`
+	BaseQuantity        string  `json:"base_quantity"`
+	UnitPrice           string  `json:"unit_price"`
+	Amount              string  `json:"amount"`
+	WarehouseID         string  `json:"warehouse_id"`
+	TargetWarehouseID   *string `json:"target_warehouse_id,omitempty"`
+	TargetWarehouseName string  `json:"target_warehouse_name,omitempty"`
+	BatchNo             string  `json:"batch_no"`
+	Remark              string  `json:"remark"`
+	SourceLineID        *string `json:"source_line_id,omitempty"`
+	FulfilledQuantity   string  `json:"fulfilled_quantity"`
+	ReturnedQuantity    string  `json:"returned_quantity"`
+	CountedQuantity     *string `json:"counted_quantity,omitempty"`
 }
 
 // DocumentSummaryDTO is the list payload.
 type DocumentSummaryDTO struct {
-	ID             string        `json:"id"`
-	DocNo          string        `json:"doc_no"`
-	DocType        string        `json:"doc_type"`
-	DocDate        string        `json:"doc_date"`
-	Partner        *PartnerRef   `json:"partner"`
-	Warehouse      *WarehouseRef `json:"warehouse"`
-	Status         string        `json:"status"`
-	Version        int           `json:"version"`
-	TotalQty       string        `json:"total_qty"`
-	TotalAmount    string        `json:"total_amount"`
-	DiscountAmount string        `json:"discount_amount"`
-	TaxAmount      string        `json:"tax_amount"`
-	Remark         string        `json:"remark"`
-	CreatedBy      string        `json:"created_by"`
-	UpdatedAt      string        `json:"updated_at"`
+	ID                string        `json:"id"`
+	DocNo             string        `json:"doc_no"`
+	DocType           string        `json:"doc_type"`
+	DocDate           string        `json:"doc_date"`
+	Partner           *PartnerRef   `json:"partner"`
+	Warehouse         *WarehouseRef `json:"warehouse"`
+	Status            string        `json:"status"`
+	FulfillmentStatus string        `json:"fulfillment_status"`
+	SourceDocID       *string       `json:"source_doc_id,omitempty"`
+	SourceDocNo       string        `json:"source_doc_no,omitempty"`
+	Version           int           `json:"version"`
+	TotalQty          string        `json:"total_qty"`
+	TotalAmount       string        `json:"total_amount"`
+	DiscountAmount    string        `json:"discount_amount"`
+	TaxAmount         string        `json:"tax_amount"`
+	DebtAmount        string        `json:"debt_amount"`
+	Remark            string        `json:"remark"`
+	CreatedBy         string        `json:"created_by"`
+	UpdatedAt         string        `json:"updated_at"`
 }
 
 // DocumentDTO is the full detail/action payload.
@@ -165,6 +227,7 @@ type DocumentDTO struct {
 	ApprovedBy *string   `json:"approved_by"`
 	ApprovedAt *string   `json:"approved_at"`
 	Lines      []LineDTO `json:"lines"`
+	Warnings   []string  `json:"warnings,omitempty"`
 }
 
 // Catalog is the master-data port used to validate and resolve references.

@@ -116,8 +116,22 @@ func Seed(ctx context.Context, db *sql.DB, ids *idgen.Generator, logger *slog.Lo
 		"purchasing.purchase_receipt.view",
 		"purchasing.purchase_receipt.create",
 		"purchasing.purchase_receipt.edit",
+		"purchasing.purchase_return.view",
+		"sales.sales_order.view",
+		"sales.sales_delivery.view",
+		"sales.sales_delivery.create",
+		"sales.sales_delivery.edit",
+		"sales.sales_return.view",
+		"sales.sales_return.create",
+		"sales.sales_return.edit",
 		"inventory.stock.view",
 		"inventory.ledger.view",
+		"inventory.transfer.view",
+		"inventory.transfer.create",
+		"inventory.transfer.edit",
+		"inventory.stocktake.view",
+		"inventory.stocktake.create",
+		"inventory.stocktake.edit",
 	}
 	for _, code := range warehousePermissions {
 		if _, err := tx.ExecContext(ctx, `
@@ -223,13 +237,21 @@ func seedWarehouseFieldPolicies(ctx context.Context, tx *sql.Tx, roleID int64) e
 	fields := []string{
 		"purchase_price", "retail_price", "wholesale_price", "min_price",
 		"avg_cost", "stock_amount", "unit_cost", "unit_price", "amount",
-		"total_amount", "discount_amount", "tax_amount",
+		"total_amount", "discount_amount", "tax_amount", "debt_amount", "paid_amount",
 	}
 	resources := []string{
 		"masterdata.product",
 		"inventory.stock",
 		"inventory.ledger",
 		"purchasing.purchase_receipt",
+		"purchasing.purchase_return",
+		"sales.sales_order",
+		"sales.sales_delivery",
+		"sales.sales_return",
+		"inventory.transfer",
+		"inventory.stocktake",
+		"inventory.other_in",
+		"inventory.other_out",
 	}
 	for _, resource := range resources {
 		for _, field := range fields {
@@ -242,7 +264,7 @@ func seedWarehouseFieldPolicies(ctx context.Context, tx *sql.Tx, roleID int64) e
 			}
 		}
 	}
-	for _, resource := range []string{"masterdata.product", "inventory.stock", "inventory.ledger", "purchasing.purchase_receipt"} {
+	for _, resource := range resources {
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO sys_role_field_policy (role_id, resource, field_key, access)
 			VALUES (?, ?, 'gross_profit', 'HIDDEN')

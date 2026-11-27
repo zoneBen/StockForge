@@ -150,16 +150,22 @@ func TestDocumentTypesListAndFieldPolicy(t *testing.T) {
 		t.Fatalf("status = %d body=%s", rec.Code, rec.Body.String())
 	}
 	items, ok := body["data"].([]any)
-	if !ok || len(items) != 4 {
-		t.Fatalf("expected 4 document types, got %#v", body["data"])
+	if !ok || len(items) != 10 {
+		t.Fatalf("expected 10 document types, got %#v", body["data"])
 	}
 
-	var receipt map[string]any
+	var receipt, transfer map[string]any
 	for _, item := range items {
 		dt := item.(map[string]any)
-		if dt["doc_type"] == "PURCHASE_RECEIPT" {
+		switch dt["doc_type"] {
+		case "PURCHASE_RECEIPT":
 			receipt = dt
+		case "TRANSFER":
+			transfer = dt
 		}
+	}
+	if transfer == nil || transfer["inventory_effect"] != "BOTH" {
+		t.Fatalf("TRANSFER metadata missing or wrong effect: %#v", transfer)
 	}
 	if receipt == nil {
 		t.Fatal("PURCHASE_RECEIPT missing from list")

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/shopspring/decimal"
+
 	"stockforge/server/internal/core/clock"
 	"stockforge/server/internal/core/dec"
 	"stockforge/server/internal/core/httpx"
@@ -19,6 +21,10 @@ var ErrNotFound = errors.New("purchasing: not found")
 
 // ErrVersionConflict is returned when the optimistic-lock version is stale.
 var ErrVersionConflict = errors.New("purchasing: version conflict")
+
+// ErrQuantityConflict is returned when a source-line quantity would go
+// negative (e.g. a double reversal).
+var ErrQuantityConflict = errors.New("purchasing: source quantity conflict")
 
 // Store persists documents and their lines.
 type Store struct {
@@ -39,7 +45,10 @@ const documentSelect = `
 	SELECT d.id, d.tenant_id, d.doc_type, d.doc_no, d.doc_date,
 	       d.partner_id, COALESCE(p.name, ''),
 	       d.warehouse_id, COALESCE(w.name, ''),
-	       d.status, d.total_qty, d.total_amount, d.discount_amount, d.tax_amount,
+	       d.status, d.fulfillment_status,
+	       d.source_doc_id, COALESCE(d.source_doc_no, ''),
+	       d.total_qty, d.total_amount, d.discount_amount, d.tax_amount,
+	       d.debt_amount,
 	       d.remark, d.created_by, d.approved_by, d.approved_at, d.version, d.updated_at
 	FROM biz_document d
 	LEFT JOIN md_partner p ON p.tenant_id = d.tenant_id AND p.id = d.partner_id
@@ -112,6 +121,36 @@ func (s *Store) ListDocuments(ctx context.Context, tenantID int64, warehouseIDs 
 	return out, total, rows.Err()
 }
 
+// HasDownstream reports whether any non-void document references sourceID.
+// Used to block unapprove/void of a source while dependent drafts/returns
+// still exist.
+func (s *Store) HasDownstream(ctx context.Context, q queryer, tenantID, sourceID int64) (bool, error) {
+	var count int
+	if err := q.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM biz_document
+		WHERE tenant_id = ? AND source_doc_id = ? AND status <> 'VOID' AND deleted_at IS NULL`,
+		tenantID, sourceID).Scan(&count); err != nil {
+		return false, fmt.Errorf("check downstream documents: %w", err)
+	}
+	return count > 0, nil
+}
+
+// DocumentType returns only the doc_type of a document. It is used to enforce
+// the per-type permission before loading the full (scoped) document.
+func (s *Store) DocumentType(ctx context.Context, tenantID, id int64) (string, error) {
+	var docType string
+	err := s.db.QueryRowContext(ctx, `
+		SELECT doc_type FROM biz_document
+		WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL`, tenantID, id).Scan(&docType)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("read document type: %w", err)
+	}
+	return docType, nil
+}
+
 // GetDocument loads one document header.
 func (s *Store) GetDocument(ctx context.Context, q queryer, tenantID, id int64, lock bool) (*Document, error) {
 	query := documentSelect + `
@@ -129,17 +168,36 @@ func (s *Store) GetDocument(ctx context.Context, q queryer, tenantID, id int64, 
 	return &doc, nil
 }
 
+const lineSelect = `
+	SELECT l.id, l.line_no, l.product_id, p.code, p.name, p.spec,
+	       l.sku_id, l.unit_id, u.name, l.quantity, l.base_quantity,
+	       l.unit_price, l.amount, l.warehouse_id,
+	       l.target_warehouse_id, COALESCE(tw.name, ''),
+	       l.batch_no, l.remark, l.source_line_id,
+	       l.fulfilled_quantity, l.returned_quantity, l.counted_quantity
+	FROM biz_document_line l
+	JOIN md_product p ON p.tenant_id = l.tenant_id AND p.id = l.product_id
+	JOIN md_unit u ON u.tenant_id = l.tenant_id AND u.id = l.unit_id
+	LEFT JOIN md_warehouse tw ON tw.tenant_id = l.tenant_id AND tw.id = l.target_warehouse_id`
+
 // LoadLines returns the document lines in line order.
 func (s *Store) LoadLines(ctx context.Context, q queryer, tenantID, documentID int64) ([]Line, error) {
-	rows, err := q.QueryContext(ctx, `
-		SELECT l.id, l.line_no, l.product_id, p.code, p.name, p.spec,
-		       l.sku_id, l.unit_id, u.name, l.quantity, l.base_quantity,
-		       l.unit_price, l.amount, l.batch_no, l.remark
-		FROM biz_document_line l
-		JOIN md_product p ON p.tenant_id = l.tenant_id AND p.id = l.product_id
-		JOIN md_unit u ON u.tenant_id = l.tenant_id AND u.id = l.unit_id
+	return s.loadLines(ctx, q, tenantID, documentID, false)
+}
+
+// LoadLinesForUpdate locks and returns the document lines in line order.
+func (s *Store) LoadLinesForUpdate(ctx context.Context, q queryer, tenantID, documentID int64) ([]Line, error) {
+	return s.loadLines(ctx, q, tenantID, documentID, true)
+}
+
+func (s *Store) loadLines(ctx context.Context, q queryer, tenantID, documentID int64, lock bool) ([]Line, error) {
+	query := lineSelect + `
 		WHERE l.tenant_id = ? AND l.document_id = ?
-		ORDER BY l.line_no`, tenantID, documentID)
+		ORDER BY l.line_no`
+	if lock {
+		query += " FOR UPDATE"
+	}
+	rows, err := q.QueryContext(ctx, query, tenantID, documentID)
 	if err != nil {
 		return nil, fmt.Errorf("load document lines: %w", err)
 	}
@@ -147,27 +205,42 @@ func (s *Store) LoadLines(ctx context.Context, q queryer, tenantID, documentID i
 	out := make([]Line, 0)
 	for rows.Next() {
 		var (
-			line      Line
-			spec      sql.NullString
-			skuID     sql.NullInt64
-			quantity  string
-			baseQty   string
-			unitPrice string
-			amount    string
-			batchNo   sql.NullString
-			remark    sql.NullString
+			line       Line
+			spec       sql.NullString
+			skuID      sql.NullInt64
+			quantity   string
+			baseQty    string
+			unitPrice  string
+			amount     string
+			targetWH   sql.NullInt64
+			targetName sql.NullString
+			batchNo    sql.NullString
+			remark     sql.NullString
+			sourceLine sql.NullInt64
+			fulfilled  string
+			returned   string
+			counted    sql.NullString
 		)
 		if err := rows.Scan(&line.ID, &line.LineNo, &line.ProductID, &line.ProductCode,
 			&line.ProductName, &spec, &skuID, &line.UnitID, &line.UnitName,
-			&quantity, &baseQty, &unitPrice, &amount, &batchNo, &remark); err != nil {
+			&quantity, &baseQty, &unitPrice, &amount, &line.WarehouseID,
+			&targetWH, &targetName, &batchNo, &remark, &sourceLine,
+			&fulfilled, &returned, &counted); err != nil {
 			return nil, fmt.Errorf("scan document line: %w", err)
 		}
 		line.Spec = spec.String
 		if skuID.Valid {
 			line.SKUID = skuID.Int64
 		}
+		if targetWH.Valid {
+			line.TargetWarehouseID = targetWH.Int64
+		}
+		line.TargetWarehouseName = targetName.String
 		line.BatchNo = batchNo.String
 		line.Remark = remark.String
+		if sourceLine.Valid {
+			line.SourceLineID = sourceLine.Int64
+		}
 		var err error
 		if line.Quantity, err = dec.FromDB(quantity); err != nil {
 			return nil, err
@@ -181,7 +254,64 @@ func (s *Store) LoadLines(ctx context.Context, q queryer, tenantID, documentID i
 		if line.Amount, err = dec.FromDB(amount); err != nil {
 			return nil, err
 		}
+		if line.FulfilledQuantity, err = dec.FromDB(fulfilled); err != nil {
+			return nil, err
+		}
+		if line.ReturnedQuantity, err = dec.FromDB(returned); err != nil {
+			return nil, err
+		}
+		if counted.Valid {
+			v, err := dec.FromDB(counted.String)
+			if err != nil {
+				return nil, err
+			}
+			line.CountedQuantity = &v
+		}
 		out = append(out, line)
+	}
+	return out, rows.Err()
+}
+
+// LockSourceLines locks every line of a source document and returns it by id.
+func (s *Store) LockSourceLines(ctx context.Context, tx *sql.Tx, tenantID, documentID int64) (map[int64]SourceLine, error) {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT id, product_id, COALESCE(sku_id, 0), unit_id,
+		       quantity, base_quantity, fulfilled_quantity, returned_quantity
+		FROM biz_document_line
+		WHERE tenant_id = ? AND document_id = ?
+		ORDER BY id
+		FOR UPDATE`, tenantID, documentID)
+	if err != nil {
+		return nil, fmt.Errorf("lock source lines: %w", err)
+	}
+	defer rows.Close()
+	out := make(map[int64]SourceLine)
+	for rows.Next() {
+		var (
+			line      SourceLine
+			quantity  string
+			baseQty   string
+			fulfilled string
+			returned  string
+		)
+		if err := rows.Scan(&line.ID, &line.ProductID, &line.SKUID, &line.UnitID,
+			&quantity, &baseQty, &fulfilled, &returned); err != nil {
+			return nil, fmt.Errorf("scan source line: %w", err)
+		}
+		var err error
+		if line.Quantity, err = dec.FromDB(quantity); err != nil {
+			return nil, err
+		}
+		if line.BaseQuantity, err = dec.FromDB(baseQty); err != nil {
+			return nil, err
+		}
+		if line.Fulfilled, err = dec.FromDB(fulfilled); err != nil {
+			return nil, err
+		}
+		if line.Returned, err = dec.FromDB(returned); err != nil {
+			return nil, err
+		}
+		out[line.ID] = line
 	}
 	return out, rows.Err()
 }
@@ -207,16 +337,23 @@ func (s *Store) NextDocNo(ctx context.Context, tx *sql.Tx, tenantID int64, docTy
 
 // InsertDocument inserts a draft header.
 func (s *Store) InsertDocument(ctx context.Context, tx *sql.Tx, doc *Document) error {
+	fulfillment := doc.FulfillmentStatus
+	if fulfillment == "" {
+		fulfillment = FulfillmentNone
+	}
 	_, err := tx.ExecContext(ctx, `
 		INSERT INTO biz_document
 		    (id, tenant_id, doc_type, doc_no, doc_date, partner_id, warehouse_id,
-		     status, total_qty, total_amount, discount_amount, tax_amount,
+		     status, fulfillment_status, source_doc_id, source_doc_no,
+		     total_qty, total_amount, discount_amount, tax_amount, debt_amount,
 		     remark, created_by, version)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		doc.ID, doc.TenantID, doc.DocType, doc.DocNo, doc.DocDate, doc.PartnerID,
-		doc.WarehouseID, doc.Status, dec.FormatQty(doc.TotalQty),
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		doc.ID, doc.TenantID, doc.DocType, doc.DocNo, doc.DocDate, nullableID(doc.PartnerID),
+		nullableID(doc.WarehouseID), doc.Status, fulfillment, nullableID(doc.SourceDocID),
+		nullString(doc.SourceDocNo), dec.FormatQty(doc.TotalQty),
 		dec.FormatAmount(doc.TotalAmount), dec.FormatAmount(doc.Discount),
-		dec.FormatAmount(doc.Tax), nullString(doc.Remark), doc.CreatedBy, doc.Version)
+		dec.FormatAmount(doc.Tax), dec.FormatAmount(doc.DebtAmount),
+		nullString(doc.Remark), doc.CreatedBy, doc.Version)
 	if err != nil {
 		return fmt.Errorf("insert document: %w", err)
 	}
@@ -224,7 +361,7 @@ func (s *Store) InsertDocument(ctx context.Context, tx *sql.Tx, doc *Document) e
 }
 
 // InsertLines inserts all document lines.
-func (s *Store) InsertLines(ctx context.Context, tx *sql.Tx, tenantID, documentID, warehouseID int64, lines []Line) error {
+func (s *Store) InsertLines(ctx context.Context, tx *sql.Tx, tenantID, documentID, fallbackWarehouseID int64, lines []Line) error {
 	for i := range lines {
 		line := &lines[i]
 		if line.ID == 0 {
@@ -233,17 +370,28 @@ func (s *Store) InsertLines(ctx context.Context, tx *sql.Tx, tenantID, documentI
 		if line.LineNo == 0 {
 			line.LineNo = i + 1
 		}
+		warehouseID := line.WarehouseID
+		if warehouseID == 0 {
+			warehouseID = fallbackWarehouseID
+		}
+		var counted any
+		if line.CountedQuantity != nil {
+			counted = dec.FormatQty(*line.CountedQuantity)
+		}
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO biz_document_line
 			    (id, tenant_id, document_id, line_no, product_id, sku_id, unit_id,
 			     quantity, base_quantity, unit_price, tax_rate, amount, warehouse_id,
-			     batch_no, remark)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
+			     target_warehouse_id, batch_no, remark, source_line_id,
+			     fulfilled_quantity, returned_quantity, counted_quantity)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			line.ID, tenantID, documentID, line.LineNo, line.ProductID,
 			nullableID(line.SKUID), line.UnitID, dec.FormatQty(line.Quantity),
 			dec.FormatQty(line.BaseQuantity), dec.FormatCost(line.UnitPrice),
-			dec.FormatAmount(line.Amount), warehouseID, nullString(line.BatchNo),
-			nullString(line.Remark)); err != nil {
+			dec.FormatAmount(line.Amount), warehouseID, nullableID(line.TargetWarehouseID),
+			nullString(line.BatchNo), nullString(line.Remark), nullableID(line.SourceLineID),
+			dec.FormatQty(line.FulfilledQuantity), dec.FormatQty(line.ReturnedQuantity),
+			counted); err != nil {
 			return fmt.Errorf("insert document line: %w", err)
 		}
 	}
@@ -262,15 +410,22 @@ func (s *Store) DeleteLines(ctx context.Context, tx *sql.Tx, tenantID, documentI
 
 // UpdateContent updates a draft with the optimistic version guard.
 func (s *Store) UpdateContent(ctx context.Context, tx *sql.Tx, doc *Document, expectedVersion int) error {
+	fulfillment := doc.FulfillmentStatus
+	if fulfillment == "" {
+		fulfillment = FulfillmentNone
+	}
 	res, err := tx.ExecContext(ctx, `
 		UPDATE biz_document
-		SET doc_date = ?, partner_id = ?, warehouse_id = ?, remark = ?,
+		SET doc_date = ?, partner_id = ?, warehouse_id = ?,
+		    source_doc_id = ?, source_doc_no = ?, remark = ?,
 		    total_qty = ?, total_amount = ?, discount_amount = ?, tax_amount = ?,
-		    version = version + 1
+		    debt_amount = ?, fulfillment_status = ?, version = version + 1
 		WHERE tenant_id = ? AND id = ? AND version = ? AND status = 'DRAFT'`,
-		doc.DocDate, doc.PartnerID, doc.WarehouseID, nullString(doc.Remark),
+		doc.DocDate, nullableID(doc.PartnerID), nullableID(doc.WarehouseID),
+		nullableID(doc.SourceDocID), nullString(doc.SourceDocNo), nullString(doc.Remark),
 		dec.FormatQty(doc.TotalQty), dec.FormatAmount(doc.TotalAmount),
 		dec.FormatAmount(doc.Discount), dec.FormatAmount(doc.Tax),
+		dec.FormatAmount(doc.DebtAmount), fulfillment,
 		doc.TenantID, doc.ID, expectedVersion)
 	if err != nil {
 		return fmt.Errorf("update document: %w", err)
@@ -282,7 +437,7 @@ func (s *Store) UpdateContent(ctx context.Context, tx *sql.Tx, doc *Document, ex
 }
 
 // UpdateStatus applies a state change and bumps the version.
-func (s *Store) UpdateStatus(ctx context.Context, tx *sql.Tx, tenantID, id int64, status string, approvedBy *int64, approvedAt *time.Time) error {
+func (s *Store) UpdateStatus(ctx context.Context, tx *sql.Tx, tenantID, id int64, status string, approvedBy *int64, approvedAt *time.Time, debtAmount decimal.Decimal, fulfillmentStatus string) error {
 	var approvedByArg any
 	var approvedAtArg any
 	if approvedBy != nil {
@@ -291,11 +446,16 @@ func (s *Store) UpdateStatus(ctx context.Context, tx *sql.Tx, tenantID, id int64
 	if approvedAt != nil {
 		approvedAtArg = *approvedAt
 	}
+	if fulfillmentStatus == "" {
+		fulfillmentStatus = FulfillmentNone
+	}
 	res, err := tx.ExecContext(ctx, `
 		UPDATE biz_document
-		SET status = ?, approved_by = ?, approved_at = ?, version = version + 1
+		SET status = ?, approved_by = ?, approved_at = ?, debt_amount = ?,
+		    fulfillment_status = ?, version = version + 1
 		WHERE tenant_id = ? AND id = ?`,
-		status, approvedByArg, approvedAtArg, tenantID, id)
+		status, approvedByArg, approvedAtArg, debtAmount.String(),
+		fulfillmentStatus, tenantID, id)
 	if err != nil {
 		return fmt.Errorf("update document status: %w", err)
 	}
@@ -305,6 +465,74 @@ func (s *Store) UpdateStatus(ctx context.Context, tx *sql.Tx, tenantID, id int64
 	return nil
 }
 
+// UpdateLineQuantities applies signed fulfillment/return deltas to a source
+// line, refusing any update that would make a quantity negative.
+func (s *Store) UpdateLineQuantities(ctx context.Context, tx *sql.Tx, tenantID, lineID int64, fulfilledDelta, returnedDelta decimal.Decimal) error {
+	if fulfilledDelta.IsZero() && returnedDelta.IsZero() {
+		return nil
+	}
+	res, err := tx.ExecContext(ctx, `
+		UPDATE biz_document_line
+		SET fulfilled_quantity = fulfilled_quantity + ?,
+		    returned_quantity = returned_quantity + ?
+		WHERE tenant_id = ? AND id = ?
+		  AND fulfilled_quantity + ? >= 0
+		  AND returned_quantity + ? >= 0`,
+		fulfilledDelta.String(), returnedDelta.String(), tenantID, lineID,
+		fulfilledDelta.String(), returnedDelta.String())
+	if err != nil {
+		return fmt.Errorf("update source line quantities: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return ErrQuantityConflict
+	}
+	return nil
+}
+
+// UpdateDocumentFulfillment writes an order fulfillment status.
+func (s *Store) UpdateDocumentFulfillment(ctx context.Context, tx *sql.Tx, tenantID, id int64, status string) error {
+	res, err := tx.ExecContext(ctx, `
+		UPDATE biz_document
+		SET fulfillment_status = ?, version = version + 1
+		WHERE tenant_id = ? AND id = ?`,
+		status, tenantID, id)
+	if err != nil {
+		return fmt.Errorf("update document fulfillment: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// SourceLedgerCost returns the latest active ledger unit cost for one source
+// line and direction (+1 inbound, -1 outbound). Legacy rows without a posting
+// cycle are accepted.
+func (s *Store) SourceLedgerCost(ctx context.Context, q queryer, tenantID, documentID, documentLineID int64, direction int) (decimal.Decimal, bool, error) {
+	var raw string
+	err := q.QueryRowContext(ctx, `
+		SELECT l.unit_cost
+		FROM inv_stock_ledger l
+		LEFT JOIN inv_stock_posting p
+		       ON p.tenant_id = l.tenant_id AND p.id = l.posting_id
+		WHERE l.tenant_id = ? AND l.document_id = ? AND l.document_line_id = ?
+		  AND l.direction = ?
+		  AND (l.posting_id IS NULL OR p.reversed_at IS NULL)
+		ORDER BY l.id DESC
+		LIMIT 1`, tenantID, documentID, documentLineID, direction).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return decimal.Zero, false, nil
+	}
+	if err != nil {
+		return decimal.Zero, false, fmt.Errorf("read source ledger cost: %w", err)
+	}
+	cost, err := dec.FromDB(raw)
+	if err != nil {
+		return decimal.Zero, false, err
+	}
+	return cost, true, nil
+}
+
 type queryer interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
@@ -312,23 +540,27 @@ type queryer interface {
 
 func scanDocument(row interface{ Scan(dest ...any) error }) (Document, error) {
 	var (
-		doc        Document
-		partnerID  sql.NullInt64
-		partner    sql.NullString
-		warehouse  sql.NullInt64
-		warehouseN sql.NullString
-		totalQty   string
-		totalAmt   string
-		discount   string
-		tax        string
-		remark     sql.NullString
-		approvedBy sql.NullInt64
-		approvedAt sql.NullTime
+		doc         Document
+		partnerID   sql.NullInt64
+		partner     sql.NullString
+		warehouse   sql.NullInt64
+		warehouseN  sql.NullString
+		sourceID    sql.NullInt64
+		sourceNo    sql.NullString
+		totalQty    string
+		totalAmt    string
+		discount    string
+		tax         string
+		debt        string
+		remark      sql.NullString
+		approvedBy  sql.NullInt64
+		approvedAt  sql.NullTime
+		fulfillment sql.NullString
 	)
 	if err := row.Scan(&doc.ID, &doc.TenantID, &doc.DocType, &doc.DocNo, &doc.DocDate,
-		&partnerID, &partner, &warehouse, &warehouseN, &doc.Status,
-		&totalQty, &totalAmt, &discount, &tax, &remark, &doc.CreatedBy,
-		&approvedBy, &approvedAt, &doc.Version, &doc.UpdatedAt); err != nil {
+		&partnerID, &partner, &warehouse, &warehouseN, &doc.Status, &fulfillment,
+		&sourceID, &sourceNo, &totalQty, &totalAmt, &discount, &tax, &debt,
+		&remark, &doc.CreatedBy, &approvedBy, &approvedAt, &doc.Version, &doc.UpdatedAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Document{}, sql.ErrNoRows
 		}
@@ -342,6 +574,14 @@ func scanDocument(row interface{ Scan(dest ...any) error }) (Document, error) {
 		doc.WarehouseID = warehouse.Int64
 	}
 	doc.WarehouseName = warehouseN.String
+	if sourceID.Valid {
+		doc.SourceDocID = sourceID.Int64
+	}
+	doc.SourceDocNo = sourceNo.String
+	doc.FulfillmentStatus = fulfillment.String
+	if doc.FulfillmentStatus == "" {
+		doc.FulfillmentStatus = FulfillmentNone
+	}
 	doc.Remark = remark.String
 	var err error
 	if doc.TotalQty, err = dec.FromDB(totalQty); err != nil {
@@ -354,6 +594,9 @@ func scanDocument(row interface{ Scan(dest ...any) error }) (Document, error) {
 		return Document{}, err
 	}
 	if doc.Tax, err = dec.FromDB(tax); err != nil {
+		return Document{}, err
+	}
+	if doc.DebtAmount, err = dec.FromDB(debt); err != nil {
 		return Document{}, err
 	}
 	if approvedBy.Valid {

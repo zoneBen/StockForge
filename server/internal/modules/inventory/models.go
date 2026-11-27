@@ -62,6 +62,30 @@ type PostingInput struct {
 	ActorID   int64
 }
 
+// TransferLine moves one base quantity from SourceWarehouseID to
+// TargetWarehouseID. The inbound cost is the outbound moving-average cost
+// captured in the same transaction (docs/03 §12.2).
+type TransferLine struct {
+	DocumentLineID    int64
+	ProductID         int64
+	SKUID             int64
+	SourceWarehouseID int64
+	TargetWarehouseID int64
+	BaseQuantity      decimal.Decimal
+	BatchNo           string
+}
+
+// AdjustmentLine records an absolute counted quantity for one stock key.
+// PostAdjustmentTx converts CountedQuantity - on-hand into gain/loss rows.
+type AdjustmentLine struct {
+	DocumentLineID  int64
+	ProductID       int64
+	SKUID           int64
+	WarehouseID     int64
+	CountedQuantity decimal.Decimal
+	BatchNo         string
+}
+
 // StockFilter is the validated stock query.
 type StockFilter struct {
 	ProductID   int64

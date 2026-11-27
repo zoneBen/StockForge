@@ -2,7 +2,7 @@ package meta
 
 // CatalogVersion increments whenever permission codes change; it is exposed
 // to clients so they can detect a stale capability cache.
-const CatalogVersion = 1
+const CatalogVersion = 2
 
 // Permission is one row of the permission catalog seeded into sys_permission.
 type Permission struct {
@@ -52,6 +52,11 @@ func Catalog() []Permission {
 		{"purchasing.purchase_receipt.edit", "编辑采购入库", "ACTION", "purchasing.purchase_receipt.view", "", 212},
 		{"purchasing.purchase_receipt.approve", "审核采购入库", "ACTION", "purchasing.purchase_receipt.view", "", 213},
 		{"purchasing.purchase_receipt.void", "作废采购入库", "ACTION", "purchasing.purchase_receipt.view", "", 214},
+		{"purchasing.purchase_return.view", "查看采购退货", "MENU", "", "", 220},
+		{"purchasing.purchase_return.create", "新增采购退货", "ACTION", "purchasing.purchase_return.view", "", 221},
+		{"purchasing.purchase_return.edit", "编辑采购退货", "ACTION", "purchasing.purchase_return.view", "", 222},
+		{"purchasing.purchase_return.approve", "审核采购退货", "ACTION", "purchasing.purchase_return.view", "", 223},
+		{"purchasing.purchase_return.void", "作废采购退货", "ACTION", "purchasing.purchase_return.view", "", 224},
 
 		// Sales.
 		{"sales.sales_order.view", "查看销售订单", "MENU", "", "", 300},
@@ -64,6 +69,11 @@ func Catalog() []Permission {
 		{"sales.sales_delivery.edit", "编辑销售出库", "ACTION", "sales.sales_delivery.view", "", 312},
 		{"sales.sales_delivery.approve", "审核销售出库", "ACTION", "sales.sales_delivery.view", "", 313},
 		{"sales.sales_delivery.void", "作废销售出库", "ACTION", "sales.sales_delivery.view", "", 314},
+		{"sales.sales_return.view", "查看销售退货", "MENU", "", "", 320},
+		{"sales.sales_return.create", "新增销售退货", "ACTION", "sales.sales_return.view", "", 321},
+		{"sales.sales_return.edit", "编辑销售退货", "ACTION", "sales.sales_return.view", "", 322},
+		{"sales.sales_return.approve", "审核销售退货", "ACTION", "sales.sales_return.view", "", 323},
+		{"sales.sales_return.void", "作废销售退货", "ACTION", "sales.sales_return.view", "", 324},
 
 		// Inventory.
 		{"inventory.stock.view", "查看库存", "MENU", "", "", 400},
@@ -71,7 +81,15 @@ func Catalog() []Permission {
 		{"inventory.stock.export", "导出库存", "ACTION", "inventory.stock.view", "", 402},
 		{"inventory.ledger.view", "查看库存流水", "MENU", "", "", 403},
 		{"inventory.transfer.create", "库存调拨", "ACTION", "inventory.stock.view", "", 404},
+		{"inventory.transfer.view", "查看调拨单", "MENU", "inventory.stock.view", "", 430},
+		{"inventory.transfer.edit", "编辑调拨单", "ACTION", "inventory.transfer.view", "", 431},
+		{"inventory.transfer.approve", "审核调拨单", "ACTION", "inventory.transfer.view", "", 432},
+		{"inventory.transfer.void", "作废调拨单", "ACTION", "inventory.transfer.view", "", 433},
 		{"inventory.stocktake.create", "库存盘点", "ACTION", "inventory.stock.view", "", 405},
+		{"inventory.stocktake.view", "查看盘点单", "MENU", "inventory.stock.view", "", 440},
+		{"inventory.stocktake.edit", "编辑盘点单", "ACTION", "inventory.stocktake.view", "", 441},
+		{"inventory.stocktake.approve", "审核盘点单", "ACTION", "inventory.stocktake.view", "", 442},
+		{"inventory.stocktake.void", "作废盘点单", "ACTION", "inventory.stocktake.view", "", 443},
 		{"inventory.other_in.view", "查看其他入库", "MENU", "", "", 410},
 		{"inventory.other_in.create", "新增其他入库", "ACTION", "inventory.other_in.view", "", 411},
 		{"inventory.other_in.edit", "编辑其他入库", "ACTION", "inventory.other_in.view", "", 412},

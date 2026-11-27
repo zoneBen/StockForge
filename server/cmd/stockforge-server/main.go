@@ -21,6 +21,7 @@ import (
 	"stockforge/server/internal/core/idgen"
 	"stockforge/server/internal/core/logging"
 	"stockforge/server/internal/demo"
+	"stockforge/server/internal/meta"
 	"stockforge/server/internal/modules/identity"
 	"stockforge/server/internal/modules/inventory"
 	"stockforge/server/internal/modules/masterdata"
@@ -134,7 +135,7 @@ func run(args []string) error {
 	identityService := identity.NewService(store, jwt, clock.System{}, identity.Settings{
 		ServerVersion:     cfg.App.ServerVersion,
 		MinClientVersions: cfg.App.MinClientVersions,
-		PermissionVersion: 1,
+		PermissionVersion: meta.CatalogVersion,
 	})
 
 	masterDataService := masterdata.NewService(masterdata.NewStore(db, ids, clock.System{}))

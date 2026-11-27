@@ -10,6 +10,15 @@ import (
 	"stockforge/server/internal/core/dec"
 )
 
+// EnsureActionForType validates that docType is implemented and then applies
+// the shared state machine. All M2-A types use DRAFT/SUBMITTED/APPROVED/VOID.
+func EnsureActionForType(docType, current, action string) (string, error) {
+	if !SupportedDocType(docType) {
+		return "", apperr.Validation("unsupported document type: " + docType)
+	}
+	return EnsureAction(current, action)
+}
+
 // EnsureAction validates a state transition and returns the next status.
 func EnsureAction(current, action string) (string, error) {
 	switch action {
@@ -76,4 +85,57 @@ func CostPerBaseUnit(amount, baseQuantity decimal.Decimal) (decimal.Decimal, err
 		return decimal.Zero, fmt.Errorf("base quantity must be > 0")
 	}
 	return dec.DivRounded(amount, baseQuantity, dec.ScaleCost), nil
+}
+
+// RemainingQuantity returns ordered - fulfilled, clamped at zero.
+func RemainingQuantity(ordered, fulfilled decimal.Decimal) decimal.Decimal {
+	remaining := ordered.Sub(fulfilled)
+	if remaining.IsNegative() {
+		return decimal.Zero
+	}
+	return remaining
+}
+
+// ValidateSourceQuantity rejects a requested quantity above the remaining
+// (ordered - already fulfilled/returned) quantity.
+func ValidateSourceQuantity(ordered, fulfilled, requested decimal.Decimal) error {
+	if requested.IsNegative() || requested.IsZero() {
+		return apperr.Validation("quantity must be > 0")
+	}
+	remaining := RemainingQuantity(ordered, fulfilled)
+	if requested.GreaterThan(remaining) {
+		return apperr.Validation("quantity exceeds the remaining source quantity").
+			WithField("quantity", fmt.Sprintf("remaining %s, requested %s", dec.FormatQty(remaining), dec.FormatQty(requested)))
+	}
+	return nil
+}
+
+// ValidateCounted checks the non-negative absolute count used by stocktake.
+func ValidateCounted(counted decimal.Decimal) error {
+	if counted.IsNegative() {
+		return apperr.Validation("counted_quantity must be >= 0")
+	}
+	return nil
+}
+
+// FulfillmentFor computes an order fulfillment status from its lines.
+func FulfillmentFor(lines map[int64]SourceLine) string {
+	any := false
+	complete := len(lines) > 0
+	for _, line := range lines {
+		if line.Fulfilled.IsPositive() {
+			any = true
+		}
+		if line.Fulfilled.LessThan(line.BaseQuantity) {
+			complete = false
+		}
+	}
+	switch {
+	case complete:
+		return FulfillmentComplete
+	case any:
+		return FulfillmentPartial
+	default:
+		return FulfillmentNone
+	}
 }

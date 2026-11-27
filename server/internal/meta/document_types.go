@@ -29,7 +29,7 @@ type DocumentType struct {
 	SchemaVersion   int               `json:"schema_version"`
 	DocType         string            `json:"doc_type"`
 	Name            string            `json:"name"`
-	InventoryEffect string            `json:"inventory_effect"` // IN / OUT / NONE
+	InventoryEffect string            `json:"inventory_effect"` // IN / OUT / BOTH / NONE
 	Permissions     map[string]string `json:"permissions"`
 	HeaderFields    []FieldDef        `json:"header_fields"`
 	LineFields      []FieldDef        `json:"line_fields"`
@@ -46,13 +46,24 @@ var defaultActions = []string{"save_draft", "submit", "approve", "unapprove", "v
 
 var registry = map[string]DocumentType{
 	"PURCHASE_RECEIPT": purchaseReceipt(),
+	"PURCHASE_RETURN":  purchaseReturn(),
+	"SALES_ORDER":      salesOrder(),
 	"SALES_DELIVERY":   salesDelivery(),
+	"SALES_RETURN":     salesReturn(),
+	"TRANSFER":         transfer(),
+	"STOCKTAKE_ENTRY":  stocktakeEntry(),
+	"STOCKTAKE_ADJUST": stocktakeAdjust(),
 	"OTHER_IN":         otherIn(),
 	"OTHER_OUT":        otherOut(),
 }
 
 // order controls list output.
-var order = []string{"PURCHASE_RECEIPT", "SALES_DELIVERY", "OTHER_IN", "OTHER_OUT"}
+var order = []string{
+	"PURCHASE_RECEIPT", "PURCHASE_RETURN",
+	"SALES_ORDER", "SALES_DELIVERY", "SALES_RETURN",
+	"TRANSFER", "STOCKTAKE_ENTRY", "STOCKTAKE_ADJUST",
+	"OTHER_IN", "OTHER_OUT",
+}
 
 // List returns all document types in stable order.
 func List() []DocumentType {
@@ -79,6 +90,20 @@ func PolicyResource(dt DocumentType) string {
 	return strings.TrimSuffix(view, ".view")
 }
 
+// PermissionCodes returns the stable view/create/edit/approve/void codes of a
+// document type. It returns nil for an unknown type.
+func PermissionCodes(docType string) map[string]string {
+	dt, ok := Get(docType)
+	if !ok {
+		return nil
+	}
+	out := make(map[string]string, len(dt.Permissions))
+	for action, code := range dt.Permissions {
+		out[action] = code
+	}
+	return out
+}
+
 func clone(in DocumentType) DocumentType {
 	out := in
 	out.Permissions = copyMap(in.Permissions)
@@ -101,142 +126,148 @@ func copyMap(in map[string]string) map[string]string {
 	return out
 }
 
-func purchaseReceipt() DocumentType {
+func actionPerms(resource string) map[string]string {
+	return map[string]string{
+		"view":    resource + ".view",
+		"create":  resource + ".create",
+		"edit":    resource + ".edit",
+		"approve": resource + ".approve",
+		"void":    resource + ".void",
+	}
+}
+
+func header(docDateLabel string, partner *FieldDef, warehouseLabel string, source bool) []FieldDef {
+	fields := []FieldDef{{Key: "doc_date", Label: docDateLabel, Type: "date", Required: true}}
+	if partner != nil {
+		fields = append(fields, *partner)
+	}
+	fields = append(fields, FieldDef{Key: "warehouse_id", Label: warehouseLabel, Type: "warehouse", Required: true})
+	if source {
+		fields = append(fields, FieldDef{Key: "source_doc_id", Label: "源单", Type: "document"})
+	}
+	fields = append(fields, FieldDef{Key: "remark", Label: "备注", Type: "text", MaxLength: 1000})
+	return fields
+}
+
+func productLine() []FieldDef {
+	return []FieldDef{
+		{Key: "product_id", Label: "商品", Type: "product", Required: true},
+		{Key: "sku_id", Label: "SKU", Type: "sku", DependsOn: "product_id"},
+		{Key: "quantity", Label: "数量", Type: "decimal", Required: true, Min: "0.000001"},
+		{Key: "unit_id", Label: "单位", Type: "unit", DependsOn: "product_id"},
+	}
+}
+
+func pricedLine(pricePolicy string, source bool) []FieldDef {
+	fields := productLine()
+	fields = append(fields,
+		FieldDef{Key: "unit_price", Label: "单价", Type: "decimal", FieldPolicy: pricePolicy},
+		FieldDef{Key: "amount", Label: "金额", Type: "decimal", Computed: "quantity*unit_price"},
+	)
+	if source {
+		fields = append(fields, FieldDef{Key: "source_line_id", Label: "源单行", Type: "document_line", DependsOn: "source_doc_id"})
+	}
+	fields = append(fields, FieldDef{Key: "batch_no", Label: "批次", Type: "batch", VisibleWhen: "product.track_batch"})
+	return fields
+}
+
+func countedLine() []FieldDef {
+	return []FieldDef{
+		{Key: "product_id", Label: "商品", Type: "product", Required: true},
+		{Key: "sku_id", Label: "SKU", Type: "sku", DependsOn: "product_id"},
+		{Key: "counted_quantity", Label: "实盘数量", Type: "decimal", Required: true, Min: "0"},
+		{Key: "unit_id", Label: "单位", Type: "unit", DependsOn: "product_id"},
+		{Key: "batch_no", Label: "批次", Type: "batch", VisibleWhen: "product.track_batch"},
+	}
+}
+
+func baseDoc(code, name, effect, resource string, headerFields, lineFields []FieldDef) DocumentType {
 	return DocumentType{
 		SchemaVersion:   SchemaVersion,
-		DocType:         "PURCHASE_RECEIPT",
-		Name:            "采购入库",
-		InventoryEffect: "IN",
-		Permissions: map[string]string{
-			"view":    "purchasing.purchase_receipt.view",
-			"create":  "purchasing.purchase_receipt.create",
-			"edit":    "purchasing.purchase_receipt.edit",
-			"approve": "purchasing.purchase_receipt.approve",
-			"void":    "purchasing.purchase_receipt.void",
-		},
-		HeaderFields: []FieldDef{
-			{Key: "doc_date", Label: "单据日期", Type: "date", Required: true},
-			{Key: "partner_id", Label: "供应商", Type: "partner", PartnerType: "SUPPLIER", Required: true},
-			{Key: "warehouse_id", Label: "仓库", Type: "warehouse", Required: true},
-			{Key: "remark", Label: "备注", Type: "text", MaxLength: 1000},
-		},
-		LineFields: []FieldDef{
-			{Key: "product_id", Label: "商品", Type: "product", Required: true},
-			{Key: "sku_id", Label: "SKU", Type: "sku", DependsOn: "product_id"},
-			{Key: "quantity", Label: "数量", Type: "decimal", Required: true, Min: "0.000001"},
-			{Key: "unit_id", Label: "单位", Type: "unit", DependsOn: "product_id"},
-			{Key: "unit_price", Label: "单价", Type: "decimal", FieldPolicy: "purchase_price"},
-			{Key: "amount", Label: "金额", Type: "decimal", Computed: "quantity*unit_price"},
-			{Key: "batch_no", Label: "批次", Type: "batch", VisibleWhen: "product.track_batch"},
-		},
-		CustomFields: []FieldDef{},
-		Actions:      append([]string(nil), defaultActions...),
-		Print:        PrintInfo{TemplateDocType: "PURCHASE_RECEIPT"},
-		Defaults:     map[string]string{"warehouse_id": "1"},
+		DocType:         code,
+		Name:            name,
+		InventoryEffect: effect,
+		Permissions:     actionPerms(resource),
+		HeaderFields:    headerFields,
+		LineFields:      lineFields,
+		CustomFields:    []FieldDef{},
+		Actions:         append([]string(nil), defaultActions...),
+		Print:           PrintInfo{TemplateDocType: code},
+		Defaults:        map[string]string{"warehouse_id": "1"},
 	}
+}
+
+func purchaseReceipt() DocumentType {
+	return baseDoc("PURCHASE_RECEIPT", "采购入库", "IN", "purchasing.purchase_receipt",
+		header("单据日期", &FieldDef{Key: "partner_id", Label: "供应商", Type: "partner", PartnerType: "SUPPLIER", Required: true}, "仓库", false),
+		pricedLine("purchase_price", false),
+	)
+}
+
+func purchaseReturn() DocumentType {
+	return baseDoc("PURCHASE_RETURN", "采购退货", "OUT", "purchasing.purchase_return",
+		header("单据日期", &FieldDef{Key: "partner_id", Label: "供应商", Type: "partner", PartnerType: "SUPPLIER", Required: true}, "仓库", true),
+		pricedLine("purchase_price", true),
+	)
+}
+
+func salesOrder() DocumentType {
+	return baseDoc("SALES_ORDER", "销售订单", "NONE", "sales.sales_order",
+		header("单据日期", &FieldDef{Key: "partner_id", Label: "客户", Type: "partner", PartnerType: "CUSTOMER", Required: true}, "仓库", false),
+		pricedLine("sale_price", false),
+	)
 }
 
 func salesDelivery() DocumentType {
-	return DocumentType{
-		SchemaVersion:   SchemaVersion,
-		DocType:         "SALES_DELIVERY",
-		Name:            "销售出库",
-		InventoryEffect: "OUT",
-		Permissions: map[string]string{
-			"view":    "sales.sales_delivery.view",
-			"create":  "sales.sales_delivery.create",
-			"edit":    "sales.sales_delivery.edit",
-			"approve": "sales.sales_delivery.approve",
-			"void":    "sales.sales_delivery.void",
-		},
-		HeaderFields: []FieldDef{
-			{Key: "doc_date", Label: "单据日期", Type: "date", Required: true},
-			{Key: "partner_id", Label: "客户", Type: "partner", PartnerType: "CUSTOMER", Required: true},
-			{Key: "warehouse_id", Label: "仓库", Type: "warehouse", Required: true},
-			{Key: "remark", Label: "备注", Type: "text", MaxLength: 1000},
-		},
-		LineFields: []FieldDef{
-			{Key: "product_id", Label: "商品", Type: "product", Required: true},
-			{Key: "sku_id", Label: "SKU", Type: "sku", DependsOn: "product_id"},
-			{Key: "quantity", Label: "数量", Type: "decimal", Required: true, Min: "0.000001"},
-			{Key: "unit_id", Label: "单位", Type: "unit", DependsOn: "product_id"},
-			{Key: "unit_price", Label: "单价", Type: "decimal", FieldPolicy: "sale_price"},
-			{Key: "amount", Label: "金额", Type: "decimal", Computed: "quantity*unit_price"},
-			{Key: "batch_no", Label: "批次", Type: "batch", VisibleWhen: "product.track_batch"},
-		},
-		CustomFields: []FieldDef{},
-		Actions:      append([]string(nil), defaultActions...),
-		Print:        PrintInfo{TemplateDocType: "SALES_DELIVERY"},
-		Defaults:     map[string]string{"warehouse_id": "1"},
-	}
+	return baseDoc("SALES_DELIVERY", "销售出库", "OUT", "sales.sales_delivery",
+		header("单据日期", &FieldDef{Key: "partner_id", Label: "客户", Type: "partner", PartnerType: "CUSTOMER", Required: true}, "仓库", true),
+		pricedLine("sale_price", true),
+	)
+}
+
+func salesReturn() DocumentType {
+	return baseDoc("SALES_RETURN", "销售退货", "IN", "sales.sales_return",
+		header("单据日期", &FieldDef{Key: "partner_id", Label: "客户", Type: "partner", PartnerType: "CUSTOMER", Required: true}, "仓库", true),
+		pricedLine("sale_price", true),
+	)
+}
+
+func transfer() DocumentType {
+	lines := productLine()
+	lines = append(lines,
+		FieldDef{Key: "target_warehouse_id", Label: "调入仓库", Type: "warehouse", Required: true},
+		FieldDef{Key: "batch_no", Label: "批次", Type: "batch", VisibleWhen: "product.track_batch"},
+	)
+	return baseDoc("TRANSFER", "调拨单", "BOTH", "inventory.transfer",
+		header("单据日期", nil, "调出仓库", false),
+		lines,
+	)
+}
+
+func stocktakeEntry() DocumentType {
+	return baseDoc("STOCKTAKE_ENTRY", "盘点录入", "NONE", "inventory.stocktake",
+		header("盘点日期", nil, "仓库", false),
+		countedLine(),
+	)
+}
+
+func stocktakeAdjust() DocumentType {
+	return baseDoc("STOCKTAKE_ADJUST", "盘点复盘", "BOTH", "inventory.stocktake",
+		header("盘点日期", nil, "仓库", false),
+		countedLine(),
+	)
 }
 
 func otherIn() DocumentType {
-	return DocumentType{
-		SchemaVersion:   SchemaVersion,
-		DocType:         "OTHER_IN",
-		Name:            "其他入库",
-		InventoryEffect: "IN",
-		Permissions: map[string]string{
-			"view":    "inventory.other_in.view",
-			"create":  "inventory.other_in.create",
-			"edit":    "inventory.other_in.edit",
-			"approve": "inventory.other_in.approve",
-			"void":    "inventory.other_in.void",
-		},
-		HeaderFields: []FieldDef{
-			{Key: "doc_date", Label: "单据日期", Type: "date", Required: true},
-			{Key: "warehouse_id", Label: "仓库", Type: "warehouse", Required: true},
-			{Key: "reason", Label: "入库原因", Type: "select", Required: true},
-			{Key: "remark", Label: "备注", Type: "text", MaxLength: 1000},
-		},
-		LineFields: []FieldDef{
-			{Key: "product_id", Label: "商品", Type: "product", Required: true},
-			{Key: "sku_id", Label: "SKU", Type: "sku", DependsOn: "product_id"},
-			{Key: "quantity", Label: "数量", Type: "decimal", Required: true, Min: "0.000001"},
-			{Key: "unit_id", Label: "单位", Type: "unit", DependsOn: "product_id"},
-			{Key: "unit_cost", Label: "成本", Type: "decimal", FieldPolicy: "cost_price"},
-			{Key: "amount", Label: "金额", Type: "decimal", Computed: "quantity*unit_cost"},
-			{Key: "batch_no", Label: "批次", Type: "batch", VisibleWhen: "product.track_batch"},
-		},
-		CustomFields: []FieldDef{},
-		Actions:      append([]string(nil), defaultActions...),
-		Print:        PrintInfo{TemplateDocType: "OTHER_IN"},
-		Defaults:     map[string]string{"warehouse_id": "1"},
-	}
+	return baseDoc("OTHER_IN", "其他入库", "IN", "inventory.other_in",
+		header("单据日期", nil, "仓库", false),
+		pricedLine("cost_price", false),
+	)
 }
 
 func otherOut() DocumentType {
-	return DocumentType{
-		SchemaVersion:   SchemaVersion,
-		DocType:         "OTHER_OUT",
-		Name:            "其他出库",
-		InventoryEffect: "OUT",
-		Permissions: map[string]string{
-			"view":    "inventory.other_out.view",
-			"create":  "inventory.other_out.create",
-			"edit":    "inventory.other_out.edit",
-			"approve": "inventory.other_out.approve",
-			"void":    "inventory.other_out.void",
-		},
-		HeaderFields: []FieldDef{
-			{Key: "doc_date", Label: "单据日期", Type: "date", Required: true},
-			{Key: "warehouse_id", Label: "仓库", Type: "warehouse", Required: true},
-			{Key: "reason", Label: "出库原因", Type: "select", Required: true},
-			{Key: "remark", Label: "备注", Type: "text", MaxLength: 1000},
-		},
-		LineFields: []FieldDef{
-			{Key: "product_id", Label: "商品", Type: "product", Required: true},
-			{Key: "sku_id", Label: "SKU", Type: "sku", DependsOn: "product_id"},
-			{Key: "quantity", Label: "数量", Type: "decimal", Required: true, Min: "0.000001"},
-			{Key: "unit_id", Label: "单位", Type: "unit", DependsOn: "product_id"},
-			{Key: "unit_cost", Label: "成本", Type: "decimal", FieldPolicy: "cost_price"},
-			{Key: "amount", Label: "金额", Type: "decimal", Computed: "quantity*unit_cost"},
-			{Key: "batch_no", Label: "批次", Type: "batch", VisibleWhen: "product.track_batch"},
-		},
-		CustomFields: []FieldDef{},
-		Actions:      append([]string(nil), defaultActions...),
-		Print:        PrintInfo{TemplateDocType: "OTHER_OUT"},
-		Defaults:     map[string]string{"warehouse_id": "1"},
-	}
+	return baseDoc("OTHER_OUT", "其他出库", "OUT", "inventory.other_out",
+		header("单据日期", nil, "仓库", false),
+		pricedLine("cost_price", false),
+	)
 }

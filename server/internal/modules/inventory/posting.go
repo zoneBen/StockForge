@@ -200,21 +200,10 @@ func (p *PostingService) ReverseDocumentTx(ctx context.Context, tx *sql.Tx, tena
 	if err != nil {
 		return fmt.Errorf("load document ledger: %w", err)
 	}
-	type ledgerRow struct {
-		lineID      int64
-		productID   int64
-		skuID       int64
-		warehouseID int64
-		batchNo     string
-		direction   int
-		quantity    decimal.Decimal
-		unitCost    decimal.Decimal
-		bizType     string
-	}
-	var entries []ledgerRow
+	var entries []ledgerEntry
 	for rows.Next() {
 		var (
-			e         ledgerRow
+			e         ledgerEntry
 			quantity  string
 			unitCost  string
 			direction int
@@ -253,10 +242,42 @@ func (p *PostingService) ReverseDocumentTx(ctx context.Context, tx *sql.Tx, tena
 		return nil
 	}
 
-	lines := make([]PostingLine, 0, len(entries))
-	bizType := entries[0].bizType
+	// A transfer (or stocktake adjustment) writes both inbound and outbound
+	// rows in one cycle. Reverse each direction as its own posting operation;
+	// assuming entries[0].direction would corrupt the other side.
+	for _, in := range reversalInputs(tenantID, postingID.Int64, documentID, entries) {
+		in.ActorID = actorID
+		if err := p.PostTx(ctx, tx, in); err != nil {
+			return err
+		}
+	}
+	if postingID.Valid {
+		return markPostingReversed(ctx, tx, tenantID, postingID.Int64, actorID, p.now.Now())
+	}
+	return nil
+}
+
+// ledgerEntry is one persisted ledger row used for reversal.
+type ledgerEntry struct {
+	lineID      int64
+	productID   int64
+	skuID       int64
+	warehouseID int64
+	batchNo     string
+	direction   int
+	quantity    decimal.Decimal
+	unitCost    decimal.Decimal
+	bizType     string
+}
+
+// reversalInputs groups ledger rows by direction and builds one opposite
+// posting per group. Groups are processed in ascending direction for a stable
+// order. Every line keeps its original cost snapshot.
+func reversalInputs(tenantID, postingID, documentID int64, entries []ledgerEntry) []PostingInput {
+	groups := make(map[int][]PostingLine)
+	bizTypes := make(map[int]string)
 	for _, e := range entries {
-		lines = append(lines, PostingLine{
+		groups[e.direction] = append(groups[e.direction], PostingLine{
 			DocumentLineID: e.lineID,
 			ProductID:      e.productID,
 			SKUID:          e.skuID,
@@ -266,21 +287,292 @@ func (p *PostingService) ReverseDocumentTx(ctx context.Context, tx *sql.Tx, tena
 			ExplicitCost:   true,
 			BatchNo:        e.batchNo,
 		})
+		if _, ok := bizTypes[e.direction]; !ok {
+			bizTypes[e.direction] = e.bizType
+		}
 	}
-	in := PostingInput{
-		TenantID:  tenantID,
-		PostingID: postingID.Int64,
-		Document:  PostingDocument{ID: documentID},
-		Lines:     lines,
-		Direction: -entries[0].direction,
-		BizType:   bizType,
-		ActorID:   actorID,
+	directions := make([]int, 0, len(groups))
+	for direction := range groups {
+		directions = append(directions, direction)
 	}
-	if err := p.PostTx(ctx, tx, in); err != nil {
+	sort.Ints(directions)
+	out := make([]PostingInput, 0, len(directions))
+	for _, direction := range directions {
+		out = append(out, PostingInput{
+			TenantID:  tenantID,
+			PostingID: postingID,
+			Document:  PostingDocument{ID: documentID},
+			Lines:     groups[direction],
+			Direction: -direction,
+			BizType:   bizTypes[direction],
+		})
+	}
+	return out
+}
+
+// PostTransferTx moves stock between warehouses inside the caller's
+// transaction. Source outbound uses the moving average; target inbound uses the
+// same cost snapshot. All affected balances are locked in key order first, so
+// a failure on either leg rolls back the whole transfer.
+func (p *PostingService) PostTransferTx(ctx context.Context, tx *sql.Tx, tenantID, postingID int64, doc PostingDocument, lines []TransferLine, actorID int64) error {
+	if p == nil {
+		return apperr.Internal("inventory posting service is not configured")
+	}
+	if tenantID <= 0 || postingID <= 0 {
+		return apperr.Validation("tenant and posting are required")
+	}
+	if len(lines) == 0 {
+		return apperr.Validation("posting lines are required")
+	}
+	keys := make([]groupKey, 0, len(lines)*2)
+	for i, line := range lines {
+		if line.ProductID <= 0 || line.SourceWarehouseID <= 0 || line.TargetWarehouseID <= 0 {
+			return apperr.Validation("transfer line product and warehouses are required").
+				WithField(fmt.Sprintf("lines[%d]", i), "product_id, source and target warehouse are required")
+		}
+		if line.SourceWarehouseID == line.TargetWarehouseID {
+			return apperr.Validation("transfer source and target warehouse must differ").
+				WithField(fmt.Sprintf("lines[%d].target_warehouse_id", i), "must differ from the source warehouse")
+		}
+		if !line.BaseQuantity.IsPositive() {
+			return apperr.Validation("transfer quantity must be > 0").
+				WithField(fmt.Sprintf("lines[%d].quantity", i), "must be > 0")
+		}
+		keys = append(keys,
+			groupKey{productID: line.ProductID, skuID: line.SKUID, warehouseID: line.SourceWarehouseID},
+			groupKey{productID: line.ProductID, skuID: line.SKUID, warehouseID: line.TargetWarehouseID},
+		)
+	}
+	balances, err := p.lockBalances(ctx, tx, tenantID, keys)
+	if err != nil {
 		return err
 	}
-	if postingID.Valid {
-		return markPostingReversed(ctx, tx, tenantID, postingID.Int64, actorID, p.now.Now())
+	occurredAt := doc.OccurredAt.UTC()
+	if occurredAt.IsZero() {
+		occurredAt = p.now.Now()
+	}
+	bizType := doc.DocType
+
+	sort.SliceStable(lines, func(i, j int) bool {
+		if lines[i].ProductID != lines[j].ProductID {
+			return lines[i].ProductID < lines[j].ProductID
+		}
+		if lines[i].SKUID != lines[j].SKUID {
+			return lines[i].SKUID < lines[j].SKUID
+		}
+		if lines[i].SourceWarehouseID != lines[j].SourceWarehouseID {
+			return lines[i].SourceWarehouseID < lines[j].SourceWarehouseID
+		}
+		if lines[i].TargetWarehouseID != lines[j].TargetWarehouseID {
+			return lines[i].TargetWarehouseID < lines[j].TargetWarehouseID
+		}
+		return lines[i].DocumentLineID < lines[j].DocumentLineID
+	})
+
+	for _, line := range lines {
+		srcKey := groupKey{productID: line.ProductID, skuID: line.SKUID, warehouseID: line.SourceWarehouseID}
+		src := balances[srcKey]
+		out, err := ApplyMovement(src, line.BaseQuantity, decimal.Zero, -1, false)
+		if err != nil {
+			return mapMovementError(err, PostingLine{ProductID: line.ProductID, WarehouseID: line.SourceWarehouseID})
+		}
+		balances[srcKey] = Balance{Quantity: out.Quantity, AvgCost: out.AvgCost}
+		if err := p.insertLedger(ctx, tx, PostingInput{
+			TenantID: tenantID, PostingID: postingID, Document: doc, Direction: -1, BizType: bizType,
+		}, bizType, PostingLine{
+			DocumentLineID: line.DocumentLineID, ProductID: line.ProductID, SKUID: line.SKUID,
+			WarehouseID: line.SourceWarehouseID, BaseQuantity: line.BaseQuantity,
+			UnitCost: out.EffectiveUnitCost, ExplicitCost: true, BatchNo: line.BatchNo,
+		}, out, occurredAt); err != nil {
+			return err
+		}
+
+		tgtKey := groupKey{productID: line.ProductID, skuID: line.SKUID, warehouseID: line.TargetWarehouseID}
+		tgt := balances[tgtKey]
+		in, err := ApplyMovement(tgt, line.BaseQuantity, out.EffectiveUnitCost, 1, true)
+		if err != nil {
+			return mapMovementError(err, PostingLine{ProductID: line.ProductID, WarehouseID: line.TargetWarehouseID})
+		}
+		balances[tgtKey] = Balance{Quantity: in.Quantity, AvgCost: in.AvgCost}
+		if err := p.insertLedger(ctx, tx, PostingInput{
+			TenantID: tenantID, PostingID: postingID, Document: doc, Direction: 1, BizType: bizType,
+		}, bizType, PostingLine{
+			DocumentLineID: line.DocumentLineID, ProductID: line.ProductID, SKUID: line.SKUID,
+			WarehouseID: line.TargetWarehouseID, BaseQuantity: line.BaseQuantity,
+			UnitCost: out.EffectiveUnitCost, ExplicitCost: true, BatchNo: line.BatchNo,
+		}, in, occurredAt); err != nil {
+			return err
+		}
+	}
+
+	return p.updateBalances(ctx, tx, tenantID, balances)
+}
+
+// AdjustmentDifference returns counted - onHand.
+func AdjustmentDifference(counted, onHand decimal.Decimal) decimal.Decimal {
+	return counted.Sub(onHand)
+}
+
+// PostAdjustmentTx compares each counted quantity with the locked on-hand
+// balance and posts gains inbound / losses outbound at the current moving
+// average cost. A loss that would drive stock negative is rejected.
+func (p *PostingService) PostAdjustmentTx(ctx context.Context, tx *sql.Tx, tenantID, postingID int64, doc PostingDocument, lines []AdjustmentLine, actorID int64) error {
+	if p == nil {
+		return apperr.Internal("inventory posting service is not configured")
+	}
+	if tenantID <= 0 || postingID <= 0 {
+		return apperr.Validation("tenant and posting are required")
+	}
+	if len(lines) == 0 {
+		return apperr.Validation("posting lines are required")
+	}
+	keys := make([]groupKey, 0, len(lines))
+	for i, line := range lines {
+		if line.ProductID <= 0 || line.WarehouseID <= 0 {
+			return apperr.Validation("adjustment line product and warehouse are required").
+				WithField(fmt.Sprintf("lines[%d]", i), "product_id and warehouse_id are required")
+		}
+		if line.CountedQuantity.IsNegative() {
+			return apperr.Validation("counted quantity must be >= 0").
+				WithField(fmt.Sprintf("lines[%d].counted_quantity", i), "must be >= 0")
+		}
+		keys = append(keys, groupKey{productID: line.ProductID, skuID: line.SKUID, warehouseID: line.WarehouseID})
+	}
+	balances, err := p.lockBalances(ctx, tx, tenantID, keys)
+	if err != nil {
+		return err
+	}
+	occurredAt := doc.OccurredAt.UTC()
+	if occurredAt.IsZero() {
+		occurredAt = p.now.Now()
+	}
+	bizType := doc.DocType
+
+	sort.SliceStable(lines, func(i, j int) bool {
+		if lines[i].ProductID != lines[j].ProductID {
+			return lines[i].ProductID < lines[j].ProductID
+		}
+		if lines[i].SKUID != lines[j].SKUID {
+			return lines[i].SKUID < lines[j].SKUID
+		}
+		return lines[i].WarehouseID < lines[j].WarehouseID
+	})
+
+	for _, line := range lines {
+		key := groupKey{productID: line.ProductID, skuID: line.SKUID, warehouseID: line.WarehouseID}
+		balance := balances[key]
+		diff := AdjustmentDifference(line.CountedQuantity, balance.Quantity)
+		if diff.IsZero() {
+			continue
+		}
+		if diff.IsNegative() {
+			qty := diff.Abs()
+			movement, err := ApplyMovement(balance, qty, decimal.Zero, -1, false)
+			if err != nil {
+				return mapMovementError(err, PostingLine{ProductID: line.ProductID, WarehouseID: line.WarehouseID})
+			}
+			balances[key] = Balance{Quantity: movement.Quantity, AvgCost: movement.AvgCost}
+			if err := p.insertLedger(ctx, tx, PostingInput{
+				TenantID: tenantID, PostingID: postingID, Document: doc, Direction: -1, BizType: bizType,
+			}, bizType, PostingLine{
+				DocumentLineID: line.DocumentLineID, ProductID: line.ProductID, SKUID: line.SKUID,
+				WarehouseID: line.WarehouseID, BaseQuantity: qty, UnitCost: movement.EffectiveUnitCost,
+				ExplicitCost: true, BatchNo: line.BatchNo,
+			}, movement, occurredAt); err != nil {
+				return err
+			}
+			continue
+		}
+		movement, err := ApplyMovement(balance, diff, balance.AvgCost, 1, true)
+		if err != nil {
+			return mapMovementError(err, PostingLine{ProductID: line.ProductID, WarehouseID: line.WarehouseID})
+		}
+		balances[key] = Balance{Quantity: movement.Quantity, AvgCost: movement.AvgCost}
+		if err := p.insertLedger(ctx, tx, PostingInput{
+			TenantID: tenantID, PostingID: postingID, Document: doc, Direction: 1, BizType: bizType,
+		}, bizType, PostingLine{
+			DocumentLineID: line.DocumentLineID, ProductID: line.ProductID, SKUID: line.SKUID,
+			WarehouseID: line.WarehouseID, BaseQuantity: diff, UnitCost: movement.EffectiveUnitCost,
+			ExplicitCost: true, BatchNo: line.BatchNo,
+		}, movement, occurredAt); err != nil {
+			return err
+		}
+	}
+	return p.updateBalances(ctx, tx, tenantID, balances)
+}
+
+// AverageCostTx returns the current average cost for a stock key (zero when
+// no balance row exists yet). It is used by sales-return fallback costing.
+func (p *PostingService) AverageCostTx(ctx context.Context, tx *sql.Tx, tenantID, productID, skuID, warehouseID int64) (decimal.Decimal, error) {
+	if tx == nil {
+		return decimal.Zero, apperr.Internal("transaction is required")
+	}
+	var avg string
+	err := tx.QueryRowContext(ctx, `
+		SELECT avg_cost FROM inv_stock_balance
+		WHERE tenant_id = ? AND product_id = ? AND sku_id = ? AND warehouse_id = ?`,
+		tenantID, productID, skuID, warehouseID).Scan(&avg)
+	if errors.Is(err, sql.ErrNoRows) {
+		return decimal.Zero, nil
+	}
+	if err != nil {
+		return decimal.Zero, fmt.Errorf("read average cost: %w", err)
+	}
+	return dec.FromDB(avg)
+}
+
+// lockBalances ensures and locks every distinct stock key in deterministic
+// order, returning the locked balances.
+func (p *PostingService) lockBalances(ctx context.Context, tx *sql.Tx, tenantID int64, keys []groupKey) (map[groupKey]Balance, error) {
+	unique := make(map[groupKey]struct{}, len(keys))
+	for _, key := range keys {
+		unique[key] = struct{}{}
+	}
+	sorted := make([]groupKey, 0, len(unique))
+	for key := range unique {
+		sorted = append(sorted, key)
+	}
+	sort.Slice(sorted, func(i, j int) bool {
+		if sorted[i].productID != sorted[j].productID {
+			return sorted[i].productID < sorted[j].productID
+		}
+		if sorted[i].skuID != sorted[j].skuID {
+			return sorted[i].skuID < sorted[j].skuID
+		}
+		return sorted[i].warehouseID < sorted[j].warehouseID
+	})
+	balances := make(map[groupKey]Balance, len(sorted))
+	for _, key := range sorted {
+		if err := lockBalance(ctx, tx, tenantID, key); err != nil {
+			return nil, err
+		}
+		balance, err := selectBalance(ctx, tx, tenantID, key)
+		if err != nil {
+			return nil, err
+		}
+		balances[key] = balance
+	}
+	return balances, nil
+}
+
+func (p *PostingService) updateBalances(ctx context.Context, tx *sql.Tx, tenantID int64, balances map[groupKey]Balance) error {
+	keys := make([]groupKey, 0, len(balances))
+	for key := range balances {
+		keys = append(keys, key)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if keys[i].productID != keys[j].productID {
+			return keys[i].productID < keys[j].productID
+		}
+		if keys[i].skuID != keys[j].skuID {
+			return keys[i].skuID < keys[j].skuID
+		}
+		return keys[i].warehouseID < keys[j].warehouseID
+	})
+	for _, key := range keys {
+		if err := updateBalance(ctx, tx, tenantID, key, balances[key], p.now.Now()); err != nil {
+			return err
+		}
 	}
 	return nil
 }

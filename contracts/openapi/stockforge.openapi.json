@@ -201,7 +201,7 @@
             "type": "string"
           },
           "doc_type": {
-            "description": "PURCHASE_RECEIPT",
+            "description": "PURCHASE_RECEIPT / SALES_ORDER / ...",
             "type": "string"
           },
           "lines": {
@@ -219,6 +219,9 @@
           "remark": {
             "type": "string"
           },
+          "source_doc_id": {
+            "type": "string"
+          },
           "version": {
             "description": "Required on update",
             "format": "int64",
@@ -229,9 +232,7 @@
           }
         },
         "required": [
-          "doc_type",
           "doc_date",
-          "partner_id",
           "warehouse_id",
           "lines"
         ],
@@ -255,6 +256,9 @@
           "created_by": {
             "type": "string"
           },
+          "debt_amount": {
+            "type": "string"
+          },
           "discount_amount": {
             "type": "string"
           },
@@ -265,6 +269,9 @@
             "type": "string"
           },
           "doc_type": {
+            "type": "string"
+          },
+          "fulfillment_status": {
             "type": "string"
           },
           "id": {
@@ -285,6 +292,12 @@
           "remark": {
             "type": "string"
           },
+          "source_doc_id": {
+            "type": "string"
+          },
+          "source_doc_no": {
+            "type": "string"
+          },
           "status": {
             "type": "string"
           },
@@ -306,6 +319,15 @@
           },
           "warehouse": {
             "$ref": "#/components/schemas/WarehouseRef"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
@@ -319,11 +341,13 @@
           "partner",
           "warehouse",
           "status",
+          "fulfillment_status",
           "version",
           "total_qty",
           "total_amount",
           "discount_amount",
           "tax_amount",
+          "debt_amount",
           "remark",
           "created_by",
           "updated_at"
@@ -336,17 +360,27 @@
           "batch_no": {
             "type": "string"
           },
+          "counted_quantity": {
+            "description": "Absolute stocktake count (decimal string)",
+            "type": "string"
+          },
           "product_id": {
             "type": "string"
           },
           "quantity": {
-            "description": "Decimal string",
+            "description": "Decimal string; required unless counted_quantity is supplied",
             "type": "string"
           },
           "remark": {
             "type": "string"
           },
           "sku_id": {
+            "type": "string"
+          },
+          "source_line_id": {
+            "type": "string"
+          },
+          "target_warehouse_id": {
             "type": "string"
           },
           "unit_id": {
@@ -358,8 +392,7 @@
           }
         },
         "required": [
-          "product_id",
-          "quantity"
+          "product_id"
         ],
         "type": "object"
       },
@@ -367,6 +400,9 @@
         "additionalProperties": false,
         "properties": {
           "created_by": {
+            "type": "string"
+          },
+          "debt_amount": {
             "type": "string"
           },
           "discount_amount": {
@@ -381,6 +417,9 @@
           "doc_type": {
             "type": "string"
           },
+          "fulfillment_status": {
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -388,6 +427,12 @@
             "$ref": "#/components/schemas/PartnerRef"
           },
           "remark": {
+            "type": "string"
+          },
+          "source_doc_id": {
+            "type": "string"
+          },
+          "source_doc_no": {
             "type": "string"
           },
           "status": {
@@ -421,11 +466,13 @@
           "partner",
           "warehouse",
           "status",
+          "fulfillment_status",
           "version",
           "total_qty",
           "total_amount",
           "discount_amount",
           "tax_amount",
+          "debt_amount",
           "remark",
           "created_by",
           "updated_at"
@@ -1138,6 +1185,12 @@
           "batch_no": {
             "type": "string"
           },
+          "counted_quantity": {
+            "type": "string"
+          },
+          "fulfilled_quantity": {
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -1160,7 +1213,13 @@
           "remark": {
             "type": "string"
           },
+          "returned_quantity": {
+            "type": "string"
+          },
           "sku_id": {
+            "type": "string"
+          },
+          "source_line_id": {
             "type": "string"
           },
           "spec": {
@@ -1169,6 +1228,12 @@
               "null"
             ]
           },
+          "target_warehouse_id": {
+            "type": "string"
+          },
+          "target_warehouse_name": {
+            "type": "string"
+          },
           "unit_id": {
             "type": "string"
           },
@@ -1176,6 +1241,9 @@
             "type": "string"
           },
           "unit_price": {
+            "type": "string"
+          },
+          "warehouse_id": {
             "type": "string"
           }
         },
@@ -1193,8 +1261,11 @@
           "base_quantity",
           "unit_price",
           "amount",
+          "warehouse_id",
           "batch_no",
-          "remark"
+          "remark",
+          "fulfilled_quantity",
+          "returned_quantity"
         ],
         "type": "object"
       },
@@ -2185,13 +2256,15 @@
     },
     "/api/v1/documents": {
       "get": {
-        "operationId": "purchasing.purchase_receipt.list",
+        "operationId": "documents.list",
         "parameters": [
           {
+            "description": "Defaults to PURCHASE_RECEIPT",
             "explode": false,
             "in": "query",
             "name": "doc_type",
             "schema": {
+              "description": "Defaults to PURCHASE_RECEIPT",
               "type": "string"
             }
           },
@@ -2291,13 +2364,13 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List documents",
+        "summary": "List documents by doc_type (data-scoped)",
         "tags": [
-          "purchasing"
+          "documents"
         ]
       },
       "post": {
-        "operationId": "purchasing.purchase_receipt.create",
+        "operationId": "documents.create",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2337,13 +2410,13 @@
         ],
         "summary": "Create a document draft",
         "tags": [
-          "purchasing"
+          "documents"
         ]
       }
     },
     "/api/v1/documents/{id}": {
       "get": {
-        "operationId": "purchasing.purchase_receipt.get",
+        "operationId": "documents.get",
         "parameters": [
           {
             "in": "path",
@@ -2383,11 +2456,11 @@
         ],
         "summary": "Get a document",
         "tags": [
-          "purchasing"
+          "documents"
         ]
       },
       "put": {
-        "operationId": "purchasing.purchase_receipt.update",
+        "operationId": "documents.update",
         "parameters": [
           {
             "in": "path",
@@ -2437,13 +2510,13 @@
         ],
         "summary": "Update a draft document",
         "tags": [
-          "purchasing"
+          "documents"
         ]
       }
     },
     "/api/v1/documents/{id}/approve": {
       "post": {
-        "operationId": "purchasing.purchase_receipt.approve",
+        "operationId": "documents.approve",
         "parameters": [
           {
             "in": "path",
@@ -2483,13 +2556,13 @@
         ],
         "summary": "Approve a submitted document and post inventory",
         "tags": [
-          "purchasing"
+          "documents"
         ]
       }
     },
     "/api/v1/documents/{id}/submit": {
       "post": {
-        "operationId": "purchasing.purchase_receipt.submit",
+        "operationId": "documents.submit",
         "parameters": [
           {
             "in": "path",
@@ -2529,13 +2602,13 @@
         ],
         "summary": "Submit a draft document",
         "tags": [
-          "purchasing"
+          "documents"
         ]
       }
     },
     "/api/v1/documents/{id}/unapprove": {
       "post": {
-        "operationId": "purchasing.purchase_receipt.unapprove",
+        "operationId": "documents.unapprove",
         "parameters": [
           {
             "in": "path",
@@ -2575,13 +2648,13 @@
         ],
         "summary": "Unapprove an approved document and reverse inventory",
         "tags": [
-          "purchasing"
+          "documents"
         ]
       }
     },
     "/api/v1/documents/{id}/void": {
       "post": {
-        "operationId": "purchasing.purchase_receipt.void",
+        "operationId": "documents.void",
         "parameters": [
           {
             "in": "path",
@@ -2621,7 +2694,7 @@
         ],
         "summary": "Void a document (reverses inventory when approved)",
         "tags": [
-          "purchasing"
+          "documents"
         ]
       }
     },

@@ -23,6 +23,7 @@ import (
 	"stockforge/server/internal/core/database"
 	"stockforge/server/internal/core/idgen"
 	"stockforge/server/internal/demo"
+	"stockforge/server/internal/meta"
 	"stockforge/server/internal/modules/identity"
 	"stockforge/server/internal/modules/inventory"
 	"stockforge/server/internal/modules/masterdata"
@@ -72,7 +73,7 @@ func TestWarehouseMetadataAndChineseSearchIntegration(t *testing.T) {
 	}
 	idStore := identity.NewStore(db, ids, now)
 	idSvc := identity.NewService(idStore, jwt, now, identity.Settings{
-		ServerVersion: "test", PermissionVersion: 1,
+		ServerVersion: "test", PermissionVersion: meta.CatalogVersion,
 	})
 	mdSvc := masterdata.NewService(masterdata.NewStore(db, ids, now))
 	invSvc := inventory.NewService(inventory.NewStore(db))
