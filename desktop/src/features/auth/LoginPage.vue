@@ -68,7 +68,7 @@ async function submit(): Promise<void> {
       </div>
 
       <div class="manifesto-copy">
-        <p class="manifesto-index">M0 — FOUNDATION</p>
+        <p class="manifesto-index">M2-A — SALES &amp; INVENTORY</p>
         <h1>
           把订单、库存与生产，
           <em>锻进同一条流。</em>
@@ -191,7 +191,7 @@ async function submit(): Promise<void> {
       </div>
 
       <footer class="login-footer">
-        <span>STOCKFORGE ERP · M0 SKELETON</span>
+        <span>STOCKFORGE ERP · M2-A</span>
         <span>权限最终以服务端为准</span>
       </footer>
     </main>

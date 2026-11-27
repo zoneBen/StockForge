@@ -2,22 +2,32 @@
 import { computed, onMounted, ref } from 'vue';
 import { RouterLink } from 'vue-router';
 import PageHeader from '@/components/PageHeader.vue';
-import ReceiptLinesEditor from './ReceiptLinesEditor.vue';
-import { useReceiptEditor } from './useReceiptEditor';
-import { useCapabilitiesStore } from '@/stores/capabilities';
+import DocumentLinesEditor from './DocumentLinesEditor.vue';
+import DocumentEditorSidebar from './DocumentEditorSidebar.vue';
+import { useDocumentEditor } from './useDocumentEditor';
 import {
   documentStatusLabel,
   documentStatusTone,
+  documentTypeLabel,
+  fulfillmentStatusLabel,
+  fulfillmentStatusTone,
+  partnerKindLabel,
 } from './documentModel';
+import { formatDate } from '@/utils/date';
 import type { DocumentTransition } from '@/api/client';
 import type { Partner, Warehouse } from '@/api/types';
 
-const capabilities = useCapabilitiesStore();
-const editor = useReceiptEditor();
+const editor = useDocumentEditor();
 const {
+  docType,
+  behavior,
   form,
   metadata,
   products,
+  warehouses,
+  sourceDocument,
+  sourceLoading,
+  sourceError,
   loading,
   loadError,
   optionsError,
@@ -26,39 +36,37 @@ const {
   formError,
   validationErrors,
   fieldErrors,
+  warnings,
   notice,
   noticeTone,
   conflict,
   priceMasked,
   editable,
-  supplierOptions,
+  canCreate,
+  canEdit,
+  canApprove,
+  canVoid,
+  partnerOptions,
   warehouseOptions,
+  sourceOptions,
   title,
   subtitle,
+  sourceLabel,
   load,
   setLines,
+  applySourceDocument,
+  clearSource,
+  loadSourceCandidates,
   saveDraft,
   runTransition,
   reload,
   dismissNotice,
   dismissConflict,
+  dismissWarnings,
   metaLabel,
 } = editor;
 
 const pendingAction = ref<DocumentTransition | null>(null);
-
-const canCreate = computed(() =>
-  capabilities.can('purchasing.purchase_receipt.create'),
-);
-const canEdit = computed(() =>
-  capabilities.can('purchasing.purchase_receipt.edit'),
-);
-const canApprove = computed(() =>
-  capabilities.can('purchasing.purchase_receipt.approve'),
-);
-const canVoid = computed(() =>
-  capabilities.can('purchasing.purchase_receipt.void'),
-);
 
 const status = computed(() => form.value.status);
 const isCreate = computed(() => !form.value.id);
@@ -85,15 +93,25 @@ const showVoid = computed(
 );
 const busy = computed(() => saving.value || busyAction.value !== null);
 const actionInFlight = computed(() => busyAction.value !== null);
+const inventoryEffect = computed(
+  () => metadata.value?.inventory_effect ?? behavior.value?.effect ?? 'NONE',
+);
+const partnerLabel = computed(() =>
+  metaLabel('partner_id', partnerKindLabel(behavior.value?.partnerKind ?? null)),
+);
+const warehouseLabel = computed(() =>
+  metaLabel('warehouse_id', behavior.value?.nextWarehouse ? '调出仓库' : '仓库'),
+);
+const sourceLocked = computed(() => Boolean(form.value.source_doc_id));
 
 const partnerSelectOptions = computed<Partner[]>(() => {
-  const options = [...supplierOptions.value];
+  const options = [...partnerOptions.value];
   if (form.value.partner_id && !options.some((item) => item.id === form.value.partner_id)) {
     options.push({
       id: form.value.partner_id,
       code: '',
-      name: '当前供应商',
-      partner_type: 'SUPPLIER',
+      name: `当前${partnerKindLabel(behavior.value?.partnerKind ?? null)}`,
+      partner_type: behavior.value?.partnerKind ?? 'CUSTOMER',
       enabled: true,
       contact: null,
       phone: null,
@@ -126,14 +144,46 @@ const warehouseSelectOptions = computed<Warehouse[]>(() => {
   return options;
 });
 
+const sourceSelectOptions = computed(() => {
+  const options = sourceOptions.value.map((candidate) => ({
+    id: candidate.id,
+    label: `${candidate.doc_no} · ${candidate.partner?.name ?? '—'} · ${documentStatusLabel(
+      candidate.status,
+    )} · ${formatDate(candidate.doc_date)}`,
+  }));
+  if (
+    form.value.source_doc_id &&
+    !options.some((option) => option.id === form.value.source_doc_id)
+  ) {
+    options.unshift({
+      id: form.value.source_doc_id,
+      label: form.value.source_doc_no || '当前源单',
+    });
+  }
+  return options;
+});
+
+const listRoute = computed(() => ({
+  name: 'documents',
+  query: { doc_type: form.value.doc_type },
+}));
+
 const confirmMessage = computed(() => {
+  const effect = inventoryEffect.value;
+  const postsStock = effect !== 'NONE';
   switch (pendingAction.value) {
     case 'approve':
-      return '审核后将写入库存台账，并使单据进入已审核状态。确认审核？';
+      return postsStock
+        ? '审核后将写入库存台账，并使单据进入已审核状态。确认审核？'
+        : '审核后单据进入已审核状态，库存不发生变化。确认审核？';
     case 'unapprove':
-      return '反审核将冲销已写入的库存台账，并把单据退回草稿。确认反审核？';
+      return postsStock
+        ? '反审核将冲销已写入的库存台账，并把单据退回草稿。确认反审核？'
+        : '反审核将把单据退回草稿。确认反审核？';
     case 'void':
-      return '作废后不可恢复；如果单据已审核，库存会被冲销。确认作废？';
+      return postsStock
+        ? '作废后不可恢复；如果单据已审核，库存会被冲销。确认作废？'
+        : '作废后不可恢复。确认作废？';
     default:
       return '';
   }
@@ -146,6 +196,11 @@ async function handleSave(): Promise<void> {
     return;
   }
   await saveDraft();
+}
+
+function handleSourceChange(event: Event): void {
+  const value = (event.target as HTMLSelectElement).value;
+  void applySourceDocument(value);
 }
 
 function requestAction(action: DocumentTransition): void {
@@ -176,13 +231,24 @@ function fieldError(field: string): string | undefined {
 
 <template>
   <section class="editor-page">
-    <PageHeader eyebrow="PURCHASE RECEIPT / DOCUMENT" :title="title" :description="subtitle">
+    <PageHeader
+      :eyebrow="`${docType} / DOCUMENT`"
+      :title="title"
+      :description="subtitle"
+    >
       <template #actions>
         <div class="header-actions">
           <span class="status-pill" :class="documentStatusTone(status)">
             {{ documentStatusLabel(status) }}
           </span>
-          <RouterLink to="/documents" class="back-link">← 返回列表</RouterLink>
+          <span
+            v-if="form.fulfillment_status && form.fulfillment_status !== 'NONE'"
+            class="status-pill"
+            :class="fulfillmentStatusTone(form.fulfillment_status)"
+          >
+            {{ fulfillmentStatusLabel(form.fulfillment_status) }}
+          </span>
+          <RouterLink :to="listRoute" class="back-link">← 返回列表</RouterLink>
         </div>
       </template>
     </PageHeader>
@@ -190,7 +256,7 @@ function fieldError(field: string): string | undefined {
     <div v-if="loading" class="state-block">
       <div class="spinner" />
       <strong>正在加载单据</strong>
-      <p>读取采购入库明细、供应商、仓库与商品选项。</p>
+      <p>读取表头、明细、往来单位、仓库与商品选项。</p>
     </div>
 
     <div v-else-if="loadError" class="state-block state-block--error">
@@ -235,6 +301,16 @@ function fieldError(field: string): string | undefined {
         </div>
       </div>
 
+      <div v-if="warnings.length" class="notice-banner notice-banner--warning" role="status">
+        <div>
+          <strong>服务端提示</strong>
+          <ul>
+            <li v-for="item in warnings" :key="item">{{ item }}</li>
+          </ul>
+        </div>
+        <button type="button" @click="dismissWarnings">关闭</button>
+      </div>
+
       <div
         v-if="notice"
         class="notice-banner"
@@ -254,7 +330,7 @@ function fieldError(field: string): string | undefined {
             <div class="sheet-head">
               <div>
                 <p class="eyebrow">HEADER / 表头</p>
-                <h2>{{ metadata?.name ?? '采购入库' }}</h2>
+                <h2>{{ metadata?.name ?? documentTypeLabel(form.doc_type) }}</h2>
               </div>
               <div class="sheet-meta">
                 <span class="tag">{{ form.doc_type }}</span>
@@ -266,20 +342,16 @@ function fieldError(field: string): string | undefined {
             <div class="form-grid">
               <label class="form-field">
                 <span>{{ metaLabel('doc_date', '单据日期') }} <em>*</em></span>
-                <input
-                  v-model="form.doc_date"
-                  type="date"
-                  :disabled="!editable"
-                />
+                <input v-model="form.doc_date" type="date" :disabled="!editable" />
                 <span v-if="fieldError('doc_date')" class="form-error">
                   {{ fieldError('doc_date') }}
                 </span>
               </label>
 
-              <label class="form-field">
-                <span>{{ metaLabel('partner_id', '供应商') }} <em>*</em></span>
+              <label v-if="behavior?.partnerKind" class="form-field">
+                <span>{{ partnerLabel }} <em>*</em></span>
                 <select v-model="form.partner_id" :disabled="!editable">
-                  <option value="">请选择供应商</option>
+                  <option value="">请选择{{ partnerLabel }}</option>
                   <option
                     v-for="partner in partnerSelectOptions"
                     :key="partner.id"
@@ -295,10 +367,55 @@ function fieldError(field: string): string | undefined {
                 </span>
               </label>
 
+              <label v-if="behavior?.sourceType" class="form-field form-field--full">
+                <span>
+                  {{ metaLabel('source_doc_id', sourceLabel) }}
+                  <em>*</em>
+                  <span v-if="sourceLoading" class="inline-spinner" />
+                </span>
+                <div class="source-control">
+                  <select
+                    :value="form.source_doc_id"
+                    :disabled="!editable || sourceLoading"
+                    @change="handleSourceChange"
+                  >
+                    <option value="">请选择{{ sourceLabel }}</option>
+                    <option
+                      v-for="option in sourceSelectOptions"
+                      :key="option.id"
+                      :value="option.id"
+                    >
+                      {{ option.label }}
+                    </option>
+                  </select>
+                  <button
+                    v-if="editable && form.source_doc_id"
+                    type="button"
+                    class="ghost-button small-button"
+                    @click="clearSource"
+                  >
+                    清除源单
+                  </button>
+                  <button
+                    v-if="editable"
+                    type="button"
+                    class="ghost-button small-button"
+                    :disabled="sourceLoading"
+                    @click="loadSourceCandidates"
+                  >
+                    刷新候选
+                  </button>
+                </div>
+                <span v-if="sourceError" class="form-error">{{ sourceError }}</span>
+                <span class="form-hint">
+                  仅列出已审核的{{ sourceLabel }}；选择后自动带出剩余数量与源单行。
+                </span>
+              </label>
+
               <label class="form-field">
-                <span>{{ metaLabel('warehouse_id', '仓库') }} <em>*</em></span>
+                <span>{{ warehouseLabel }} <em>*</em></span>
                 <select v-model="form.warehouse_id" :disabled="!editable">
-                  <option value="">请选择仓库</option>
+                  <option value="">请选择{{ warehouseLabel }}</option>
                   <option
                     v-for="warehouse in warehouseSelectOptions"
                     :key="warehouse.id"
@@ -330,116 +447,46 @@ function fieldError(field: string): string | undefined {
                 <p class="eyebrow">LINES / 明细</p>
                 <h2>明细行 <span class="mono">{{ form.lines.length }}</span></h2>
               </div>
-              <span v-if="priceMasked" class="policy-badge">单价 / 金额已屏蔽</span>
+              <div class="lines-head__badges">
+                <span v-if="priceMasked" class="policy-badge">单价 / 金额已屏蔽</span>
+                <span v-if="behavior?.counted" class="policy-badge">
+                  {{ behavior.effect === 'NONE' ? '仅记录实盘' : '按差异调整' }}
+                </span>
+                <span v-if="behavior?.nextWarehouse" class="policy-badge">逐行调入仓库</span>
+              </div>
             </div>
 
-            <ReceiptLinesEditor
+            <DocumentLinesEditor
               :lines="form.lines"
               :products="products"
+              :warehouses="warehouses"
               :disabled="!editable"
               :price-masked="priceMasked"
               :doc-type="form.doc_type"
+              :source-locked="sourceLocked"
               @update:lines="setLines"
             />
           </section>
         </div>
 
-        <aside class="split-side">
-          <section class="panel side-card">
-            <p class="eyebrow">ACTIONS</p>
-            <div class="action-stack">
-              <button
-                v-if="canSave"
-                type="button"
-                class="primary-button"
-                :disabled="busy"
-                @click="handleSave"
-              >
-                {{ saving ? '保存中…' : '保存草稿' }}
-              </button>
-              <p v-else-if="editable" class="action-note">当前账号无保存权限。</p>
-
-              <button
-                v-if="showSubmit"
-                type="button"
-                class="ghost-button"
-                :disabled="busy"
-                @click="requestAction('submit')"
-              >
-                {{ busyAction === 'submit' ? '提交中…' : '提交审核' }}
-              </button>
-              <p v-else-if="status === 'DRAFT' && !form.id" class="action-note">
-                保存草稿后可提交。
-              </p>
-
-              <button
-                v-if="showApprove"
-                type="button"
-                class="primary-button"
-                :disabled="busy"
-                @click="requestAction('approve')"
-              >
-                {{ busyAction === 'approve' ? '审核中…' : '审核通过' }}
-              </button>
-              <button
-                v-if="showUnapprove"
-                type="button"
-                class="ghost-button"
-                :disabled="busy"
-                @click="requestAction('unapprove')"
-              >
-                {{ busyAction === 'unapprove' ? '处理中…' : '反审核' }}
-              </button>
-              <button
-                v-if="showVoid"
-                type="button"
-                class="danger-button"
-                :disabled="busy"
-                @click="requestAction('void')"
-              >
-                {{ busyAction === 'void' ? '作废中…' : '作废单据' }}
-              </button>
-
-              <p v-if="!editable && !showApprove && !showUnapprove && !showVoid" class="action-note">
-                当前状态下没有可执行动作。
-              </p>
-            </div>
-          </section>
-
-          <section class="panel side-card">
-            <p class="eyebrow">DOCUMENT</p>
-            <dl class="summary-list">
-              <div>
-                <dt>单据号</dt>
-                <dd>{{ form.doc_no || '—' }}</dd>
-              </div>
-              <div>
-                <dt>状态</dt>
-                <dd>{{ documentStatusLabel(status) }}</dd>
-              </div>
-              <div>
-                <dt>版本</dt>
-                <dd>v{{ form.version }}</dd>
-              </div>
-              <div>
-                <dt>明细行</dt>
-                <dd>{{ form.lines.length }}</dd>
-              </div>
-              <div>
-                <dt>库存影响</dt>
-                <dd>{{ metadata?.inventory_effect ?? 'IN' }}</dd>
-              </div>
-            </dl>
-          </section>
-
-          <section class="policy-note">
-            <span class="policy-note__mark">POLICY</span>
-            <p>
-              价格、成本与合计始终由服务端投影。被屏蔽的字段不会把明文带到客户端；
-              保存与审核仍以服务端校验和库存记账为准。
-            </p>
-          </section>
-        </aside>
+        <DocumentEditorSidebar
+          :form="form"
+          :behavior="behavior"
+          :metadata="metadata"
+          :source-document="sourceDocument"
+          :inventory-effect="inventoryEffect"
+          :can-save="canSave"
+          :editable="editable"
+          :show-submit="showSubmit"
+          :show-approve="showApprove"
+          :show-unapprove="showUnapprove"
+          :show-void="showVoid"
+          :busy="busy"
+          :saving="saving"
+          :busy-action="busyAction"
+          @save="handleSave"
+          @action="requestAction"
+        />
       </div>
     </template>
 
@@ -546,52 +593,56 @@ function fieldError(field: string): string | undefined {
   padding: 18px 20px 14px;
 }
 
-.action-stack {
+.lines-head__badges {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.source-control {
+  display: flex;
+  align-items: center;
   gap: 8px;
-  margin-top: 14px;
 }
 
-.action-stack .primary-button,
-.action-stack .ghost-button,
-.action-stack .danger-button {
-  width: 100%;
+.notice-banner--warning {
+  border-left-color: var(--forge-orange);
+  background: var(--forge-orange-wash);
 }
 
-.action-note {
-  margin: 4px 0 0;
+.source-control select {
+  flex: 1;
+  min-width: 0;
+}
+
+.form-hint {
   color: var(--ink-faint);
-  font-size: 0.65rem;
-  line-height: 1.5;
+  font-size: 0.62rem;
+  line-height: 1.4;
+}
+
+.inline-spinner {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-left: 6px;
+  border: 1.5px solid var(--line-strong);
+  border-top-color: var(--forge-orange);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .conflict-actions {
   display: flex;
   gap: 12px;
   white-space: nowrap;
-}
-
-.policy-note {
-  padding: 15px;
-  border-left: 2px solid var(--flow-blue);
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
-  background: var(--info-wash);
-}
-
-.policy-note__mark {
-  color: var(--flow-blue);
-  font-family: var(--font-mono);
-  font-size: 0.56rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-}
-
-.policy-note p {
-  margin: 7px 0 0;
-  color: var(--ink-muted);
-  font-size: 0.67rem;
-  line-height: 1.6;
 }
 
 .confirm-scrim {

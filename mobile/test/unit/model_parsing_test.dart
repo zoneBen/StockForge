@@ -71,6 +71,62 @@ void main() {
       expect(detail.lines.first.batchNo, 'B001');
     });
 
+    test('parses M2-A source, fulfillment, debt and line fields', () {
+      final detail = DocumentDetail.fromJson(<String, Object?>{
+        'id': '500',
+        'doc_no': 'XSCK-202611-00001',
+        'doc_type': 'SALES_DELIVERY',
+        'doc_date': '2026-11-28',
+        'source_doc_id': '900',
+        'source_doc_no': 'XS-202611-00009',
+        'status': 'APPROVED',
+        'fulfillment_status': 'PARTIAL',
+        'version': 3,
+        'total_qty': '6.000000',
+        'total_amount': '72.0000',
+        'debt_amount': '72.0000',
+        'warnings': <Object?>['源单剩余数量已更新'],
+        'lines': <Object?>[
+          <String, Object?>{
+            'id': '701',
+            'line_no': 1,
+            'product_id': '11',
+            'product_code': 'FIN-A',
+            'product_name': '成品 A',
+            'sku_id': '2',
+            'unit_id': '3',
+            'unit_name': '件',
+            'quantity': '6.000000',
+            'base_quantity': '6.000000',
+            'unit_price': null,
+            'amount': null,
+            'warehouse_id': '20',
+            'target_warehouse_id': '21',
+            'target_warehouse_name': '分仓',
+            'source_line_id': '901',
+            'fulfilled_quantity': '0.000000',
+            'returned_quantity': '0.000000',
+            'counted_quantity': '5.000000',
+            'batch_no': '',
+            'remark': '',
+          },
+        ],
+      });
+
+      expect(detail.sourceDocId, '900');
+      expect(detail.sourceDocNo, 'XS-202611-00009');
+      expect(detail.fulfillmentStatus, 'PARTIAL');
+      expect(detail.debtAmount, '72.0000');
+      expect(detail.warnings.single, contains('源单'));
+      final line = detail.lines.single;
+      expect(line.targetWarehouseId, '21');
+      expect(line.targetWarehouseName, '分仓');
+      expect(line.sourceLineId, '901');
+      expect(line.fulfilledQuantity, '0.000000');
+      expect(line.returnedQuantity, '0.000000');
+      expect(line.countedQuantity, '5.000000');
+    });
+
     test('payload omits version on create and includes it on update', () {
       const line = DocumentLineInput(
         productId: '1',

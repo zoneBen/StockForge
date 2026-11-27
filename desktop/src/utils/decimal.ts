@@ -136,6 +136,43 @@ export function decimalToFixed(
   return formatScaled(rescale(parsed.value, parsed.scale, scale), scale);
 }
 
+/** Subtracts two decimal strings, rounding half away from zero. */
+export function decimalSubtract(
+  left: string | number | null | undefined,
+  right: string | number | null | undefined,
+  scale = 6,
+): string {
+  const a = parseDecimal(left);
+  const b = parseDecimal(right);
+  if (!a) {
+    return '';
+  }
+  const workingScale = Math.max(scale, a.scale, b?.scale ?? 0);
+  const result =
+    rescale(a.value, a.scale, workingScale) -
+    rescale(b?.value ?? 0n, b?.scale ?? 0, workingScale);
+  return formatScaled(rescale(result, workingScale, scale), scale);
+}
+
+/** Returns -1, 0 or 1. Missing values are treated as zero. */
+export function decimalCompare(
+  left: string | number | null | undefined,
+  right: string | number | null | undefined,
+): number {
+  const a = parseDecimal(left);
+  const b = parseDecimal(right);
+  if (!a && !b) {
+    return 0;
+  }
+  const scale = Math.max(a?.scale ?? 0, b?.scale ?? 0);
+  const leftValue = rescale(a?.value ?? 0n, a?.scale ?? 0, scale);
+  const rightValue = rescale(b?.value ?? 0n, b?.scale ?? 0, scale);
+  if (leftValue === rightValue) {
+    return 0;
+  }
+  return leftValue < rightValue ? -1 : 1;
+}
+
 /** Formats a fixed-scale value without trailing fractional zeros. */
 export function decimalToTrimmed(
   input: string | number | null | undefined,

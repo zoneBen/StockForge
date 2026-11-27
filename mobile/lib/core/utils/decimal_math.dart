@@ -35,6 +35,58 @@ abstract final class DecimalMath {
     return _format(left.units * right.units, left.scale + right.scale);
   }
 
+  /// Subtracts [b] from [a]. Invalid operands produce an empty string.
+  static String subtract(String? a, String? b) {
+    final left = _parse(a);
+    final right = _parse(b);
+    if (left == null || right == null) return '';
+    final scale = left.scale > right.scale ? left.scale : right.scale;
+    final units =
+        left.units * _pow10(scale - left.scale) -
+        right.units * _pow10(scale - right.scale);
+    return _format(units, scale);
+  }
+
+  /// Divides [a] by [b] to [scale] fraction digits. Rounds half-up by default;
+  /// pass [roundHalfUp] = false to truncate (useful for safe quantity limits).
+  /// Returns an empty string for invalid operands or a zero divisor.
+  static String divide(
+    String? a,
+    String? b, {
+    int scale = 6,
+    bool roundHalfUp = true,
+  }) {
+    final left = _parse(a);
+    final right = _parse(b);
+    if (left == null || right == null || right.units == BigInt.zero) {
+      return '';
+    }
+    final digits = scale < 0 ? 0 : scale;
+    final numerator = left.units * _pow10(right.scale) * _pow10(digits);
+    final denominator = right.units * _pow10(left.scale);
+    final negative = (numerator.isNegative) != (denominator.isNegative);
+    final absNumerator = numerator.abs();
+    final absDenominator = denominator.abs();
+    var units = absNumerator ~/ absDenominator;
+    final remainder = absNumerator.remainder(absDenominator);
+    if (roundHalfUp && remainder * BigInt.two >= absDenominator) {
+      units += BigInt.one;
+    }
+    return _format(negative && units != BigInt.zero ? -units : units, digits);
+  }
+
+  /// Compares two decimal strings. Returns a negative value when [a] < [b],
+  /// zero when equal, positive when [a] > [b], or null for invalid input.
+  static int? compare(String? a, String? b) {
+    final left = _parse(a);
+    final right = _parse(b);
+    if (left == null || right == null) return null;
+    final scale = left.scale > right.scale ? left.scale : right.scale;
+    final leftUnits = left.units * _pow10(scale - left.scale);
+    final rightUnits = right.units * _pow10(scale - right.scale);
+    return leftUnits.compareTo(rightUnits);
+  }
+
   /// Returns true only when [raw] is a valid decimal greater than zero.
   static bool isPositive(String? raw) {
     final value = _parse(raw);

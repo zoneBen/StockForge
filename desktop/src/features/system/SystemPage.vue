@@ -29,7 +29,7 @@ const items = [
   <PlaceholderPage
     eyebrow="SYSTEM / CONTROL PLANE"
     title="系统设置"
-    description="角色、数据范围、字段策略与审计是 StockForge 的安全控制面。M0 暴露骨架与权限入口。"
+    description="角色、数据范围、字段策略与审计是 StockForge 的安全控制面。当前版本暴露权限入口与能力集快照。"
     :items="items"
   >
     <div class="system-note">

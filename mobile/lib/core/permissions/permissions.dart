@@ -10,6 +10,44 @@ abstract final class Perm {
       'purchasing.purchase_receipt.approve';
   static const String purchaseReceiptVoid = 'purchasing.purchase_receipt.void';
 
+  static const String purchaseReturnView = 'purchasing.purchase_return.view';
+  static const String purchaseReturnCreate =
+      'purchasing.purchase_return.create';
+  static const String purchaseReturnEdit = 'purchasing.purchase_return.edit';
+  static const String purchaseReturnApprove =
+      'purchasing.purchase_return.approve';
+  static const String purchaseReturnVoid = 'purchasing.purchase_return.void';
+
+  static const String salesOrderView = 'sales.sales_order.view';
+  static const String salesOrderCreate = 'sales.sales_order.create';
+  static const String salesOrderEdit = 'sales.sales_order.edit';
+  static const String salesOrderApprove = 'sales.sales_order.approve';
+  static const String salesOrderVoid = 'sales.sales_order.void';
+
+  static const String salesDeliveryView = 'sales.sales_delivery.view';
+  static const String salesDeliveryCreate = 'sales.sales_delivery.create';
+  static const String salesDeliveryEdit = 'sales.sales_delivery.edit';
+  static const String salesDeliveryApprove = 'sales.sales_delivery.approve';
+  static const String salesDeliveryVoid = 'sales.sales_delivery.void';
+
+  static const String salesReturnView = 'sales.sales_return.view';
+  static const String salesReturnCreate = 'sales.sales_return.create';
+  static const String salesReturnEdit = 'sales.sales_return.edit';
+  static const String salesReturnApprove = 'sales.sales_return.approve';
+  static const String salesReturnVoid = 'sales.sales_return.void';
+
+  static const String transferView = 'inventory.transfer.view';
+  static const String transferCreate = 'inventory.transfer.create';
+  static const String transferEdit = 'inventory.transfer.edit';
+  static const String transferApprove = 'inventory.transfer.approve';
+  static const String transferVoid = 'inventory.transfer.void';
+
+  static const String stocktakeView = 'inventory.stocktake.view';
+  static const String stocktakeCreate = 'inventory.stocktake.create';
+  static const String stocktakeEdit = 'inventory.stocktake.edit';
+  static const String stocktakeApprove = 'inventory.stocktake.approve';
+  static const String stocktakeVoid = 'inventory.stocktake.void';
+
   static const String productView = 'masterdata.product.view';
   static const String partnerView = 'masterdata.partner.view';
   static const String warehouseView = 'masterdata.warehouse.view';
@@ -25,5 +63,16 @@ abstract final class Perm {
     productView,
     partnerView,
     warehouseView,
+  ];
+
+  /// View permissions for every document type exposed by the M2-A mobile UI.
+  static const List<String> documentView = <String>[
+    purchaseReceiptView,
+    purchaseReturnView,
+    salesOrderView,
+    salesDeliveryView,
+    salesReturnView,
+    transferView,
+    stocktakeView,
   ];
 }

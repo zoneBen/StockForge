@@ -33,7 +33,7 @@ const navSections: NavSection[] = [
     items: [{ label: '工作台', path: '/dashboard', code: '01' }],
   },
   {
-    label: '业务',
+    label: '采购',
     items: [
       {
         label: '采购入库',
@@ -42,12 +42,63 @@ const navSections: NavSection[] = [
         code: '02',
         permission: 'purchasing.purchase_receipt.view',
       },
-      { label: '单据中心', path: '/documents', code: '03' },
+      {
+        label: '采购退货',
+        path: '/documents',
+        query: { doc_type: 'PURCHASE_RETURN' },
+        code: '03',
+        permission: 'purchasing.purchase_return.view',
+      },
+    ],
+  },
+  {
+    label: '销售',
+    items: [
+      {
+        label: '销售订单',
+        path: '/documents',
+        query: { doc_type: 'SALES_ORDER' },
+        code: '04',
+        permission: 'sales.sales_order.view',
+      },
+      {
+        label: '销售出库',
+        path: '/documents',
+        query: { doc_type: 'SALES_DELIVERY' },
+        code: '05',
+        permission: 'sales.sales_delivery.view',
+      },
+      {
+        label: '销售退货',
+        path: '/documents',
+        query: { doc_type: 'SALES_RETURN' },
+        code: '06',
+        permission: 'sales.sales_return.view',
+      },
+    ],
+  },
+  {
+    label: '库存',
+    items: [
       {
         label: '库存查询',
         path: '/inventory',
-        code: '04',
+        code: '07',
         permission: 'inventory.stock.view',
+      },
+      {
+        label: '调拨',
+        path: '/documents',
+        query: { doc_type: 'TRANSFER' },
+        code: '08',
+        permission: 'inventory.transfer.view',
+      },
+      {
+        label: '盘点',
+        path: '/documents',
+        query: { doc_type: 'STOCKTAKE_ENTRY' },
+        code: '09',
+        permission: 'inventory.stocktake.view',
       },
     ],
   },
@@ -58,28 +109,28 @@ const navSections: NavSection[] = [
         label: '商品',
         path: '/masterdata',
         query: { tab: 'products' },
-        code: '05',
+        code: '10',
         permission: 'masterdata.product.view',
       },
       {
         label: '客户供应商',
         path: '/masterdata',
         query: { tab: 'partners' },
-        code: '06',
+        code: '11',
         permission: 'masterdata.partner.view',
       },
       {
         label: '仓库',
         path: '/masterdata',
         query: { tab: 'warehouses' },
-        code: '07',
+        code: '12',
         permission: 'masterdata.warehouse.view',
       },
       {
         label: '单位与分类',
         path: '/masterdata',
         query: { tab: 'foundation' },
-        code: '08',
+        code: '13',
         permissions: ['masterdata.unit.view', 'masterdata.category.view'],
       },
     ],
@@ -90,7 +141,7 @@ const navSections: NavSection[] = [
       {
         label: '系统设置',
         path: '/system',
-        code: '09',
+        code: '14',
         permission: 'system.user.view',
       },
     ],
@@ -155,9 +206,6 @@ function isActive(item: NavItem): boolean {
       ([key, value]) => route.query[key] === value,
     );
   }
-  if (item.path === '/documents') {
-    return route.query.doc_type !== 'PURCHASE_RECEIPT';
-  }
   return true;
 }
 </script>
@@ -220,7 +268,7 @@ function isActive(item: NavItem): boolean {
           <dd>{{ capabilities.permissionCount }} / {{ capabilityLabel }}</dd>
         </div>
       </dl>
-      <span class="version">M1 · v0.1.0</span>
+      <span class="version">M2-A · v0.1.0</span>
     </footer>
   </aside>
 </template>

@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
+import '../../core/auth/capabilities_provider.dart';
 import '../../core/auth/session_controller.dart';
 import '../../core/permissions/permissions.dart';
 import '../../data/models/capabilities.dart';
+import '../../data/models/document_spec.dart';
 
 /// Shell scaffold with permission-filtered primary navigation.
 class AppScaffold extends ConsumerWidget {
@@ -23,10 +25,10 @@ class AppScaffold extends ConsumerWidget {
     ),
     _NavItem(
       path: '/documents',
-      label: '采购入库',
-      icon: Icons.receipt_long_outlined,
-      selectedIcon: Icons.receipt_long,
-      anyPermission: <String>[Perm.purchaseReceiptView],
+      label: '单据',
+      icon: Icons.description_outlined,
+      selectedIcon: Icons.description,
+      anyPermission: Perm.documentView,
     ),
     _NavItem(
       path: '/inventory',
@@ -76,6 +78,11 @@ class AppScaffold extends ConsumerWidget {
         ? '?'
         : String.fromCharCodes(session.displayName.runes.take(1));
     final showBack = location.startsWith('/documents/');
+    final documentCode = _documentCodeFor(location);
+    final documentSpec = DocumentTypes.tryOf(documentCode);
+    final title =
+        documentSpec?.label ??
+        (items.isEmpty ? 'StockForge' : items[index].label);
 
     return Scaffold(
       appBar: AppBar(
@@ -103,7 +110,7 @@ class AppScaffold extends ConsumerWidget {
               ),
             ),
             const SizedBox(width: 10),
-            Text(items.isEmpty ? 'StockForge' : items[index].label),
+            Text(title),
           ],
         ),
         actions: [
@@ -124,7 +131,15 @@ class AppScaffold extends ConsumerWidget {
           ),
         ],
       ),
-      body: SafeArea(child: child),
+      body: SafeArea(
+        child: Column(
+          children: [
+            if (location.startsWith('/documents'))
+              _DocumentNavBar(location: location),
+            Expanded(child: child),
+          ],
+        ),
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: items.isEmpty ? 0 : index,
         onDestinationSelected: (selected) {
@@ -142,6 +157,61 @@ class AppScaffold extends ConsumerWidget {
               label: item.label,
             ),
         ],
+      ),
+    );
+  }
+}
+
+String? _documentCodeFor(String location) {
+  final parts = location.split('/').where((part) => part.isNotEmpty).toList();
+  if (parts.length >= 2 && parts.first == 'documents') {
+    return parts[1].toUpperCase();
+  }
+  return null;
+}
+
+/// Secondary shell navigation: one entry per permitted document type.
+class _DocumentNavBar extends ConsumerWidget {
+  const _DocumentNavBar({required this.location});
+
+  final String location;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final capabilities = ref.watch(capabilitiesProvider);
+    if (capabilities == null) return const SizedBox.shrink();
+    final specs = DocumentTypes.navigation
+        .where((spec) => capabilities.can(spec.viewPermission))
+        .toList(growable: false);
+    if (specs.isEmpty) return const SizedBox.shrink();
+
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final active = _documentCodeFor(location);
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLowest,
+        border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
+      ),
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+      child: SizedBox(
+        height: 36,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          children: [
+            for (final spec in specs)
+              Padding(
+                padding: const EdgeInsets.only(right: 7),
+                child: ChoiceChip(
+                  key: ValueKey('doc_nav_${spec.code}'),
+                  label: Text(spec.shortLabel),
+                  selected: active == spec.code,
+                  showCheckmark: false,
+                  onSelected: (_) => context.go('/documents/${spec.code}'),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

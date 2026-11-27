@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../app/theme.dart';
 import '../../core/auth/session_controller.dart';
 import '../../core/permissions/permissions.dart';
+import '../../data/models/document_spec.dart';
+import '../documents/document_type_ui.dart';
 
 class DashboardPage extends ConsumerWidget {
   const DashboardPage({super.key});
@@ -16,9 +18,12 @@ class DashboardPage extends ConsumerWidget {
     final roles = capabilities?.user.roles ?? const <String>[];
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final canPurchase = session.can(Perm.purchaseReceiptView);
+    final canDocuments = Perm.documentView.any(session.can);
     final canStock = session.can(Perm.stockView);
     final canMasterData = Perm.masterDataView.any(session.can);
+    final documentSpecs = DocumentTypes.navigation
+        .where((spec) => session.can(spec.viewPermission))
+        .toList(growable: false);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
@@ -30,7 +35,7 @@ class DashboardPage extends ConsumerWidget {
           theme: theme,
         ),
         const SizedBox(height: 22),
-        _SectionTitle(title: '快捷入口', caption: 'M1 移动端'),
+        _SectionTitle(title: '快捷入口', caption: 'M2 移动端'),
         const SizedBox(height: 12),
         GridView.count(
           crossAxisCount: 2,
@@ -41,12 +46,12 @@ class DashboardPage extends ConsumerWidget {
           physics: const NeverScrollableScrollPhysics(),
           children: [
             _QuickActionCard(
-              icon: Icons.receipt_long_outlined,
-              title: '采购入库',
-              caption: canPurchase ? '开单 / 提审 / 审核' : '无查看权限',
+              icon: Icons.description_outlined,
+              title: '单据中心',
+              caption: canDocuments ? '销售 / 采购 / 库存单据' : '无单据权限',
               accent: scheme.primary,
-              locked: !canPurchase,
-              onTap: canPurchase ? () => context.go('/documents') : null,
+              locked: !canDocuments,
+              onTap: canDocuments ? () => context.go('/documents') : null,
             ),
             _QuickActionCard(
               icon: Icons.inventory_2_outlined,
@@ -73,6 +78,22 @@ class DashboardPage extends ConsumerWidget {
             ),
           ],
         ),
+        if (documentSpecs.isNotEmpty) ...[
+          const SizedBox(height: 22),
+          _SectionTitle(title: '业务单据', caption: '按权限显示'),
+          const SizedBox(height: 12),
+          GridView.count(
+            crossAxisCount: 2,
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            childAspectRatio: 1.42,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            children: [
+              for (final spec in documentSpecs) _DocumentEntryCard(spec: spec),
+            ],
+          ),
+        ],
         const SizedBox(height: 16),
         _CapabilityCard(
           theme: theme,
@@ -86,7 +107,7 @@ class DashboardPage extends ConsumerWidget {
         const SizedBox(height: 16),
         Card(
           child: InkWell(
-            onTap: canPurchase ? () => context.go('/documents') : null,
+            onTap: canDocuments ? () => context.go('/documents') : null,
             child: Padding(
               padding: const EdgeInsets.all(18),
               child: Row(
@@ -108,12 +129,12 @@ class DashboardPage extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('采购入库工作台', style: theme.textTheme.titleMedium),
+                        Text('单据工作台', style: theme.textTheme.titleMedium),
                         const SizedBox(height: 4),
                         Text(
-                          canPurchase
-                              ? '按状态筛选、搜索单号，进入单据可编辑明细、提交与审核。'
-                              : '当前账号没有采购入库查看权限。',
+                          canDocuments
+                              ? '销售订单、出库、退货、采购退货、调拨与盘点均在手机上完成开单与审核。'
+                              : '当前账号没有单据查看权限。',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: scheme.onSurfaceVariant,
                             height: 1.4,
@@ -122,7 +143,7 @@ class DashboardPage extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  if (canPurchase)
+                  if (canDocuments)
                     Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
                 ],
               ),
@@ -194,7 +215,7 @@ class _HeroCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: const Text(
-                        'M1 移动端',
+                        'M2 移动端',
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: 11,
@@ -325,6 +346,66 @@ class _QuickActionCard extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DocumentEntryCard extends StatelessWidget {
+  const _DocumentEntryCard({required this.spec});
+
+  final DocumentTypeSpec spec;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Card(
+      key: ValueKey('dashboard_doc_${spec.code}'),
+      child: InkWell(
+        onTap: () => context.go('/documents/${spec.code}'),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: scheme.primary.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    child: Icon(
+                      DocumentTypeUi.iconFor(spec.code),
+                      size: 19,
+                      color: scheme.primary,
+                    ),
+                  ),
+                  const Spacer(),
+                  Icon(
+                    Icons.arrow_outward,
+                    size: 15,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
+              const Spacer(),
+              Text(spec.label, style: theme.textTheme.titleSmall),
+              const SizedBox(height: 2),
+              Text(
+                spec.description,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
           ),
         ),
       ),

@@ -12,8 +12,10 @@ import { useCapabilitiesStore } from '@/stores/capabilities';
 import { formatDateTime } from '@/utils/date';
 import { formatQuantity } from '@/utils/money';
 import {
+  SUPPORTED_DOC_TYPES,
   directionLabel,
   directionTone,
+  documentTypeLabel,
 } from '@/features/documents/documentModel';
 import type { LedgerRow, StockRow, Warehouse } from '@/api/types';
 
@@ -196,10 +198,7 @@ async function goToLedgerPage(next: number): Promise<void> {
 }
 
 function docTypeLabel(docType: string): string {
-  if (docType === 'PURCHASE_RECEIPT') {
-    return '采购入库';
-  }
-  return docType || '—';
+  return docType ? documentTypeLabel(docType) : '—';
 }
 </script>
 
@@ -398,7 +397,9 @@ function docTypeLabel(docType: string): string {
             <span>单据类型</span>
             <select v-model="ledgerDocType">
               <option value="">全部类型</option>
-              <option value="PURCHASE_RECEIPT">采购入库</option>
+              <option v-for="type in SUPPORTED_DOC_TYPES" :key="type" :value="type">
+                {{ documentTypeLabel(type) }}
+              </option>
             </select>
           </label>
           <label class="filter-field">

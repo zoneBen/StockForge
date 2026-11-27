@@ -87,23 +87,142 @@ DocumentDetail fixtureDetail({
   );
 }
 
+DocumentSummary fixtureDocSummary({
+  String id = '500',
+  String docType = 'SALES_ORDER',
+  String docNo = 'XS-202611-00001',
+  String status = 'APPROVED',
+  String fulfillmentStatus = 'PARTIAL',
+  String sourceDocNo = '',
+  String? sourceDocId,
+  String? debtAmount = '88.00',
+  String? totalAmount = '120.00',
+  String? totalQty = '10',
+  NameRef? partner,
+  NameRef? warehouse,
+}) {
+  return DocumentSummary(
+    id: id,
+    docNo: docNo,
+    docType: docType,
+    docDate: '2026-11-28',
+    partner: partner ?? const NameRef(id: '30', name: '示例客户'),
+    warehouse: warehouse ?? warehouseRef,
+    status: status,
+    fulfillmentStatus: fulfillmentStatus,
+    sourceDocId: sourceDocId,
+    sourceDocNo: sourceDocNo,
+    version: 3,
+    totalQty: totalQty,
+    totalAmount: totalAmount,
+    debtAmount: debtAmount,
+  );
+}
+
+DocumentLine fixtureDocLine({
+  String id = '700',
+  int lineNo = 1,
+  String productId = '11',
+  String productName = '成品 A',
+  String productCode = 'FIN-A',
+  String quantity = '10',
+  String baseQuantity = '10',
+  String unitId = '3',
+  String unitName = '件',
+  String unitPrice = '12.00',
+  String amount = '120.00',
+  String fulfilledQuantity = '4',
+  String returnedQuantity = '0',
+  String? sourceLineId = '900',
+  String? countedQuantity,
+  String? targetWarehouseId,
+  String targetWarehouseName = '',
+}) {
+  return DocumentLine(
+    id: id,
+    lineNo: lineNo,
+    productId: productId,
+    productCode: productCode,
+    productName: productName,
+    spec: '标准',
+    skuId: '2',
+    unitId: unitId,
+    unitName: unitName,
+    quantity: quantity,
+    baseQuantity: baseQuantity,
+    unitPrice: unitPrice,
+    amount: amount,
+    warehouseId: '20',
+    targetWarehouseId: targetWarehouseId,
+    targetWarehouseName: targetWarehouseName,
+    sourceLineId: sourceLineId,
+    fulfilledQuantity: fulfilledQuantity,
+    returnedQuantity: returnedQuantity,
+    countedQuantity: countedQuantity,
+  );
+}
+
+DocumentDetail fixtureDocDetail({
+  String id = '500',
+  String docType = 'SALES_ORDER',
+  String docNo = 'XS-202611-00001',
+  String status = 'DRAFT',
+  String fulfillmentStatus = 'NONE',
+  int version = 3,
+  String? sourceDocId,
+  String sourceDocNo = '',
+  NameRef? partner,
+  NameRef? warehouse,
+  List<DocumentLine>? lines,
+  List<String> warnings = const <String>[],
+}) {
+  return DocumentDetail(
+    id: id,
+    docNo: docNo,
+    docType: docType,
+    docDate: '2026-11-28',
+    partner: partner ?? const NameRef(id: '30', name: '示例客户'),
+    warehouse: warehouse ?? warehouseRef,
+    status: status,
+    fulfillmentStatus: fulfillmentStatus,
+    version: version,
+    sourceDocId: sourceDocId,
+    sourceDocNo: sourceDocNo,
+    totalQty: '10',
+    totalAmount: '120.00',
+    debtAmount: '120.00',
+    lines: lines ?? <DocumentLine>[fixtureDocLine()],
+    warnings: warnings,
+  );
+}
+
 /// Minimal fake used by widget tests; only the read paths exercised by the
 /// tests are implemented.
 class FakeDocumentsRepository implements DocumentsRepository {
   FakeDocumentsRepository({
     this.detail,
     this.updateDetail,
+    this.createDetail,
     this.page,
     this.updateFailure,
+    this.pagesByType = const <String, PageResult<DocumentSummary>>{},
+    this.documentsById = const <String, DocumentDetail>{},
   });
 
   DocumentDetail? detail;
   DocumentDetail? updateDetail;
+  DocumentDetail? createDetail;
   PageResult<DocumentSummary>? page;
   ApiException? updateFailure;
+  Map<String, PageResult<DocumentSummary>> pagesByType;
+  Map<String, DocumentDetail> documentsById;
   int listCalls = 0;
   final List<String> transitions = <String>[];
   final List<int?> updateVersions = <int?>[];
+  final List<({String docType, String? status, String? q})> listQueries =
+      <({String docType, String? status, String? q})>[];
+  final List<DocumentPayload> createdPayloads = <DocumentPayload>[];
+  final List<DocumentPayload> updatedPayloads = <DocumentPayload>[];
 
   @override
   Future<PageResult<DocumentSummary>> listDocuments({
@@ -118,6 +237,9 @@ class FakeDocumentsRepository implements DocumentsRepository {
     int pageSize = 20,
   }) async {
     listCalls++;
+    listQueries.add((docType: docType, status: status, q: q));
+    final typed = pagesByType[docType];
+    if (typed != null) return typed;
     return this.page ??
         PageResult<DocumentSummary>(
           items: <DocumentSummary>[fixtureSummary()],
@@ -129,12 +251,13 @@ class FakeDocumentsRepository implements DocumentsRepository {
 
   @override
   Future<DocumentDetail> getDocument(String id) async {
-    return detail ?? fixtureDetail();
+    return documentsById[id] ?? detail ?? fixtureDetail();
   }
 
   @override
   Future<DocumentDetail> createDocument(DocumentPayload payload) async {
-    return detail ?? fixtureDetail();
+    createdPayloads.add(payload);
+    return createDetail ?? detail ?? fixtureDetail();
   }
 
   @override
@@ -143,6 +266,7 @@ class FakeDocumentsRepository implements DocumentsRepository {
     DocumentPayload payload,
   ) async {
     updateVersions.add(payload.version);
+    updatedPayloads.add(payload);
     final failure = updateFailure;
     if (failure != null) throw failure;
     return updateDetail ?? detail ?? fixtureDetail();

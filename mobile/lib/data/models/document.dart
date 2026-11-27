@@ -27,12 +27,17 @@ class DocumentSummary {
     this.version = 0,
     this.partner,
     this.warehouse,
+    this.fulfillmentStatus = 'NONE',
+    this.sourceDocId,
+    this.sourceDocNo = '',
     this.totalQty,
     this.totalAmount,
     this.discountAmount,
     this.taxAmount,
+    this.debtAmount,
     this.remark = '',
     this.createdBy = '',
+    this.updatedAt = '',
   });
 
   final String id;
@@ -43,14 +48,22 @@ class DocumentSummary {
   final int version;
   final NameRef? partner;
   final NameRef? warehouse;
+  final String fulfillmentStatus;
+  final String? sourceDocId;
+  final String sourceDocNo;
 
   /// Masked fields arrive as `null` from the server.
   final String? totalQty;
   final String? totalAmount;
   final String? discountAmount;
   final String? taxAmount;
+  final String? debtAmount;
   final String remark;
   final String createdBy;
+  final String updatedAt;
+
+  bool get hasSource =>
+      sourceDocNo.isNotEmpty || (sourceDocId ?? '').isNotEmpty;
 
   factory DocumentSummary.fromJson(Object? json) {
     final map = asJsonMap(json) ?? const <String, dynamic>{};
@@ -65,12 +78,20 @@ class DocumentSummary {
       warehouse: map['warehouse'] == null
           ? null
           : NameRef.fromJson(map['warehouse']),
+      fulfillmentStatus: asJsonString(
+        map['fulfillment_status'],
+        fallback: 'NONE',
+      ),
+      sourceDocId: asJsonStringOrNull(map['source_doc_id']),
+      sourceDocNo: asJsonString(map['source_doc_no']),
       totalQty: asJsonStringOrNull(map['total_qty']),
       totalAmount: asJsonStringOrNull(map['total_amount']),
       discountAmount: asJsonStringOrNull(map['discount_amount']),
       taxAmount: asJsonStringOrNull(map['tax_amount']),
+      debtAmount: asJsonStringOrNull(map['debt_amount']),
       remark: asJsonString(map['remark']),
       createdBy: asJsonString(map['created_by']),
+      updatedAt: asJsonString(map['updated_at']),
     );
   }
 }
@@ -90,16 +111,23 @@ class DocumentDetail extends DocumentSummary {
     super.totalAmount,
     super.discountAmount,
     super.taxAmount,
+    super.debtAmount,
+    super.fulfillmentStatus,
+    super.sourceDocId,
+    super.sourceDocNo,
     super.remark,
     super.createdBy,
+    super.updatedAt,
     this.approvedBy,
     this.approvedAt,
     this.lines = const <DocumentLine>[],
+    this.warnings = const <String>[],
   });
 
   final String? approvedBy;
   final String? approvedAt;
   final List<DocumentLine> lines;
+  final List<String> warnings;
 
   factory DocumentDetail.fromJson(Object? json) {
     final map = asJsonMap(json) ?? const <String, dynamic>{};
@@ -118,13 +146,22 @@ class DocumentDetail extends DocumentSummary {
       totalAmount: asJsonStringOrNull(map['total_amount']),
       discountAmount: asJsonStringOrNull(map['discount_amount']),
       taxAmount: asJsonStringOrNull(map['tax_amount']),
+      debtAmount: asJsonStringOrNull(map['debt_amount']),
+      fulfillmentStatus: asJsonString(
+        map['fulfillment_status'],
+        fallback: 'NONE',
+      ),
+      sourceDocId: asJsonStringOrNull(map['source_doc_id']),
+      sourceDocNo: asJsonString(map['source_doc_no']),
       remark: asJsonString(map['remark']),
       createdBy: asJsonString(map['created_by']),
+      updatedAt: asJsonString(map['updated_at']),
       approvedBy: asJsonStringOrNull(map['approved_by']),
       approvedAt: asJsonStringOrNull(map['approved_at']),
       lines: List<DocumentLine>.unmodifiable(
         asJsonList(map['lines']).map(DocumentLine.fromJson),
       ),
+      warnings: List<String>.unmodifiable(asJsonStringList(map['warnings'])),
     );
   }
 }
@@ -145,6 +182,13 @@ class DocumentLine {
     this.baseQuantity,
     this.unitPrice,
     this.amount,
+    this.warehouseId = '',
+    this.targetWarehouseId,
+    this.targetWarehouseName = '',
+    this.sourceLineId,
+    this.fulfilledQuantity = '0',
+    this.returnedQuantity = '0',
+    this.countedQuantity,
     this.batchNo = '',
     this.remark = '',
   });
@@ -162,6 +206,13 @@ class DocumentLine {
   final String? baseQuantity;
   final String? unitPrice;
   final String? amount;
+  final String warehouseId;
+  final String? targetWarehouseId;
+  final String targetWarehouseName;
+  final String? sourceLineId;
+  final String fulfilledQuantity;
+  final String returnedQuantity;
+  final String? countedQuantity;
   final String batchNo;
   final String remark;
 
@@ -181,6 +232,13 @@ class DocumentLine {
       baseQuantity: asJsonStringOrNull(map['base_quantity']),
       unitPrice: asJsonStringOrNull(map['unit_price']),
       amount: asJsonStringOrNull(map['amount']),
+      warehouseId: asJsonString(map['warehouse_id']),
+      targetWarehouseId: asJsonStringOrNull(map['target_warehouse_id']),
+      targetWarehouseName: asJsonString(map['target_warehouse_name']),
+      sourceLineId: asJsonStringOrNull(map['source_line_id']),
+      fulfilledQuantity: asJsonString(map['fulfilled_quantity'], fallback: '0'),
+      returnedQuantity: asJsonString(map['returned_quantity'], fallback: '0'),
+      countedQuantity: asJsonStringOrNull(map['counted_quantity']),
       batchNo: asJsonString(map['batch_no']),
       remark: asJsonString(map['remark']),
     );
@@ -191,19 +249,27 @@ class DocumentLine {
 class DocumentLineInput {
   const DocumentLineInput({
     required this.productId,
-    required this.quantity,
+    this.quantity = '',
     this.skuId = '',
     this.unitId = '',
     this.unitPrice = '',
+    this.sourceLineId = '',
+    this.targetWarehouseId = '',
+    this.countedQuantity = '',
     this.batchNo = '',
     this.remark = '',
   });
 
   final String productId;
+
+  /// Required unless [countedQuantity] is supplied (stocktake lines).
   final String quantity;
   final String skuId;
   final String unitId;
   final String unitPrice;
+  final String sourceLineId;
+  final String targetWarehouseId;
+  final String countedQuantity;
   final String batchNo;
   final String remark;
 
@@ -212,8 +278,12 @@ class DocumentLineInput {
       'product_id': productId,
       if (skuId.isNotEmpty) 'sku_id': skuId,
       if (unitId.isNotEmpty) 'unit_id': unitId,
-      'quantity': quantity,
+      if (quantity.isNotEmpty) 'quantity': quantity,
       if (unitPrice.isNotEmpty) 'unit_price': unitPrice,
+      if (sourceLineId.isNotEmpty) 'source_line_id': sourceLineId,
+      if (targetWarehouseId.isNotEmpty)
+        'target_warehouse_id': targetWarehouseId,
+      if (countedQuantity.isNotEmpty) 'counted_quantity': countedQuantity,
       if (batchNo.isNotEmpty) 'batch_no': batchNo,
       if (remark.isNotEmpty) 'remark': remark,
     };
@@ -225,9 +295,10 @@ class DocumentPayload {
   const DocumentPayload({
     required this.docType,
     required this.docDate,
-    required this.partnerId,
     required this.warehouseId,
     required this.lines,
+    this.partnerId = '',
+    this.sourceDocId = '',
     this.remark = '',
     this.version,
   });
@@ -236,6 +307,7 @@ class DocumentPayload {
   final String docDate;
   final String partnerId;
   final String warehouseId;
+  final String sourceDocId;
   final String remark;
   final int? version;
   final List<DocumentLineInput> lines;
@@ -244,8 +316,9 @@ class DocumentPayload {
     return <String, Object?>{
       'doc_type': docType,
       'doc_date': docDate,
-      'partner_id': partnerId,
+      if (partnerId.isNotEmpty) 'partner_id': partnerId,
       'warehouse_id': warehouseId,
+      if (sourceDocId.isNotEmpty) 'source_doc_id': sourceDocId,
       'remark': remark,
       if (version != null) 'version': version,
       'lines': lines.map((line) => line.toJson()).toList(growable: false),

@@ -1,11 +1,11 @@
 /**
- * Hand-written, deliberately minimal M0 contracts.
+ * Hand-written, deliberately minimal runtime contracts.
  *
  * These types mirror the wire format documented in `docs/08-多端工程架构.md`
- * (§5.6, §6.3, §6.4). They will be replaced/augmented by the generated
- * OpenAPI types (`src/api/schema.d.ts`, openapi-typescript) once the Go server
- * publishes `server/api/openapi.json`. Do not grow this file into a second
- * hand-maintained API schema.
+ * (§5.6, §6.3, §6.4) and the current `server/api/openapi.json`. They are the
+ * client-side view model for the shared document endpoints; the generated
+ * `src/api/schema.d.ts` remains the authority for raw OpenAPI shapes. Do not
+ * grow this file into a second hand-maintained API schema.
  */
 
 export interface ApiMeta {
@@ -156,17 +156,23 @@ export interface DocumentSummary {
   doc_type: string;
   doc_date: string;
   status: string;
+  /** Order-like documents only: NONE / PARTIAL / COMPLETE. */
+  fulfillment_status: string;
   version: number;
   total_qty: string;
   /** Null when the server masks the amount (field policy MASKED). */
   total_amount: string | null;
   discount_amount: string | null;
   tax_amount: string | null;
+  /** Accounts receivable / payable for the document (nullable when masked). */
+  debt_amount: string | null;
+  /** Upstream document, present for delivery / return / purchase-return. */
+  source_doc_id?: string | null;
+  source_doc_no?: string;
   remark: string;
   created_by: string;
   partner: DocumentRef | null;
   warehouse: DocumentRef | null;
-  /** Not part of the M1 contract; rendered as a dash when absent. */
   updated_at?: string | null;
 }
 
@@ -186,14 +192,26 @@ export interface DocumentLine {
   unit_price: string | null;
   /** Null when the server masks the line amount. */
   amount: string | null;
+  /** Warehouse that holds (or releases) the stock for this line. */
+  warehouse_id: string;
+  target_warehouse_id?: string | null;
+  target_warehouse_name?: string;
   batch_no: string;
   remark: string;
+  source_line_id?: string | null;
+  /** Base-unit quantity already fulfilled by downstream documents. */
+  fulfilled_quantity: string;
+  /** Base-unit quantity already returned against this line. */
+  returned_quantity: string;
+  counted_quantity?: string | null;
 }
 
 export interface DocumentDetail extends DocumentSummary {
   approved_by: string | null;
   approved_at: string | null;
   lines: DocumentLine[];
+  /** Non-blocking server notes produced while approving (for example fallback cost). */
+  warnings?: string[];
 }
 
 export interface DocumentListParams {
@@ -216,13 +234,18 @@ export interface DocumentLineInput {
   unit_price?: string;
   batch_no?: string;
   remark?: string;
+  source_line_id?: string;
+  target_warehouse_id?: string;
+  counted_quantity?: string;
 }
 
 export interface DocumentInput {
   doc_type: string;
   doc_date: string;
-  partner_id: string;
+  /** Omitted for TRANSFER / STOCKTAKE_* document types. */
+  partner_id?: string;
   warehouse_id: string;
+  source_doc_id?: string;
   remark?: string;
   version?: number;
   lines: DocumentLineInput[];

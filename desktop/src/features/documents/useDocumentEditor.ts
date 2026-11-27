@@ -4,6 +4,7 @@ import {
   createDocument,
   getDocument,
   getDocumentType,
+  listDocuments,
   listPartners,
   listProducts,
   listWarehouses,
@@ -13,6 +14,7 @@ import {
 } from '@/api/client';
 import type {
   DocumentDetail,
+  DocumentSummary,
   DocumentType,
   FieldError,
   Partner,
@@ -23,14 +25,24 @@ import { useCapabilitiesStore } from '@/stores/capabilities';
 import { todayIso } from '@/utils/date';
 import { describeError } from '@/utils/errors';
 import {
-  PURCHASE_RECEIPT,
-  emptyReceiptForm,
-  mapDocumentToForm,
+  documentBehavior,
+  documentTypeLabel,
+  isSourceUsable,
+  partnerMatchesKind,
+  permissionForDocType,
   policyResourceForDocType,
-  toDocumentInput,
-  validateReceiptForm,
 } from './documentModel';
-import type { ReceiptFormModel, ReceiptLineModel } from './documentModel';
+import {
+  emptyDocumentForm,
+  mapDocumentToForm,
+  sourceLinesToFormLines,
+  toDocumentInput,
+  validateDocumentForm,
+} from './documentForm';
+import type {
+  DocumentFormModel,
+  DocumentLineModel,
+} from './documentForm';
 
 type NoticeTone = 'info' | 'success' | 'error';
 
@@ -41,7 +53,7 @@ const ACTION_LABELS: Record<DocumentTransition, string> = {
   void: '作废',
 };
 
-export function useReceiptEditor() {
+export function useDocumentEditor() {
   const route = useRoute();
   const router = useRouter();
   const capabilities = useCapabilitiesStore();
@@ -50,19 +62,25 @@ export function useReceiptEditor() {
     const value = route.params.docType;
     return typeof value === 'string' && value
       ? value.toUpperCase()
-      : PURCHASE_RECEIPT;
+      : 'PURCHASE_RECEIPT';
   });
   const documentId = computed(() => {
     const value = route.params.documentId;
     return typeof value === 'string' && value ? value : null;
   });
   const isCreate = computed(() => !documentId.value);
+  const behavior = computed(() => documentBehavior(docType.value));
 
-  const form = ref<ReceiptFormModel>(emptyReceiptForm(docType.value));
+  const form = ref<DocumentFormModel>(emptyDocumentForm(docType.value));
   const metadata = ref<DocumentType | null>(null);
   const partners = ref<Partner[]>([]);
   const warehouses = ref<Warehouse[]>([]);
   const products = ref<Product[]>([]);
+
+  const sourceDocument = ref<DocumentDetail | null>(null);
+  const sourceCandidates = ref<DocumentSummary[]>([]);
+  const sourceLoading = ref(false);
+  const sourceError = ref<string | null>(null);
 
   const loading = ref(true);
   const loadError = ref<string | null>(null);
@@ -73,6 +91,7 @@ export function useReceiptEditor() {
   const formError = ref<string | null>(null);
   const validationErrors = ref<string[]>([]);
   const fieldErrors = ref<FieldError[]>([]);
+  const warnings = ref<string[]>([]);
   const notice = ref<string | null>(null);
   const noticeTone = ref<NoticeTone>('info');
   const conflict = ref(false);
@@ -82,18 +101,34 @@ export function useReceiptEditor() {
   );
   const priceMasked = computed(
     () =>
+      (behavior.value?.priced ?? true) &&
       capabilities.fieldPolicy(pricePolicyResource.value, 'unit_price') !== 'VISIBLE',
   );
   const editable = computed(
     () => isCreate.value || form.value.status === 'DRAFT',
   );
-  const supplierOptions = computed(() =>
-    partners.value.filter(
-      (partner) =>
-        partner.enabled &&
-        (partner.partner_type === 'SUPPLIER' || partner.partner_type === 'BOTH'),
-    ),
+  const canCreate = computed(() =>
+    capabilities.can(permissionForDocType(docType.value, 'create')),
   );
+  const canEdit = computed(() =>
+    capabilities.can(permissionForDocType(docType.value, 'edit')),
+  );
+  const canApprove = computed(() =>
+    capabilities.can(permissionForDocType(docType.value, 'approve')),
+  );
+  const canVoid = computed(() =>
+    capabilities.can(permissionForDocType(docType.value, 'void')),
+  );
+
+  const partnerOptions = computed(() => {
+    const kind = behavior.value?.partnerKind ?? null;
+    if (!kind) {
+      return [];
+    }
+    return partners.value.filter((partner) =>
+      partnerMatchesKind(partner.partner_type, kind),
+    );
+  });
   const warehouseOptions = computed(() =>
     [...warehouses.value].sort((left, right) => {
       if (left.is_default === right.is_default) {
@@ -102,18 +137,34 @@ export function useReceiptEditor() {
       return left.is_default ? -1 : 1;
     }),
   );
+  const sourceOptions = computed(() => {
+    const selectedPartner = form.value.partner_id;
+    return sourceCandidates.value.filter((candidate) => {
+      // Warehouse is copied from the source on selection, so filtering by the
+      // current (possibly default) warehouse would hide valid orders.
+      if (selectedPartner && candidate.partner?.id !== selectedPartner) {
+        return false;
+      }
+      return true;
+    });
+  });
+
   const title = computed(() => {
+    const label = metadata.value?.name ?? documentTypeLabel(docType.value);
     if (isCreate.value) {
-      return metadata.value?.name ? `新建${metadata.value.name}` : '新建采购入库';
+      return `新建${label}`;
     }
-    return form.value.doc_no || '采购入库';
+    return form.value.doc_no || label;
   });
   const subtitle = computed(() => {
     if (isCreate.value) {
-      return '填写表头与明细后保存草稿。单价和金额由服务端最终计算与投影。';
+      return '填写表头与明细后保存草稿。数量、单价与投影金额以服务端校验为准。';
     }
     return `${form.value.doc_no} · 版本 v${form.value.version} · ${statusLabel(form.value.status)}`;
   });
+  const sourceLabel = computed(() =>
+    documentTypeLabel(behavior.value?.sourceType ?? null),
+  );
 
   async function load(): Promise<void> {
     loading.value = true;
@@ -122,11 +173,14 @@ export function useReceiptEditor() {
     formError.value = null;
     validationErrors.value = [];
     fieldErrors.value = [];
+    warnings.value = [];
     notice.value = null;
     conflict.value = false;
+    sourceError.value = null;
+    sourceDocument.value = null;
 
-    if (docType.value !== PURCHASE_RECEIPT) {
-      loadError.value = 'M1 仅支持采购入库（PURCHASE_RECEIPT）单据。';
+    if (!behavior.value) {
+      loadError.value = `不支持的单据类型：${docType.value}`;
       loading.value = false;
       return;
     }
@@ -134,7 +188,7 @@ export function useReceiptEditor() {
     try {
       const [metaResult, partnerResult, warehouseResult, productResult] =
         await Promise.allSettled([
-          getDocumentType(PURCHASE_RECEIPT),
+          getDocumentType(docType.value),
           listPartners({ page: 1, pageSize: 200 }),
           listWarehouses({ page: 1, pageSize: 200 }),
           listProducts({ enabled: true, page: 1, pageSize: 200 }),
@@ -146,8 +200,8 @@ export function useReceiptEditor() {
       const optionErrors: string[] = [];
       if (partnerResult.status === 'fulfilled') {
         partners.value = partnerResult.value.items;
-      } else {
-        optionErrors.push(`供应商：${describeError(partnerResult.reason).message}`);
+      } else if (behavior.value.partnerKind) {
+        optionErrors.push(`往来单位：${describeError(partnerResult.reason).message}`);
       }
       if (warehouseResult.status === 'fulfilled') {
         warehouses.value = warehouseResult.value.items;
@@ -163,18 +217,26 @@ export function useReceiptEditor() {
 
       if (documentId.value) {
         const detail = await getDocument(documentId.value);
-        if (detail.doc_type !== PURCHASE_RECEIPT) {
-          throw new Error('当前单据不是采购入库');
+        if (detail.doc_type !== docType.value) {
+          throw new Error(`当前单据类型 ${detail.doc_type} 与路由 ${docType.value} 不一致`);
         }
+        const source = detail.source_doc_id
+          ? await loadSourceDocument(detail.source_doc_id)
+          : null;
         form.value = mapDocumentToForm(detail, {
           priceMasked: priceMasked.value,
           products: products.value,
+          sourceDocument: source,
         });
       } else {
-        form.value = emptyReceiptForm(PURCHASE_RECEIPT, {
+        form.value = emptyDocumentForm(docType.value, {
           docDate: todayIso(),
           warehouseId: defaultWarehouseId(),
         });
+      }
+
+      if (behavior.value.sourceType) {
+        await loadSourceCandidates();
       }
     } catch (error: unknown) {
       loadError.value = describeError(error).message;
@@ -202,7 +264,38 @@ export function useReceiptEditor() {
     );
   }
 
-  function setLines(lines: ReceiptLineModel[]): void {
+  async function loadSourceDocument(sourceId: string): Promise<DocumentDetail> {
+    const source = await getDocument(sourceId);
+    sourceDocument.value = source;
+    return source;
+  }
+
+  async function loadSourceCandidates(): Promise<void> {
+    const sourceType = behavior.value?.sourceType;
+    if (!sourceType) {
+      sourceCandidates.value = [];
+      return;
+    }
+    sourceLoading.value = true;
+    sourceError.value = null;
+    try {
+      const result = await listDocuments({
+        docType: sourceType,
+        page: 1,
+        pageSize: 200,
+      });
+      sourceCandidates.value = result.items.filter((item) =>
+        isSourceUsable(item.status),
+      );
+    } catch (error: unknown) {
+      sourceError.value = describeError(error).message;
+      sourceCandidates.value = [];
+    } finally {
+      sourceLoading.value = false;
+    }
+  }
+
+  function setLines(lines: DocumentLineModel[]): void {
     form.value = { ...form.value, lines };
   }
 
@@ -210,12 +303,74 @@ export function useReceiptEditor() {
     notice.value = null;
   }
 
+  async function applySourceDocument(id: string): Promise<void> {
+    if (!id) {
+      clearSource();
+      return;
+    }
+    sourceLoading.value = true;
+    sourceError.value = null;
+    try {
+      const detail = await getDocument(id);
+      const expected = behavior.value?.sourceType;
+      if (expected && detail.doc_type !== expected) {
+        throw new Error(`源单必须是${documentTypeLabel(expected)}`);
+      }
+      const lines = sourceLinesToFormLines(detail, form.value.doc_type, {
+        products: products.value,
+        priceMasked: priceMasked.value,
+      });
+      if (lines.length === 0) {
+        sourceError.value = '该源单没有可用的剩余数量';
+        return;
+      }
+      sourceDocument.value = detail;
+      form.value = {
+        ...form.value,
+        source_doc_id: detail.id,
+        source_doc_no: detail.doc_no,
+        source_partner_id: detail.partner?.id ?? '',
+        source_warehouse_id: detail.warehouse?.id ?? '',
+        partner_id: detail.partner?.id ?? form.value.partner_id,
+        warehouse_id: detail.warehouse?.id ?? form.value.warehouse_id,
+        lines,
+      };
+      notice.value = `已从 ${detail.doc_no} 带出 ${lines.length} 行剩余数量`;
+      noticeTone.value = 'info';
+    } catch (error: unknown) {
+      sourceError.value = describeError(error).message;
+    } finally {
+      sourceLoading.value = false;
+    }
+  }
+
+  function clearSource(): void {
+    sourceDocument.value = null;
+    sourceError.value = null;
+    form.value = {
+      ...form.value,
+      source_doc_id: '',
+      source_doc_no: '',
+      source_partner_id: '',
+      source_warehouse_id: '',
+      lines: form.value.lines.length
+        ? form.value.lines.map((line) => ({
+            ...line,
+            source_line_id: '',
+            source_ordered: '',
+            source_fulfilled: '',
+            source_returned: '',
+          }))
+        : form.value.lines,
+    };
+  }
+
   async function saveDraft(): Promise<boolean> {
     if (saving.value) {
       return false;
     }
     formError.value = null;
-    validationErrors.value = validateReceiptForm(form.value);
+    validationErrors.value = validateDocumentForm(form.value);
     fieldErrors.value = [];
     conflict.value = false;
     if (validationErrors.value.length) {
@@ -232,18 +387,19 @@ export function useReceiptEditor() {
       } else {
         const id = form.value.id ?? '';
         const updated = await updateDocument(id, input);
-        // The M1 update endpoint bumps the DB version but returns the old one.
-        // Re-read so the next save carries the correct optimistic-lock version.
+        // Re-read so the next save carries the optimistic-lock version the
+        // server persisted (the update response can lag a version).
         try {
           saved = await getDocument(id);
         } catch {
           saved = { ...updated, version: form.value.version + 1 };
         }
       }
-      applySaved(saved);
-      notice.value = isCreate.value ? '草稿已创建' : '草稿已保存';
+      const created = isCreate.value;
+      await applySaved(saved);
+      notice.value = created ? '草稿已创建' : '草稿已保存';
       noticeTone.value = 'success';
-      if (isCreate.value) {
+      if (created) {
         await router.replace({
           name: 'document-edit',
           params: { docType: saved.doc_type, documentId: saved.id },
@@ -268,16 +424,18 @@ export function useReceiptEditor() {
     busyAction.value = action;
     formError.value = null;
     fieldErrors.value = [];
+    warnings.value = [];
     conflict.value = false;
     try {
       const saved = await transitionDocument(form.value.id, action);
-      applySaved(saved);
+      await applySaved(saved);
       notice.value = `${ACTION_LABELS[action]}成功`;
       noticeTone.value = 'success';
       return true;
     } catch (error: unknown) {
       const described = describeError(error);
       formError.value = described.message;
+      fieldErrors.value = described.fields;
       conflict.value = described.status === 409;
       return false;
     } finally {
@@ -292,7 +450,7 @@ export function useReceiptEditor() {
     formError.value = null;
     try {
       const detail = await getDocument(form.value.id);
-      applyServer(detail);
+      await applyServer(detail);
       conflict.value = false;
       notice.value = '已重新加载服务端最新版本';
       noticeTone.value = 'info';
@@ -306,11 +464,15 @@ export function useReceiptEditor() {
    * price on the way back, so keep the values the user just entered instead of
    * forcing a blind re-entry on the next save.
    */
-  function applySaved(detail: DocumentDetail): void {
+  async function applySaved(detail: DocumentDetail): Promise<void> {
     const localLines = form.value.lines;
+    const source = detail.source_doc_id
+      ? await loadSourceDocument(detail.source_doc_id).catch(() => null)
+      : null;
     const mapped = mapDocumentToForm(detail, {
       priceMasked: priceMasked.value,
       products: products.value,
+      sourceDocument: source,
     });
     if (priceMasked.value) {
       mapped.lines = mapped.lines.map((line, index) => {
@@ -330,14 +492,23 @@ export function useReceiptEditor() {
       });
     }
     form.value = mapped;
+    warnings.value = detail.warnings ?? [];
+    if (source) {
+      sourceDocument.value = source;
+    }
   }
 
   /** Explicit reload: discard local input and show the server projection. */
-  function applyServer(detail: DocumentDetail): void {
+  async function applyServer(detail: DocumentDetail): Promise<void> {
+    const source = detail.source_doc_id
+      ? await loadSourceDocument(detail.source_doc_id).catch(() => null)
+      : null;
     form.value = mapDocumentToForm(detail, {
       priceMasked: priceMasked.value,
       products: products.value,
+      sourceDocument: source,
     });
+    warnings.value = detail.warnings ?? [];
   }
 
   function dismissNotice(): void {
@@ -346,6 +517,10 @@ export function useReceiptEditor() {
 
   function dismissConflict(): void {
     conflict.value = false;
+  }
+
+  function dismissWarnings(): void {
+    warnings.value = [];
   }
 
   function metaLabel(key: string, fallback: string): string {
@@ -361,11 +536,16 @@ export function useReceiptEditor() {
     docType,
     documentId,
     isCreate,
+    behavior,
     form,
     metadata,
     partners,
     warehouses,
     products,
+    sourceDocument,
+    sourceCandidates,
+    sourceLoading,
+    sourceError,
     loading,
     loadError,
     optionsError,
@@ -374,24 +554,35 @@ export function useReceiptEditor() {
     formError,
     validationErrors,
     fieldErrors,
+    warnings,
     notice,
     noticeTone,
     conflict,
     priceMasked,
     editable,
-    supplierOptions,
+    canCreate,
+    canEdit,
+    canApprove,
+    canVoid,
+    partnerOptions,
     warehouseOptions,
+    sourceOptions,
     title,
     subtitle,
+    sourceLabel,
     pricePolicyResource,
     load,
     setLines,
     markChanged,
+    applySourceDocument,
+    clearSource,
+    loadSourceCandidates,
     saveDraft,
     runTransition,
     reload,
     dismissNotice,
     dismissConflict,
+    dismissWarnings,
     metaLabel,
   };
 }

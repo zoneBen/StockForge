@@ -1,6 +1,7 @@
 import '../../core/permissions/permissions.dart';
+import 'document_spec.dart';
 
-/// Purchase receipt lifecycle states and their UI affordances.
+/// Document lifecycle states and their UI affordances.
 abstract final class DocumentStatus {
   static const String draft = 'DRAFT';
   static const String submitted = 'SUBMITTED';
@@ -14,13 +15,32 @@ abstract final class DocumentStatus {
     voided,
   ];
 
+  /// Status filter options shared by every M2-A document type.
+  static const List<String> statuses = <String>[
+    draft,
+    submitted,
+    approved,
+    voided,
+  ];
+
   static String label(String? status) {
     return switch (status) {
       draft => '草稿',
       submitted => '待审核',
       approved => '已审核',
       voided => '已作废',
+      'COMPLETED' => '已完成',
+      'PARTIALLY_COMPLETED' => '部分完成',
       _ => status == null || status.isEmpty ? '未知' : status,
+    };
+  }
+
+  static String fulfillmentLabel(String? status) {
+    return switch (status) {
+      'PARTIAL' => '部分履约',
+      'COMPLETE' => '全部履约',
+      'NONE' => '未履约',
+      _ => status == null || status.isEmpty ? '' : status,
     };
   }
 
@@ -45,6 +65,15 @@ abstract final class DocumentStatus {
       'void' => Perm.purchaseReceiptVoid,
       _ => Perm.purchaseReceiptView,
     };
+  }
+
+  /// Maps a state action to the doc-type permission, honouring new-vs-edit.
+  static String permissionForDoc(
+    String docType,
+    String action, {
+    required bool isNew,
+  }) {
+    return DocumentTypes.of(docType).permissionFor(action, isNew: isNew);
   }
 
   static String actionLabel(String action) {

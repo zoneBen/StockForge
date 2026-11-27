@@ -5,10 +5,11 @@ import 'package:go_router/go_router.dart';
 import '../core/auth/session_controller.dart';
 import '../features/auth/login_page.dart';
 import '../features/dashboard/dashboard_page.dart';
+import '../features/documents/document_editor_page.dart';
+import '../features/documents/documents_hub_page.dart';
+import '../features/documents/documents_list_page.dart';
 import '../features/inventory/inventory_page.dart';
 import '../features/masterdata/master_data_page.dart';
-import '../features/purchasing/purchase_receipt_editor_page.dart';
-import '../features/purchasing/purchase_receipt_list_page.dart';
 import '../features/system/settings_page.dart';
 import '../shared/widgets/app_scaffold.dart';
 
@@ -48,17 +49,27 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/documents',
             name: 'documents',
-            builder: (context, state) => const PurchaseReceiptListPage(),
+            builder: (context, state) => const DocumentsHubPage(),
           ),
           GoRoute(
-            path: '/documents/new',
+            path: '/documents/:docType',
+            name: 'documentList',
+            builder: (context, state) => DocumentsListPage(
+              docType: state.pathParameters['docType'] ?? '',
+            ),
+          ),
+          GoRoute(
+            path: '/documents/:docType/new',
             name: 'documentCreate',
-            builder: (context, state) => const PurchaseReceiptEditorPage(),
+            builder: (context, state) => DocumentEditorPage(
+              docType: state.pathParameters['docType'] ?? '',
+            ),
           ),
           GoRoute(
-            path: '/documents/:id/edit',
+            path: '/documents/:docType/:id/edit',
             name: 'documentEdit',
-            builder: (context, state) => PurchaseReceiptEditorPage(
+            builder: (context, state) => DocumentEditorPage(
+              docType: state.pathParameters['docType'] ?? '',
               documentId: state.pathParameters['id'] ?? '',
             ),
           ),

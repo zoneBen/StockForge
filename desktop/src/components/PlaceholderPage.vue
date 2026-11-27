@@ -15,7 +15,7 @@ interface Props {
 }
 
 withDefaults(defineProps<Props>(), {
-  eyebrow: 'M0 SKELETON',
+  eyebrow: 'M2-A',
 });
 </script>
 

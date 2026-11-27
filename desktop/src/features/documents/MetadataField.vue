@@ -36,12 +36,7 @@ const isPicker = computed(() =>
 const inputMode = computed(() =>
   ['decimal', 'integer'].includes(props.field.type) ? 'decimal' : 'text',
 );
-const placeholder = computed(() => {
-  if (isPicker.value) {
-    return `${props.field.label}（M0 文本占位）`;
-  }
-  return props.field.label;
-});
+const placeholder = computed(() => props.field.label);
 const textValue = computed(() =>
   props.modelValue === null || props.modelValue === undefined
     ? ''
@@ -144,12 +139,11 @@ function onBoolean(event: Event): void {
     />
 
     <span
-      v-if="!compact && (field.computed || field.visible_when || isPicker)"
+      v-if="!compact && (field.computed || field.visible_when)"
       class="metadata-field__hint"
     >
       <template v-if="field.computed">计算：{{ field.computed }}</template>
-      <template v-else-if="field.visible_when">显示条件：{{ field.visible_when }}</template>
-      <template v-else>拾取器将在 M1 接入</template>
+      <template v-else>显示条件：{{ field.visible_when }}</template>
     </span>
   </label>
 </template>

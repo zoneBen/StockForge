@@ -119,8 +119,8 @@ onMounted(async () => {
           <p class="hero-card__eyebrow">SHIFT / {{ todayIso() }}</p>
           <h2>{{ greeting }}，{{ session.displayName }}</h2>
           <p class="hero-card__lead">
-            这里将汇总待办、库存预警与今日单据。当前 M0 骨架已经打通登录、
-            能力集、元数据读取与统一请求出口。
+            这里将汇总待办、库存预警与今日单据。订单、出入库、退货、调拨与盘点
+            已接入共享单据状态机，权限、价格屏蔽与库存记账由服务端裁决。
           </p>
         </div>
         <dl class="hero-card__facts">
@@ -137,7 +137,7 @@ onMounted(async () => {
             <dd>{{ systemInfo?.tauriVersion ? 'Tauri ' + systemInfo.tauriVersion : '检测中' }}</dd>
           </div>
         </dl>
-        <span class="hero-card__stamp">M0</span>
+        <span class="hero-card__stamp">M2-A</span>
       </article>
 
       <aside class="status-card">
@@ -240,7 +240,7 @@ onMounted(async () => {
             <p class="eyebrow">CAPABILITY SNAPSHOT</p>
             <h2>当前能力</h2>
           </div>
-          <span class="tag">{{ capabilities.serverVersion || 'M0' }}</span>
+          <span class="tag">{{ capabilities.serverVersion || 'M2-A' }}</span>
         </div>
 
         <div v-if="permissionsPreview.length" class="permission-chips">

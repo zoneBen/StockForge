@@ -257,7 +257,7 @@ export async function getDocumentType(docType: string): Promise<DocumentType> {
 }
 
 /* ------------------------------------------------------------------ */
-/* Documents (M1: purchase receipts)                                  */
+/* Documents (shared M2-A document lifecycle)                         */
 /* ------------------------------------------------------------------ */
 
 export async function listDocuments(
