@@ -1,0 +1,496 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../app/theme.dart';
+import '../../core/auth/session_controller.dart';
+
+class DashboardPage extends ConsumerWidget {
+  const DashboardPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(sessionControllerProvider);
+    final capabilities = session.capabilities;
+    final roles = capabilities?.user.roles ?? const <String>[];
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+      children: [
+        _HeroCard(
+          displayName: session.displayName,
+          roles: roles,
+          scheme: scheme,
+          theme: theme,
+        ),
+        const SizedBox(height: 22),
+        _SectionTitle(title: '快捷入口', caption: 'M0 骨架'),
+        const SizedBox(height: 12),
+        GridView.count(
+          crossAxisCount: 2,
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          childAspectRatio: 1.3,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          children: [
+            _QuickActionCard(
+              icon: Icons.add_box_outlined,
+              title: '开单 / 编辑',
+              caption: '元数据驱动单据',
+              accent: scheme.primary,
+              onTap: () => context.go('/documents'),
+            ),
+            _QuickActionCard(
+              icon: Icons.inventory_2_outlined,
+              title: '库存查询',
+              caption: '库存与台账',
+              accent: scheme.tertiary,
+              onTap: () => context.go('/inventory'),
+            ),
+            _QuickActionCard(
+              icon: Icons.qr_code_scanner,
+              title: '扫码开单',
+              caption: '连续扫码录入',
+              accent: scheme.secondary,
+              badge: 'M1',
+              onTap: null,
+            ),
+            _QuickActionCard(
+              icon: Icons.tune_outlined,
+              title: '系统设置',
+              caption: '服务器与账号',
+              accent: scheme.onSurfaceVariant,
+              onTap: () => context.go('/settings'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        _CapabilityCard(
+          theme: theme,
+          scheme: scheme,
+          permissionCount: capabilities?.permissions.length ?? 0,
+          scopeCount: capabilities?.dataScopes.length ?? 0,
+          fieldPolicyCount: capabilities?.fieldPolicies.length ?? 0,
+          permissionVersion: capabilities?.permissionVersion ?? 0,
+          roles: roles,
+        ),
+        const SizedBox(height: 16),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: scheme.secondaryContainer,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(
+                    Icons.event_note_outlined,
+                    color: scheme.onSecondaryContainer,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('待办与最近单据', style: theme.textTheme.titleMedium),
+                      const SizedBox(height: 4),
+                      Text(
+                        'M1 接入 /api/v1/documents 后，这里显示待审核、待提交与最近编辑。',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _HeroCard extends StatelessWidget {
+  const _HeroCard({
+    required this.displayName,
+    required this.roles,
+    required this.scheme,
+    required this.theme,
+  });
+
+  final String displayName;
+  final List<String> roles;
+  final ColorScheme scheme;
+  final ThemeData theme;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(26),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [ForgeColors.steel, Color(0xFF22364A), ForgeColors.flowBlue],
+        ),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            right: -16,
+            bottom: -42,
+            child: Text(
+              'SF',
+              style: TextStyle(
+                fontSize: 118,
+                height: 1,
+                fontWeight: FontWeight.w900,
+                letterSpacing: -8,
+                color: Colors.white.withValues(alpha: 0.06),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(22),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.28),
+                        ),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: const Text(
+                        'M0 移动端骨架',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.6,
+                        ),
+                      ),
+                    ),
+                    const Spacer(),
+                    const Icon(
+                      Icons.bolt_outlined,
+                      color: ForgeColors.forgeOrangeSoft,
+                      size: 22,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 22),
+                Text(
+                  '你好，$displayName',
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '在手机上完成查、扫、审、快改。',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: Colors.white.withValues(alpha: 0.74),
+                  ),
+                ),
+                if (roles.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final role in roles.take(3))
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            role,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuickActionCard extends StatelessWidget {
+  const _QuickActionCard({
+    required this.icon,
+    required this.title,
+    required this.caption,
+    required this.accent,
+    this.badge,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String caption;
+  final Color accent;
+  final String? badge;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Card(
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(15),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(icon, size: 20, color: accent),
+                  ),
+                  const Spacer(),
+                  if (badge != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        badge!,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    )
+                  else
+                    Icon(
+                      Icons.arrow_outward,
+                      size: 16,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                ],
+              ),
+              const Spacer(),
+              Text(title, style: theme.textTheme.titleMedium),
+              const SizedBox(height: 2),
+              Text(
+                caption,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CapabilityCard extends StatelessWidget {
+  const _CapabilityCard({
+    required this.theme,
+    required this.scheme,
+    required this.permissionCount,
+    required this.scopeCount,
+    required this.fieldPolicyCount,
+    required this.permissionVersion,
+    required this.roles,
+  });
+
+  final ThemeData theme;
+  final ColorScheme scheme;
+  final int permissionCount;
+  final int scopeCount;
+  final int fieldPolicyCount;
+  final int permissionVersion;
+  final List<String> roles;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.verified_user_outlined,
+                  size: 20,
+                  color: scheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Text('权限概览', style: theme.textTheme.titleMedium),
+                const Spacer(),
+                Text(
+                  'v$permissionVersion',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                _Metric(
+                  label: '操作权限',
+                  value: '$permissionCount',
+                  theme: theme,
+                  scheme: scheme,
+                ),
+                _Metric(
+                  label: '数据范围',
+                  value: '$scopeCount',
+                  theme: theme,
+                  scheme: scheme,
+                ),
+                _Metric(
+                  label: '字段策略',
+                  value: '$fieldPolicyCount',
+                  theme: theme,
+                  scheme: scheme,
+                ),
+              ],
+            ),
+            if (roles.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Text(
+                '角色：${roles.join('、')}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Metric extends StatelessWidget {
+  const _Metric({
+    required this.label,
+    required this.value,
+    required this.theme,
+    required this.scheme,
+  });
+
+  final String label;
+  final String value;
+  final ThemeData theme;
+  final ColorScheme scheme;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 96,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            value,
+            style: theme.textTheme.titleLarge?.copyWith(
+              color: scheme.onSurface,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle({required this.title, required this.caption});
+
+  final String title;
+  final String caption;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text(title, style: theme.textTheme.titleMedium),
+        const SizedBox(width: 8),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 2),
+          child: Text(
+            caption,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

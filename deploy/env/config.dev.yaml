@@ -1,0 +1,36 @@
+# StockForge 本地开发配置
+# 启动方式（工作目录为 server/）：
+#   cd server && go run ./cmd/stockforge-server --config ../deploy/env/config.dev.yaml
+# 环境变量优先级高于本文件，前缀 STOCKFORGE_。
+# 相对路径以 server/ 为工作目录解析；请不要把本文件用于生产。
+
+server:
+  bind: 127.0.0.1:8080
+  public_url: http://127.0.0.1:8080
+  # 仅 Web 构建需要；桌面端 Tauri 开发端口为 1420
+  allowed_origins:
+    - http://localhost:5173
+    - http://localhost:1420
+
+database:
+  # 开发用固定口令，仅本机 MySQL；生产请使用 STOCKFORGE_DATABASE_DSN 覆盖
+  dsn: stockforge:stockforge_dev@tcp(127.0.0.1:3306)/stockforge?parseTime=true&loc=UTC&charset=utf8mb4&multiStatements=true
+  max_open: 20
+
+auth:
+  access_ttl_minutes: 30
+  refresh_ttl_days: 14
+  # 仅供本地开发；生产必须通过 STOCKFORGE_AUTH_JWT_SECRET 注入强随机值
+  jwt_secret: dev-only-not-for-production-change-me-0123456789
+
+storage:
+  root: ./data/files
+  max_upload_mb: 20
+
+print:
+  # docker compose -f deploy/docker-compose.dev.yml 启动的 headless Chromium
+  browser_url: ws://127.0.0.1:9222
+  # 中文打印字体；若为空可自动发现本机 Chrome/Edge
+  font_dir: ../deploy/fonts
+  cache_dir: ./data/pdf-cache
+  timeout_seconds: 15

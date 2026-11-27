@@ -1,0 +1,103 @@
+# StockForge Mobile (Flutter)
+
+StockForge 移动端 M0 骨架。目标平台：Android 8+ / iOS 14+。
+
+首期范围是「查、扫、审、快改」，最终覆盖全部单据编辑。M0 先打通会话、能力集、网络信封、
+元数据加载与只读编辑器预览，不包含保存/审核等业务写操作。
+
+## 环境
+
+- Flutter 3.44.x / Dart 3.12+
+- 本机 Flutter：`/d/softs/flutter_windows_3.44.5-stable/flutter/bin/flutter`
+- 不要求本地 Android SDK 或模拟器即可执行静态检查与单元/Widget 测试
+
+## 运行
+
+```bash
+cd mobile
+flutter pub get
+flutter analyze
+flutter test
+```
+
+连接服务端后启动（示例）：
+
+```bash
+flutter run --dart-define=STOCKFORGE_SERVER_URL=http://192.168.1.10:8080
+```
+
+`flutter create` 生成的 `android/`、`ios/` 平台目录保留在仓库内，未安装 Android SDK，
+因此没有构建过 APK，也没有运行模拟器。
+
+## 服务器地址配置
+
+优先级从高到低：
+
+1. 登录页的「服务器地址」输入框（保存到 `SharedPreferences` 的 `sf.server_url`）
+2. `--dart-define=STOCKFORGE_SERVER_URL=...`（`AppConfig.defaultServerUrl`）
+3. 内置默认值 `http://localhost:8080`
+
+设置页可以查看并修改服务器地址；修改后会清空当前会话并要求重新登录。
+登录页与设置页都校验 `http(s)://` 绝对地址。生产部署必须使用 HTTPS。
+
+## 目录
+
+```text
+lib/
+├── main.dart                     # SharedPreferences 注入 + 会话恢复 + runApp
+├── app/
+│   ├── app.dart                  # MaterialApp.router
+│   ├── router.dart               # go_router + 登录守卫
+│   └── theme.dart                # Material 3 设计令牌
+├── core/
+│   ├── config/app_config.dart    # 服务器地址、存储键、URL 校验
+│   ├── network/                  # dio、信封解析、401 单飞刷新、trace id
+│   ├── auth/session_controller.dart
+│   ├── storage/secure_store.dart # refresh token 安全存储
+│   ├── permissions/capabilities.dart
+│   └── utils/money.dart          # 金额字符串格式化与脱敏
+├── data/
+│   ├── models/                   # 手写 M0 模型（无 codegen）
+│   ├── meta/                     # 离线示例单据元数据
+│   └── repositories/             # 元数据 API 聚合
+├── features/
+│   ├── auth/                     # 登录页
+│   ├── dashboard/                # 工作台占位
+│   ├── documents/                # 单据列表 + 元数据驱动编辑器预览
+│   ├── inventory/                # 库存占位与字段策略示例
+│   └── system/                   # 服务器地址、账号、退出登录
+└── shared/widgets/               # 金额文本、空状态、导航壳
+```
+
+## 已实现（M0）
+
+- 登录 / 退出 / 启动时 refresh token 恢复会话
+- access token 仅存内存；refresh token 存 `flutter_secure_storage`
+- dio 拦截器：`Authorization`、`X-Trace-Id`、`Idempotency-Key`、401 单飞刷新
+- 统一解析 `{data, meta}` 与 `{error}` 信封，错误带可复制的 trace id
+- 能力集：`can()`、数据范围、字段策略（可见 / 脱敏 / 隐藏）
+- 元数据驱动单据列表与只读编辑器（表头字段、明细字段、动作、schema_version）
+- 服务端不可达时可用示例元数据预览单据结构
+- 金额按字段策略显示，使用十进制字符串格式化（不经过 double）
+
+## 尚未实现（路线图）
+
+- M1：动态字段控件、表头校验、明细列表与底部行编辑弹层
+- M1：保存草稿 / 提交 / 审核 / 作废 / 打印动作与状态机
+- M1：drift 本地草稿、3 秒自动保存、409 版本冲突处理
+- M1：库存查询、扫码（mobile_scanner）、附件上传
+- 后续：通知、生物识别、截屏保护、平板横屏布局
+- 契约稳定后用 OpenAPI 生成客户端替换 `data/models/` 下的手写模型
+
+## 测试
+
+```bash
+flutter analyze
+flutter test
+```
+
+- `test/unit/money_test.dart`：金额格式化、四舍五入、掩码
+- `test/widget/login_page_test.dart`：登录页渲染与空输入/地址格式校验
+
+注意：`android/` 与 `ios/` 目录由 `flutter create` 生成；本机未安装 Android SDK，
+未验证真机/模拟器构建。接入服务端后请按 08/09 文档补充契约测试与 integration_test。

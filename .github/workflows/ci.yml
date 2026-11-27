@@ -1,0 +1,295 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # 实际 Go 版本由 server/go.mod 决定（当前要求 1.26.10）
+  NODE_VERSION: "22"
+  PNPM_VERSION: "12"
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Go 服务端：格式、vet、单元测试、集成测试（真实 MySQL）、golangci-lint
+  # ---------------------------------------------------------------------------
+  server:
+    name: server
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0.36
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: stockforge_test
+          MYSQL_USER: stockforge
+          MYSQL_PASSWORD: stockforge
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -proot --silent"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Detect server scaffold
+        id: detect
+        run: |
+          if [ -f server/go.mod ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::server/go.mod 尚未就绪，跳过服务端作业"
+          fi
+
+      - uses: actions/setup-go@v5
+        if: steps.detect.outputs.present == 'true'
+        with:
+          go-version-file: server/go.mod
+          cache: true
+
+      - name: go mod download
+        if: steps.detect.outputs.present == 'true'
+        working-directory: server
+        run: go mod download
+
+      - name: gofmt
+        if: steps.detect.outputs.present == 'true'
+        working-directory: server
+        run: |
+          files="$(gofmt -l .)"
+          if [ -n "$files" ]; then
+            echo "以下文件需要 gofmt："
+            echo "$files"
+            exit 1
+          fi
+
+      - name: go vet
+        if: steps.detect.outputs.present == 'true'
+        working-directory: server
+        run: go vet ./...
+
+      - name: golangci-lint
+        if: steps.detect.outputs.present == 'true'
+        uses: golangci/golangci-lint-action@v6
+        with:
+          version: latest
+          working-directory: server
+          args: --timeout=5m
+
+      - name: Unit tests
+        if: steps.detect.outputs.present == 'true'
+        working-directory: server
+        env:
+          STOCKFORGE_TEST_DATABASE_DSN: "stockforge:stockforge@tcp(127.0.0.1:3306)/stockforge_test?parseTime=true&loc=UTC&charset=utf8mb4"
+          STOCKFORGE_DATABASE_DSN: "stockforge:stockforge@tcp(127.0.0.1:3306)/stockforge_test?parseTime=true&loc=UTC&charset=utf8mb4"
+        run: go test -race -coverprofile=coverage.out ./...
+
+      - name: Integration tests
+        if: steps.detect.outputs.present == 'true'
+        working-directory: server
+        env:
+          STOCKFORGE_TEST_DATABASE_DSN: "stockforge:stockforge@tcp(127.0.0.1:3306)/stockforge_test?parseTime=true&loc=UTC&charset=utf8mb4"
+          STOCKFORGE_DATABASE_DSN: "stockforge:stockforge@tcp(127.0.0.1:3306)/stockforge_test?parseTime=true&loc=UTC&charset=utf8mb4"
+        run: |
+          if [ -d test/integration ]; then
+            go test -race -tags=integration ./test/integration/...
+          else
+            echo "test/integration 尚未就绪，跳过集成测试"
+          fi
+
+  # ---------------------------------------------------------------------------
+  # 桌面端：pnpm 安装、typecheck、构建（Vue 构建，不构建 Tauri 安装包）
+  # ---------------------------------------------------------------------------
+  desktop:
+    name: desktop
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Detect desktop scaffold
+        id: detect
+        run: |
+          if [ -f desktop/package.json ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::desktop/package.json 尚未就绪，跳过桌面端作业"
+          fi
+
+      - uses: pnpm/action-setup@v4
+        if: steps.detect.outputs.present == 'true'
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        if: steps.detect.outputs.present == 'true'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Install
+        if: steps.detect.outputs.present == 'true'
+        working-directory: desktop
+        run: |
+          if [ -f pnpm-lock.yaml ]; then
+            pnpm install --frozen-lockfile
+          else
+            pnpm install --no-frozen-lockfile
+          fi
+
+      - name: Lint / typecheck / build
+        if: steps.detect.outputs.present == 'true'
+        working-directory: desktop
+        run: |
+          has_script() { node -e "process.exit(require('./package.json').scripts?.[process.argv[1]] ? 0 : 1)" "$1"; }
+          if has_script lint; then pnpm run lint; else echo "skip lint（未定义脚本）"; fi
+          if has_script typecheck; then pnpm run typecheck; else echo "skip typecheck（未定义脚本）"; fi
+          if has_script test; then pnpm run test; else echo "skip test（未定义脚本）"; fi
+          if has_script build; then pnpm run build; else echo "skip build（未定义脚本）"; fi
+
+  # ---------------------------------------------------------------------------
+  # 桌面端 Rust 核心（可选作业；失败不阻塞 M0 骨架）
+  # ---------------------------------------------------------------------------
+  desktop-rust:
+    name: desktop-rust (optional)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Detect Tauri crate
+        id: detect
+        run: |
+          if [ -f desktop/src-tauri/Cargo.toml ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::desktop/src-tauri/Cargo.toml 尚未就绪，跳过 Rust 作业"
+          fi
+
+      - name: Install Tauri system dependencies
+        if: steps.detect.outputs.present == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.detect.outputs.present == 'true'
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        if: steps.detect.outputs.present == 'true'
+        with:
+          workspaces: desktop/src-tauri -> target
+
+      - name: cargo fmt
+        if: steps.detect.outputs.present == 'true'
+        run: cargo fmt --manifest-path desktop/src-tauri/Cargo.toml --all -- --check
+
+      - name: cargo clippy
+        if: steps.detect.outputs.present == 'true'
+        run: cargo clippy --manifest-path desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
+
+      - name: cargo test
+        if: steps.detect.outputs.present == 'true'
+        run: cargo test --manifest-path desktop/src-tauri/Cargo.toml
+
+  # ---------------------------------------------------------------------------
+  # 移动端：flutter analyze + flutter test
+  # ---------------------------------------------------------------------------
+  mobile:
+    name: mobile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Detect mobile scaffold
+        id: detect
+        run: |
+          if [ -f mobile/pubspec.yaml ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::mobile/pubspec.yaml 尚未就绪，跳过移动端作业"
+          fi
+
+      - uses: subosito/flutter-action@v2
+        if: steps.detect.outputs.present == 'true'
+        with:
+          channel: stable
+          cache: true
+
+      - name: flutter pub get
+        if: steps.detect.outputs.present == 'true'
+        working-directory: mobile
+        run: flutter pub get
+
+      - name: flutter analyze
+        if: steps.detect.outputs.present == 'true'
+        working-directory: mobile
+        run: flutter analyze
+
+      - name: flutter test
+        if: steps.detect.outputs.present == 'true'
+        working-directory: mobile
+        run: |
+          if [ -d test ]; then
+            flutter test
+          else
+            echo "test/ 尚未就绪，跳过 flutter test"
+          fi
+
+  # ---------------------------------------------------------------------------
+  # 契约：错误码/元数据 Schema/OpenAPI 快照/生成物无漂移
+  # ---------------------------------------------------------------------------
+  contracts:
+    name: contracts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python deps
+        run: python -m pip install --disable-pip-version-check jsonschema
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Check contracts
+        run: bash contracts/scripts/check-contracts.sh
+
+      - name: Regenerate and verify no drift
+        run: |
+          if [ ! -f server/api/openapi.json ]; then
+            echo "server/api/openapi.json 不存在；跳过生成物漂移检查（M0 骨架）"
+            exit 0
+          fi
+          if [ -f desktop/src/api/schema.d.ts ]; then
+            bash contracts/scripts/gen-contracts.sh
+          else
+            echo "::warning::desktop/src/api/schema.d.ts 尚未生成/提交；仅校验 OpenAPI 快照"
+            GEN_TS=0 GEN_DART=0 bash contracts/scripts/gen-contracts.sh
+          fi
+          changed="$(git status --porcelain -- contracts desktop/src/api mobile/lib/api)"
+          if [ -n "$changed" ]; then
+            echo "::error::契约生成物存在漂移，请执行 make contracts 并提交："
+            echo "$changed"
+            exit 1
+          fi

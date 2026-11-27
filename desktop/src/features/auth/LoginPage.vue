@@ -1,0 +1,521 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { Alert, Button, Input } from 'ant-design-vue';
+import { useSessionStore } from '@/stores/session';
+import { errorMessage } from '@/api/client';
+import { isTauriRuntime } from '@/api/transport';
+
+const route = useRoute();
+const router = useRouter();
+const session = useSessionStore();
+
+const serverUrl = ref(session.serverUrl || 'http://127.0.0.1:8080');
+const username = ref('');
+const password = ref('');
+const localError = ref<string | null>(null);
+
+const displayError = computed(() => localError.value ?? session.error);
+const isSubmitting = computed(() => session.submitting);
+const runtimeLabel = computed(() =>
+  isTauriRuntime() ? 'Tauri secure runtime' : 'Browser dev fallback',
+);
+const redirectTarget = computed(() => {
+  const redirect = route.query.redirect;
+  if (typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//')) {
+    return redirect;
+  }
+  return '/dashboard';
+});
+
+watch([serverUrl, username, password], () => {
+  localError.value = null;
+  session.clearError();
+});
+
+async function submit(): Promise<void> {
+  localError.value = null;
+
+  if (!serverUrl.value.trim()) {
+    localError.value = '请填写服务器地址';
+    return;
+  }
+  if (!username.value.trim()) {
+    localError.value = '请输入账号';
+    return;
+  }
+  if (!password.value) {
+    localError.value = '请输入密码';
+    return;
+  }
+
+  try {
+    await session.login(serverUrl.value, username.value, password.value);
+    password.value = '';
+    await router.replace(redirectTarget.value);
+  } catch (loginError: unknown) {
+    localError.value = errorMessage(loginError);
+  }
+}
+</script>
+
+<template>
+  <div class="login">
+    <section class="login-manifesto" aria-label="StockForge 简介">
+      <div class="manifesto-top">
+        <span class="brand-mark">SF</span>
+        <span class="manifesto-kicker">STOCKFORGE / DESKTOP CLIENT</span>
+      </div>
+
+      <div class="manifesto-copy">
+        <p class="manifesto-index">M0 — FOUNDATION</p>
+        <h1>
+          把订单、库存与生产，
+          <em>锻进同一条流。</em>
+        </h1>
+        <p class="manifesto-lead">
+          一套元数据驱动的进销存工作台。桌面端只负责呈现与编排，
+          权限、价格屏蔽与业务真相始终由服务端裁决。
+        </p>
+      </div>
+
+      <ol class="manifesto-points">
+        <li>
+          <span>01</span>
+          <div>
+            <strong>元数据驱动</strong>
+            <p>表头、明细、动作与字段策略由 document-type 下发。</p>
+          </div>
+        </li>
+        <li>
+          <span>02</span>
+          <div>
+            <strong>令牌不落 WebView</strong>
+            <p>Refresh token 写入系统钥匙串，仅在 Rust 内存中换取短期凭证。</p>
+          </div>
+        </li>
+        <li>
+          <span>03</span>
+          <div>
+            <strong>单一 HTTP 出口</strong>
+            <p>请求统一经 IPC 代理，错误、幂等键与刷新逻辑集中处理。</p>
+          </div>
+        </li>
+      </ol>
+
+      <div class="manifesto-foot">
+        <span class="live-dot" />
+        <span>{{ runtimeLabel }}</span>
+        <span class="manifesto-foot__version">Tauri 2 · Vue 3.5 · Rust</span>
+      </div>
+    </section>
+
+    <main class="login-panel">
+      <div class="login-card">
+        <div class="login-card__head">
+          <p class="eyebrow">SECURE SIGN-IN</p>
+          <h2>登录工作空间</h2>
+          <p>使用服务端分配的账号进入。首次连接请先确认 API 地址。</p>
+        </div>
+
+        <form class="login-form" novalidate @submit.prevent="submit">
+          <div class="field">
+            <label for="server-url">服务器地址</label>
+            <Input
+              id="server-url"
+              v-model:value="serverUrl"
+              size="large"
+              placeholder="http://127.0.0.1:8080"
+              autocomplete="url"
+              :disabled="isSubmitting"
+            />
+            <span class="field__hint">支持反向代理子路径；末尾的 /api/v1 可省略。</span>
+          </div>
+
+          <div class="field-grid">
+            <div class="field">
+              <label for="username">账号</label>
+              <Input
+                id="username"
+                v-model:value="username"
+                size="large"
+                placeholder="用户名"
+                autocomplete="username"
+                :disabled="isSubmitting"
+              />
+            </div>
+            <div class="field">
+              <label for="password">密码</label>
+              <Input
+                id="password"
+                v-model:value="password"
+                type="password"
+                size="large"
+                placeholder="密码"
+                autocomplete="current-password"
+                :disabled="isSubmitting"
+                @press-enter="submit"
+              />
+            </div>
+          </div>
+
+          <Alert
+            v-if="displayError"
+            class="login-alert"
+            type="error"
+            :message="displayError"
+            :show-icon="false"
+          />
+
+          <Button
+            type="primary"
+            html-type="submit"
+            size="large"
+            block
+            :loading="isSubmitting"
+          >
+            {{ isSubmitting ? '正在建立安全会话…' : '进入 StockForge' }}
+          </Button>
+        </form>
+
+        <div class="login-meta">
+          <div>
+            <span class="tag">API</span>
+            <span>{{ serverUrl || '等待配置' }}</span>
+          </div>
+          <p>
+            桌面版不会把刷新令牌写入 localStorage。浏览器模式仅用于界面联调，
+            刷新页面后需要重新登录。
+          </p>
+        </div>
+      </div>
+
+      <footer class="login-footer">
+        <span>STOCKFORGE ERP · M0 SKELETON</span>
+        <span>权限最终以服务端为准</span>
+      </footer>
+    </main>
+  </div>
+</template>
+
+<style scoped>
+.login {
+  display: grid;
+  min-height: 100vh;
+  grid-template-columns: minmax(0, 1.08fr) minmax(460px, 0.92fr);
+}
+
+.login-manifesto {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: clamp(30px, 4vw, 58px);
+  background:
+    radial-gradient(circle at 85% 8%, rgba(228, 87, 46, 0.3), transparent 25rem),
+    linear-gradient(145deg, #25313b 0%, #202931 55%, #171f26 100%);
+  color: var(--ink-inverse);
+}
+
+.login-manifesto::before {
+  position: absolute;
+  top: 0;
+  right: 9%;
+  width: 1px;
+  height: 100%;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    rgba(247, 243, 234, 0.16) 20%,
+    rgba(247, 243, 234, 0.04) 75%,
+    transparent
+  );
+  content: '';
+}
+
+.login-manifesto::after {
+  position: absolute;
+  right: -9rem;
+  bottom: -9rem;
+  width: 30rem;
+  height: 30rem;
+  border: 1px solid rgba(228, 87, 46, 0.32);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 4rem rgba(228, 87, 46, 0.04),
+    0 0 0 9rem rgba(228, 87, 46, 0.025);
+  content: '';
+  pointer-events: none;
+}
+
+.manifesto-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.brand-mark {
+  display: grid;
+  width: 43px;
+  height: 43px;
+  border-radius: 10px 10px 10px 2px;
+  background: var(--forge-orange);
+  color: var(--paper);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: -0.06em;
+  place-items: center;
+}
+
+.manifesto-kicker {
+  color: rgba(247, 243, 234, 0.48);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.17em;
+}
+
+.manifesto-copy {
+  max-width: 630px;
+  margin: auto 0;
+  padding: 54px 0;
+}
+
+.manifesto-index {
+  margin: 0 0 18px;
+  color: var(--forge-orange-soft);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.17em;
+}
+
+.manifesto-copy h1 {
+  margin: 0;
+  color: var(--ink-inverse);
+  font-family: var(--font-editorial);
+  font-size: clamp(2.6rem, 3.4vw + 1rem, 5.4rem);
+  font-weight: 500;
+  letter-spacing: -0.055em;
+  line-height: 1.08;
+}
+
+.manifesto-copy h1 em {
+  display: block;
+  color: var(--forge-orange);
+  font-style: normal;
+}
+
+.manifesto-lead {
+  max-width: 50ch;
+  margin: 26px 0 0;
+  color: rgba(247, 243, 234, 0.6);
+  font-size: 0.94rem;
+  line-height: 1.8;
+}
+
+.manifesto-points {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line-inverse);
+  list-style: none;
+}
+
+.manifesto-points li {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 12px;
+  padding: 15px 0;
+  border-bottom: 1px solid var(--line-inverse);
+}
+
+.manifesto-points li > span {
+  color: var(--forge-orange);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  padding-top: 4px;
+}
+
+.manifesto-points strong {
+  color: var(--ink-inverse);
+  font-size: 0.83rem;
+  font-weight: 640;
+}
+
+.manifesto-points p {
+  margin: 4px 0 0;
+  color: rgba(247, 243, 234, 0.44);
+  font-size: 0.74rem;
+  line-height: 1.6;
+}
+
+.manifesto-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: rgba(247, 243, 234, 0.4);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.07em;
+}
+
+.live-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--forge-orange);
+  box-shadow: 0 0 0 3px rgba(228, 87, 46, 0.14);
+}
+
+.manifesto-foot__version {
+  margin-left: auto;
+}
+
+.login-panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(24px, 4vw, 64px);
+}
+
+.login-card {
+  width: min(470px, 100%);
+  margin: 0 auto;
+  padding: clamp(26px, 3vw, 40px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl) var(--radius-xl) var(--radius-xl) 4px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.login-card__head h2 {
+  margin: 8px 0 6px;
+  color: var(--ink-strong);
+  font-size: 1.7rem;
+  font-weight: 720;
+  letter-spacing: -0.04em;
+}
+
+.login-card__head > p:last-child {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 0.84rem;
+  line-height: 1.65;
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-top: 28px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.field label {
+  color: var(--ink-muted);
+  font-size: 0.74rem;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+}
+
+.field__hint {
+  color: var(--ink-faint);
+  font-size: 0.67rem;
+  line-height: 1.4;
+}
+
+.field-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.login-alert {
+  border-radius: var(--radius-sm);
+}
+
+.login-meta {
+  margin-top: 26px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.login-meta > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  white-space: nowrap;
+}
+
+.login-meta p {
+  margin: 12px 0 0;
+  color: var(--ink-faint);
+  font-size: 0.68rem;
+  line-height: 1.65;
+}
+
+.login-footer {
+  display: flex;
+  width: min(470px, 100%);
+  justify-content: space-between;
+  gap: 12px;
+  margin: 24px auto 0;
+  color: var(--ink-faint);
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  letter-spacing: 0.06em;
+}
+
+@media (max-width: 1020px) {
+  .login {
+    grid-template-columns: 1fr;
+  }
+
+  .login-manifesto {
+    min-height: auto;
+    padding: 28px;
+  }
+
+  .manifesto-copy {
+    margin: 42px 0 34px;
+    padding: 0;
+  }
+
+  .manifesto-copy h1 {
+    font-size: clamp(2.1rem, 7vw, 3.3rem);
+  }
+
+  .manifesto-points,
+  .manifesto-foot {
+    display: none;
+  }
+
+  .login-panel {
+    padding: 26px 18px 40px;
+  }
+}
+
+@media (max-width: 560px) {
+  .field-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .login-card {
+    padding: 24px 18px;
+  }
+
+  .login-footer {
+    flex-direction: column;
+  }
+}
+</style>

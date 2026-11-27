@@ -1,0 +1,33 @@
+//! StockForge desktop core.
+//!
+//! Rust tooling is not installed in the current development environment; this
+//! crate is written to be reviewed and then compiled elsewhere with:
+//! `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`.
+
+mod auth;
+mod commands;
+mod http;
+mod keychain;
+mod state;
+
+use tauri::Manager;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .setup(|app| {
+            let client = state::ClientState::new().map_err(|error| error.to_string())?;
+            app.manage(client);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::auth::auth_login,
+            commands::auth::auth_logout,
+            commands::auth::auth_status,
+            commands::auth::auth_refresh,
+            commands::api::api_request,
+            commands::system::system_info,
+        ])
+        .run(tauri::generate_context!())
+        .expect("failed to run StockForge desktop application");
+}

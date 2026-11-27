@@ -1,0 +1,39 @@
+server:
+  bind: 127.0.0.1:8080
+  public_url: http://127.0.0.1:8080
+  allowed_origins:
+    - http://localhost:1420
+    - http://127.0.0.1:1420
+  read_timeout_seconds: 30
+  write_timeout_seconds: 60
+  idle_timeout_seconds: 120
+  shutdown_timeout_seconds: 15
+
+database:
+  # Required at runtime. Keep credentials in STOCKFORGE_DATABASE_DSN, not here.
+  # Example: stockforge:change_me@tcp(127.0.0.1:3306)/stockforge?parseTime=true&loc=UTC&time_zone=%27%2B00%3A00%27
+  dsn: ""
+  max_open: 20
+  max_idle: 5
+  conn_max_lifetime: 30m
+
+auth:
+  # Required at runtime; must be at least 32 characters.
+  # Set STOCKFORGE_AUTH_JWT_SECRET instead of committing a secret.
+  jwt_secret: ""
+  issuer: stockforge
+  access_ttl_minutes: 30
+  refresh_ttl_days: 14
+
+log:
+  level: info
+  format: json
+
+idgen:
+  node: 1
+
+app:
+  server_version: 0.1.0
+  min_client_versions:
+    desktop: 0.1.0
+    mobile: 0.1.0

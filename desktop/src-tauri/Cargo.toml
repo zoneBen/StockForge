@@ -1,0 +1,31 @@
+[package]
+name = "stockforge"
+version = "0.1.0"
+description = "StockForge desktop shell"
+authors = ["StockForge"]
+edition = "2021"
+rust-version = "1.90"
+
+[lib]
+name = "stockforge_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# NOTE: Rust is not installed in the current development environment. This
+# manifest and the Rust sources are reviewed by hand and must be compiled on a
+# machine with the stable Rust toolchain before a Tauri build is trusted.
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["sync", "rt", "time"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+keyring = { version = "3", features = [
+    "apple-native",
+    "windows-native",
+    "linux-native-sync-persistent",
+    "crypto-rust",
+] }
+thiserror = "2"

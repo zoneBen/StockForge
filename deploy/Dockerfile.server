@@ -1,0 +1,70 @@
+# syntax=docker/dockerfile:1
+#
+# StockForge Go 服务端镜像
+# 构建上下文必须是仓库根目录：
+#   docker build -f deploy/Dockerfile.server -t stockforge/server .
+#
+# 设计取舍：
+# - 静态编译（CGO_ENABLED=0），运行时不需要 libc 版本匹配；
+# - 不在服务端镜像内安装 Chromium：PDF 由 chromedp/headless-shell sidecar 渲染；
+# - 运行用户为固定 UID/GID 10001，非 root；
+# - 配置由 deploy/env/config.example.yaml 提供，运行时用 STOCKFORGE_* 环境变量覆盖。
+
+ARG GO_VERSION=1.27
+FROM golang:${GO_VERSION}-bookworm AS build
+
+WORKDIR /src
+ENV CGO_ENABLED=0
+
+# 直接复制 module 与源码：骨架阶段 go.sum 可能尚未生成，避免 COPY go.sum* 失败。
+COPY server/ ./
+RUN --mount=type=cache,target=/go/pkg/mod \
+    go mod download
+
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    go build -trimpath -ldflags="-s -w" -o /out/stockforge-server ./cmd/stockforge-server
+
+# 可选资源收集：目录不存在时也能构建
+RUN mkdir -p /out/share/templates /out/migrations && \
+    if [ -d templates ]; then cp -a templates/. /out/share/templates/; fi && \
+    if [ -d db/migrations ]; then cp -a db/migrations/. /out/migrations/; fi
+
+
+FROM debian:bookworm-slim AS runtime
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends ca-certificates tzdata curl && \
+    rm -rf /var/lib/apt/lists/*
+
+RUN groupadd --system --gid 10001 stockforge && \
+    useradd --system --uid 10001 --gid stockforge \
+      --home-dir /opt/apps/stockforge --shell /usr/sbin/nologin stockforge
+
+ENV STOCKFORGE_ENV=production \
+    TZ=UTC
+
+WORKDIR /opt/apps/stockforge
+
+COPY --from=build /out/stockforge-server /opt/apps/stockforge/bin/stockforge-server
+COPY deploy/env/config.example.yaml /opt/apps/stockforge/etc/config.yaml
+COPY deploy/fonts/ /opt/apps/stockforge/share/fonts/
+COPY --from=build /out/share/templates/ /opt/apps/stockforge/share/templates/
+COPY --from=build /out/migrations/ /opt/apps/stockforge/migrations/
+
+RUN mkdir -p data/files data/pdf-cache logs share/fonts share/templates && \
+    chown -R 10001:10001 data logs share etc && \
+    chmod 0750 data logs && \
+    chmod 0640 etc/config.yaml
+
+USER 10001:10001
+
+EXPOSE 8080
+
+VOLUME ["/opt/apps/stockforge/data", "/opt/apps/stockforge/logs"]
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:8080/healthz || exit 1
+
+ENTRYPOINT ["/opt/apps/stockforge/bin/stockforge-server"]
+CMD ["--config", "/opt/apps/stockforge/etc/config.yaml"]

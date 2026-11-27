@@ -1,0 +1,37 @@
+* text=auto
+
+# 跨平台脚本与配置统一 LF，避免 Linux 安装包/容器出现 \r
+*.sh                text eol=lf
+*.go                text eol=lf
+*.sql               text eol=lf
+*.yml               text eol=lf
+*.yaml              text eol=lf
+*.md                text eol=lf
+*.json              text eol=lf
+*.dart              text eol=lf
+*.ts                text eol=lf
+*.vue               text eol=lf
+Dockerfile*         text eol=lf
+Makefile            text eol=lf
+*.service           text eol=lf
+*.conf              text eol=lf
+
+# Windows 脚本保持 CRLF
+*.bat               text eol=crlf
+*.cmd               text eol=crlf
+*.ps1               text eol=crlf
+
+# 二进制
+*.png               binary
+*.jpg               binary
+*.jpeg              binary
+*.gif               binary
+*.ico               binary
+*.icns              binary
+*.zip               binary
+*.gz                binary
+*.pdf               binary
+*.ttf               binary
+*.otf               binary
+*.woff              binary
+*.woff2             binary

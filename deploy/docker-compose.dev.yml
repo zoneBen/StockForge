@@ -1,0 +1,62 @@
+# StockForge 开发环境基础服务
+# 仅启动 MySQL 与 headless Chromium；服务端/桌面端/移动端在本机运行。
+#
+#   cp deploy/env/.env.example deploy/env/.env
+#   docker compose --env-file deploy/env/.env -f deploy/docker-compose.dev.yml up -d
+#
+# 端口只绑定 127.0.0.1，避免暴露到局域网。
+
+name: stockforge-dev
+
+services:
+  mysql:
+    image: mysql:8.0.36
+    container_name: stockforge-mysql-dev
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --transaction-isolation=READ-COMMITTED
+      - --binlog-format=ROW
+      - --max-connections=200
+      - --innodb-buffer-pool-size=512M
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请先复制 deploy/env/.env.example 为 deploy/env/.env 并设置 MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-stockforge}
+      MYSQL_USER: ${MYSQL_USER:-stockforge}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?请在 deploy/env/.env 设置 MYSQL_PASSWORD}
+      TZ: ${TZ:-UTC}
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - mysql-dev-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  chromium:
+    # HTML -> PDF 渲染 sidecar；开发时 print.browser_url=ws://127.0.0.1:9222
+    image: chromedp/headless-shell:latest
+    container_name: stockforge-chromium-dev
+    restart: unless-stopped
+    command:
+      - --no-sandbox
+      - --disable-gpu
+      - --disable-dev-shm-usage
+      - --remote-debugging-address=0.0.0.0
+      - --remote-debugging-port=9222
+    ports:
+      - "127.0.0.1:9222:9222"
+    shm_size: "1gb"
+    healthcheck:
+      test: ["CMD-SHELL", "timeout 2 bash -c '</dev/tcp/127.0.0.1/9222'"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  mysql-dev-data:

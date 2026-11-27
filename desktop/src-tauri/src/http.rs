@@ -1,0 +1,260 @@
+use std::collections::HashMap;
+use std::fmt;
+use std::time::Duration;
+
+use reqwest::{Method, StatusCode};
+use serde::Serialize;
+use serde_json::Value;
+
+use crate::state::ClientState;
+
+pub type ClientResult<T> = Result<T, ClientError>;
+
+/// Structured error returned to the WebView. Never contains tokens or raw
+/// sensitive response bodies.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClientError {
+    pub code: String,
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trace_id: Option<String>,
+    pub retryable: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub details: Option<Value>,
+}
+
+impl ClientError {
+    pub fn new(code: impl Into<String>, message: impl Into<String>) -> Self {
+        Self {
+            code: code.into(),
+            message: message.into(),
+            trace_id: None,
+            retryable: false,
+            status: None,
+            details: None,
+        }
+    }
+
+    pub fn with_status(mut self, status: StatusCode) -> Self {
+        self.status = Some(status.as_u16());
+        self
+    }
+
+    pub fn validation(message: impl Into<String>) -> Self {
+        Self::new("VALIDATION_FAILED", message)
+    }
+
+    pub fn unauthorized() -> Self {
+        Self::new("UNAUTHORIZED", "登录状态已失效，请重新登录").with_status(StatusCode::UNAUTHORIZED)
+    }
+}
+
+impl fmt::Display for ClientError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}: {}", self.code, self.message)
+    }
+}
+
+impl std::error::Error for ClientError {}
+
+/// Proxies one REST call through Rust. Only relative `/api/...` paths are
+/// accepted; handlers cannot turn this into an arbitrary URL fetch.
+pub async fn request(
+    state: &ClientState,
+    method: &str,
+    path: &str,
+    body: Option<Value>,
+    query: Option<HashMap<String, String>>,
+    idempotency_key: Option<String>,
+    access_token: Option<String>,
+) -> ClientResult<Value> {
+    validate_path(path)?;
+
+    let http_method = Method::from_bytes(method.trim().to_ascii_uppercase().as_bytes())
+        .map_err(|_| ClientError::validation("不支持的 HTTP 方法"))?;
+    let supported = http_method == Method::GET
+        || http_method == Method::POST
+        || http_method == Method::PUT
+        || http_method == Method::PATCH
+        || http_method == Method::DELETE;
+    if !supported {
+        return Err(ClientError::validation("不支持的 HTTP 方法"));
+    }
+
+    let base_url = state.base_url()?;
+    let url = format!("{base_url}{path}");
+    let attempts = if http_method == Method::GET { 2 } else { 1 };
+    let mut last_error: Option<ClientError> = None;
+
+    for attempt in 0..attempts {
+        match send_once(
+            state,
+            &http_method,
+            &url,
+            &body,
+            &query,
+            &idempotency_key,
+            &access_token,
+        )
+        .await
+        {
+            Ok(value) => return Ok(value),
+            Err(error) => {
+                let can_retry = attempt + 1 < attempts && error.retryable;
+                last_error = Some(error);
+                if !can_retry {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(180)).await;
+            }
+        }
+    }
+
+    Err(last_error.unwrap_or_else(|| ClientError::new("NETWORK_ERROR", "网络请求失败")))
+}
+
+async fn send_once(
+    state: &ClientState,
+    method: &Method,
+    url: &str,
+    body: &Option<Value>,
+    query: &Option<HashMap<String, String>>,
+    idempotency_key: &Option<String>,
+    access_token: &Option<String>,
+) -> ClientResult<Value> {
+    let mut builder = state
+        .http
+        .request(method.clone(), url)
+        .header(reqwest::header::ACCEPT, "application/json")
+        .header("X-Client", "stockforge-desktop");
+
+    if let Some(token) = access_token.as_deref() {
+        builder = builder.bearer_auth(token);
+    }
+    if let Some(key) = idempotency_key.as_deref() {
+        builder = builder.header("Idempotency-Key", key);
+    }
+    if let Some(params) = query.as_ref() {
+        builder = builder.query(params);
+    }
+    if let Some(payload) = body.as_ref() {
+        builder = builder.json(payload);
+    }
+
+    let response = builder.send().await.map_err(transport_failure)?;
+    let status = response.status();
+    let text = response.text().await.map_err(|error| {
+        let mut failure = transport_failure(error);
+        failure.retryable = true;
+        failure
+    })?;
+
+    if status.is_success() {
+        if text.trim().is_empty() {
+            return Ok(Value::Null);
+        }
+        return serde_json::from_str(&text).map_err(|_| {
+            ClientError::new("INVALID_RESPONSE", "服务器返回了无法解析的响应")
+                .with_status(status)
+        });
+    }
+
+    let payload = serde_json::from_str::<Value>(&text).unwrap_or(Value::Null);
+    Err(error_from_response(status, payload))
+}
+
+fn validate_path(path: &str) -> ClientResult<()> {
+    let invalid = !path.starts_with("/api/")
+        || path.starts_with("//")
+        || path.contains("://")
+        || path.contains('\\')
+        || path.contains('?')
+        || path.contains('#')
+        || path.chars().any(char::is_whitespace)
+        || path.chars().any(char::is_control);
+
+    if invalid {
+        return Err(ClientError::validation("非法 API 路径"));
+    }
+    Ok(())
+}
+
+fn transport_failure(error: reqwest::Error) -> ClientError {
+    let message = if error.is_timeout() {
+        "请求超时，请检查服务器状态"
+    } else if error.is_connect() {
+        "无法连接服务器，请检查地址与网络"
+    } else {
+        "网络请求失败"
+    };
+    let mut failure = ClientError::new("NETWORK_ERROR", message);
+    failure.retryable = true;
+    failure
+}
+
+fn error_from_response(status: StatusCode, payload: Value) -> ClientError {
+    let error_object = payload.get("error").cloned().unwrap_or(Value::Null);
+    let fallback = default_error(status);
+
+    let code = error_object
+        .get("code")
+        .and_then(Value::as_str)
+        .unwrap_or(fallback.0)
+        .to_string();
+    let message = error_object
+        .get("message")
+        .and_then(Value::as_str)
+        .unwrap_or(fallback.1)
+        .to_string();
+    let trace_id = error_object
+        .get("trace_id")
+        .or_else(|| payload.get("meta").and_then(|meta| meta.get("trace_id")))
+        .and_then(Value::as_str)
+        .map(ToString::to_string);
+    let details = error_object.get("details").cloned();
+
+    ClientError {
+        code,
+        message,
+        trace_id,
+        retryable: status == StatusCode::TOO_MANY_REQUESTS || status.is_server_error(),
+        status: Some(status.as_u16()),
+        details,
+    }
+}
+
+fn default_error(status: StatusCode) -> (&'static str, &'static str) {
+    match status.as_u16() {
+        400 | 422 => ("VALIDATION_FAILED", "请求参数不合法"),
+        401 => ("UNAUTHORIZED", "登录状态已失效，请重新登录"),
+        403 => ("FORBIDDEN", "没有执行该操作的权限"),
+        404 => ("NOT_FOUND", "请求的资源不存在或超出数据范围"),
+        409 => ("CONFLICT", "数据已被修改，请刷新后重试"),
+        429 => ("RATE_LIMITED", "操作过于频繁，请稍后再试"),
+        500..=599 => ("INTERNAL", "服务器内部错误，请稍后重试"),
+        _ => ("HTTP_ERROR", "请求失败"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_path;
+
+    #[test]
+    fn rejects_absolute_urls() {
+        assert!(validate_path("https://example.com/api/v1/me").is_err());
+    }
+
+    #[test]
+    fn rejects_query_in_path() {
+        assert!(validate_path("/api/v1/me?debug=1").is_err());
+    }
+
+    #[test]
+    fn accepts_api_paths() {
+        assert!(validate_path("/api/v1/me/capabilities").is_ok());
+    }
+}

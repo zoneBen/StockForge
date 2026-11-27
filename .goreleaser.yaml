@@ -1,0 +1,231 @@
+# StockForge 服务端发布配置（GoReleaser v2）
+# 触发：tag v* 或 GitHub Actions workflow_dispatch（见 .github/workflows/release.yml）
+# 产物：linux amd64/arm64/armv7 deb、linux amd64/arm64 rpm、tar.gz、windows amd64 zip
+# 服务端使用 CGO_ENABLED=0 静态编译，兼容 CentOS 7 glibc。
+version: 2
+
+project_name: stockforge-server
+
+dist: dist
+
+builds:
+  # 每个平台独立 build id，便于精确控制 deb（含 armv7）与 rpm（不含 armv7）
+  - id: server-linux-windows-amd64
+    dir: server
+    main: ./cmd/stockforge-server
+    binary: stockforge-server
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X main.version={{ .Version }}
+      - -X main.commit={{ .Commit }}
+      - -X main.date={{ .Date }}
+    goos:
+      - linux
+      - windows
+    goarch:
+      - amd64
+
+  - id: server-linux-arm64
+    dir: server
+    main: ./cmd/stockforge-server
+    binary: stockforge-server
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X main.version={{ .Version }}
+      - -X main.commit={{ .Commit }}
+      - -X main.date={{ .Date }}
+    goos:
+      - linux
+    goarch:
+      - arm64
+
+  - id: server-linux-armv7
+    dir: server
+    main: ./cmd/stockforge-server
+    binary: stockforge-server
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X main.version={{ .Version }}
+      - -X main.commit={{ .Commit }}
+      - -X main.date={{ .Date }}
+    goos:
+      - linux
+    goarch:
+      - arm
+    goarm:
+      - "7"
+
+archives:
+  - id: stockforge-server
+    ids:
+      - server-linux-windows-amd64
+      - server-linux-arm64
+      - server-linux-armv7
+    formats:
+      - tar.gz
+    name_template: '{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ if eq .Arch "arm" }}armv7{{ else }}{{ .Arch }}{{ end }}'
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    files:
+      - src: deploy/packaging/tar/install.sh
+        dst: install.sh
+        info:
+          mode: 0755
+      - src: deploy/packaging/tar/uninstall.sh
+        dst: uninstall.sh
+        info:
+          mode: 0755
+      - src: deploy/systemd/stockforge-server.service
+        dst: systemd/stockforge-server.service
+      - src: deploy/env/config.example.yaml
+        dst: etc/config.yaml
+      - src: deploy/scripts/backup.sh
+        dst: scripts/backup.sh
+        info:
+          mode: 0755
+      - src: deploy/scripts/restore.sh
+        dst: scripts/restore.sh
+        info:
+          mode: 0755
+      - src: deploy/scripts/healthcheck.sh
+        dst: scripts/healthcheck.sh
+        info:
+          mode: 0755
+      # 迁移随包分发（服务端使用 embed，安装脚本放入 share/migrations 供运维参考）
+      - src: server/db/migrations/*
+        dst: migrations
+      # 内置打印模板位于 server/templates；该目录建立后再加入：
+      # - src: server/templates/*
+      #   dst: share/templates
+      # 字体不随仓库分发；占位 README 会进入包内，生产需自行放入 Noto CJK
+      - src: deploy/fonts/*
+        dst: share/fonts
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+
+nfpms:
+  # deb：amd64 / arm64 / armv7（Ubuntu 18+）
+  - id: stockforge-server-deb
+    package_name: stockforge-server
+    ids:
+      - server-linux-windows-amd64
+      - server-linux-arm64
+      - server-linux-armv7
+    formats:
+      - deb
+    bindir: /opt/apps/stockforge/bin
+    vendor: StockForge
+    homepage: https://example.com/stockforge
+    maintainer: StockForge <maintainers@stockforge.local>
+    description: |-
+      StockForge ERP server (Go).
+      轻量 ERP 服务端：采购、库存、BOM/轻生产、销售、财务、合同与单据打印。
+    license: Proprietary
+    contents:
+      - src: deploy/systemd/stockforge-server.service
+        dst: /etc/systemd/system/stockforge-server.service
+      - src: deploy/env/config.example.yaml
+        dst: /opt/apps/stockforge/etc/config.yaml
+        type: config|noreplace
+      - src: deploy/scripts/backup.sh
+        dst: /opt/apps/stockforge/scripts/backup.sh
+      - src: deploy/scripts/restore.sh
+        dst: /opt/apps/stockforge/scripts/restore.sh
+      - src: deploy/scripts/healthcheck.sh
+        dst: /opt/apps/stockforge/scripts/healthcheck.sh
+      - dst: /opt/apps/stockforge/data
+        type: dir
+      - dst: /opt/apps/stockforge/data/files
+        type: dir
+      - dst: /opt/apps/stockforge/data/pdf-cache
+        type: dir
+      - dst: /opt/apps/stockforge/logs
+        type: dir
+      - dst: /opt/apps/stockforge/share/fonts
+        type: dir
+      - dst: /opt/apps/stockforge/share/templates
+        type: dir
+    scripts:
+      postinstall: deploy/packaging/scripts/postinstall.sh
+      preremove: deploy/packaging/scripts/preremove.sh
+
+  # rpm：amd64 / arm64（CentOS 7+）
+  - id: stockforge-server-rpm
+    package_name: stockforge-server
+    ids:
+      - server-linux-windows-amd64
+      - server-linux-arm64
+    formats:
+      - rpm
+    bindir: /opt/apps/stockforge/bin
+    vendor: StockForge
+    homepage: https://example.com/stockforge
+    maintainer: StockForge <maintainers@stockforge.local>
+    description: |-
+      StockForge ERP server (Go).
+      轻量 ERP 服务端：采购、库存、BOM/轻生产、销售、财务、合同与单据打印。
+    license: Proprietary
+    contents:
+      - src: deploy/systemd/stockforge-server.service
+        dst: /etc/systemd/system/stockforge-server.service
+      - src: deploy/env/config.example.yaml
+        dst: /opt/apps/stockforge/etc/config.yaml
+        type: config|noreplace
+      - src: deploy/scripts/backup.sh
+        dst: /opt/apps/stockforge/scripts/backup.sh
+      - src: deploy/scripts/restore.sh
+        dst: /opt/apps/stockforge/scripts/restore.sh
+      - src: deploy/scripts/healthcheck.sh
+        dst: /opt/apps/stockforge/scripts/healthcheck.sh
+      - dst: /opt/apps/stockforge/data
+        type: dir
+      - dst: /opt/apps/stockforge/data/files
+        type: dir
+      - dst: /opt/apps/stockforge/data/pdf-cache
+        type: dir
+      - dst: /opt/apps/stockforge/logs
+        type: dir
+      - dst: /opt/apps/stockforge/share/fonts
+        type: dir
+      - dst: /opt/apps/stockforge/share/templates
+        type: dir
+    scripts:
+      postinstall: deploy/packaging/scripts/postinstall.sh
+      preremove: deploy/packaging/scripts/preremove.sh
+
+release:
+  draft: false
+  prerelease: auto
+  footer: |
+    ## 安装
+    - deb：`sudo dpkg -i stockforge-server_<version>_<arch>.deb`
+    - rpm：`sudo rpm -ivh stockforge-server-<version>.<arch>.rpm`
+    - tar.gz：解压后 `sudo ./install.sh`；卸载 `sudo ./uninstall.sh [--purge]`
+    - 校验和见 `checksums.txt`。

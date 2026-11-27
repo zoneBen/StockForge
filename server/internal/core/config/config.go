@@ -1,0 +1,277 @@
+// Package config loads YAML configuration with STOCKFORGE_* environment
+// overrides. Precedence: environment > YAML file > defaults (docs/08 §5.7).
+package config
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
+)
+
+const envPrefix = "STOCKFORGE_"
+
+// Config is the root configuration.
+type Config struct {
+	Server   ServerConfig   `yaml:"server"`
+	Database DatabaseConfig `yaml:"database"`
+	Auth     AuthConfig     `yaml:"auth"`
+	Log      LogConfig      `yaml:"log"`
+	IDGen    IDGenConfig    `yaml:"idgen"`
+	App      AppConfig      `yaml:"app"`
+}
+
+// ServerConfig controls the HTTP listener.
+type ServerConfig struct {
+	Bind                   string   `yaml:"bind"`
+	PublicURL              string   `yaml:"public_url"`
+	AllowedOrigins         []string `yaml:"allowed_origins"`
+	ReadTimeoutSeconds     int      `yaml:"read_timeout_seconds"`
+	WriteTimeoutSeconds    int      `yaml:"write_timeout_seconds"`
+	IdleTimeoutSeconds     int      `yaml:"idle_timeout_seconds"`
+	ShutdownTimeoutSeconds int      `yaml:"shutdown_timeout_seconds"`
+}
+
+// DatabaseConfig controls the MySQL pool. DSN must include parseTime=true and
+// loc=UTC.
+type DatabaseConfig struct {
+	DSN             string `yaml:"dsn"`
+	MaxOpen         int    `yaml:"max_open"`
+	MaxIdle         int    `yaml:"max_idle"`
+	ConnMaxLifetime string `yaml:"conn_max_lifetime"`
+}
+
+// AuthConfig controls JWT and password token lifetimes.
+type AuthConfig struct {
+	JWTSecret        string `yaml:"jwt_secret"`
+	Issuer           string `yaml:"issuer"`
+	AccessTTLMinutes int    `yaml:"access_ttl_minutes"`
+	RefreshTTLDays   int    `yaml:"refresh_ttl_days"`
+}
+
+// LogConfig controls slog output.
+type LogConfig struct {
+	Level  string `yaml:"level"`
+	Format string `yaml:"format"`
+}
+
+// IDGenConfig configures the Snowflake node.
+type IDGenConfig struct {
+	Node int64 `yaml:"node"`
+}
+
+// AppConfig carries version metadata exposed by GET /api/v1/meta.
+type AppConfig struct {
+	ServerVersion     string            `yaml:"server_version"`
+	MinClientVersions map[string]string `yaml:"min_client_versions"`
+}
+
+// Default returns the built-in defaults.
+func Default() *Config {
+	return &Config{
+		Server: ServerConfig{
+			Bind:                   "127.0.0.1:8080",
+			AllowedOrigins:         []string{},
+			ReadTimeoutSeconds:     30,
+			WriteTimeoutSeconds:    60,
+			IdleTimeoutSeconds:     120,
+			ShutdownTimeoutSeconds: 15,
+		},
+		Database: DatabaseConfig{
+			MaxOpen:         20,
+			MaxIdle:         5,
+			ConnMaxLifetime: "30m",
+		},
+		Auth: AuthConfig{
+			Issuer:           "stockforge",
+			AccessTTLMinutes: 30,
+			RefreshTTLDays:   14,
+		},
+		Log:   LogConfig{Level: "info", Format: "json"},
+		IDGen: IDGenConfig{Node: 1},
+		App: AppConfig{
+			ServerVersion:     "0.1.0",
+			MinClientVersions: map[string]string{"desktop": "0.1.0", "mobile": "0.1.0"},
+		},
+	}
+}
+
+// Load reads path (YAML) if non-empty, applies env overrides and returns the
+// result. A missing explicit path is an error; an empty path uses defaults.
+func Load(path string) (*Config, error) {
+	cfg := Default()
+	if strings.TrimSpace(path) != "" {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("read config %s: %w", path, err)
+		}
+		if err := yaml.Unmarshal(data, cfg); err != nil {
+			return nil, fmt.Errorf("parse config %s: %w", path, err)
+		}
+	}
+	applyEnv(cfg)
+	return cfg, nil
+}
+
+// ValidateForOpenAPI checks only settings needed to build the API/spec. No DB
+// or secret is required, so --dump-openapi works in a clean environment.
+func (c *Config) ValidateForOpenAPI() error {
+	if strings.TrimSpace(c.Server.Bind) == "" {
+		return errors.New("server.bind must not be empty")
+	}
+	if c.IDGen.Node < 0 || c.IDGen.Node > 1023 {
+		return fmt.Errorf("idgen.node must be between 0 and 1023, got %d", c.IDGen.Node)
+	}
+	return nil
+}
+
+// ValidateForServer checks everything a running server needs.
+func (c *Config) ValidateForServer() error {
+	if err := c.ValidateForOpenAPI(); err != nil {
+		return err
+	}
+	if strings.TrimSpace(c.Database.DSN) == "" {
+		return errors.New("database.dsn is required (set STOCKFORGE_DATABASE_DSN)")
+	}
+	if !strings.Contains(c.Database.DSN, "parseTime=true") {
+		return errors.New("database.dsn must contain parseTime=true")
+	}
+	if c.Database.MaxOpen <= 0 {
+		return errors.New("database.max_open must be > 0")
+	}
+	if c.Database.MaxIdle < 0 || c.Database.MaxIdle > c.Database.MaxOpen {
+		return errors.New("database.max_idle must be between 0 and max_open")
+	}
+	if _, err := c.Database.ConnMaxLifetimeDuration(); err != nil {
+		return err
+	}
+	if len(c.Auth.JWTSecret) < 32 {
+		return errors.New("auth.jwt_secret must be at least 32 characters (set STOCKFORGE_AUTH_JWT_SECRET)")
+	}
+	if c.Auth.AccessTTLMinutes <= 0 || c.Auth.RefreshTTLDays <= 0 {
+		return errors.New("auth token TTLs must be > 0")
+	}
+	return nil
+}
+
+// ConnMaxLifetimeDuration parses database.conn_max_lifetime.
+func (c *DatabaseConfig) ConnMaxLifetimeDuration() (time.Duration, error) {
+	raw := strings.TrimSpace(c.ConnMaxLifetime)
+	if raw == "" {
+		return 30 * time.Minute, nil
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil {
+		return 0, fmt.Errorf("database.conn_max_lifetime: %w", err)
+	}
+	if d <= 0 {
+		return 0, errors.New("database.conn_max_lifetime must be > 0")
+	}
+	return d, nil
+}
+
+// AccessTTL returns the access-token lifetime.
+func (c *AuthConfig) AccessTTL() time.Duration {
+	return time.Duration(c.AccessTTLMinutes) * time.Minute
+}
+
+// RefreshTTL returns the refresh-token lifetime.
+func (c *AuthConfig) RefreshTTL() time.Duration {
+	return time.Duration(c.RefreshTTLDays) * 24 * time.Hour
+}
+
+// applyEnv applies STOCKFORGE_* overrides. Only documented variables are read.
+func applyEnv(cfg *Config) {
+	setString(&cfg.Server.Bind, "SERVER_BIND")
+	setString(&cfg.Server.PublicURL, "SERVER_PUBLIC_URL")
+	setCSV(&cfg.Server.AllowedOrigins, "SERVER_ALLOWED_ORIGINS")
+	setInt(&cfg.Server.ReadTimeoutSeconds, "SERVER_READ_TIMEOUT_SECONDS")
+	setInt(&cfg.Server.WriteTimeoutSeconds, "SERVER_WRITE_TIMEOUT_SECONDS")
+	setInt(&cfg.Server.IdleTimeoutSeconds, "SERVER_IDLE_TIMEOUT_SECONDS")
+	setInt(&cfg.Server.ShutdownTimeoutSeconds, "SERVER_SHUTDOWN_TIMEOUT_SECONDS")
+
+	setString(&cfg.Database.DSN, "DATABASE_DSN")
+	setInt(&cfg.Database.MaxOpen, "DATABASE_MAX_OPEN")
+	setInt(&cfg.Database.MaxIdle, "DATABASE_MAX_IDLE")
+	setString(&cfg.Database.ConnMaxLifetime, "DATABASE_CONN_MAX_LIFETIME")
+
+	setString(&cfg.Auth.JWTSecret, "AUTH_JWT_SECRET")
+	setString(&cfg.Auth.Issuer, "AUTH_ISSUER")
+	setInt(&cfg.Auth.AccessTTLMinutes, "AUTH_ACCESS_TTL_MINUTES")
+	setInt(&cfg.Auth.RefreshTTLDays, "AUTH_REFRESH_TTL_DAYS")
+
+	setString(&cfg.Log.Level, "LOG_LEVEL")
+	setString(&cfg.Log.Format, "LOG_FORMAT")
+
+	setInt64(&cfg.IDGen.Node, "IDGEN_NODE")
+
+	setString(&cfg.App.ServerVersion, "APP_SERVER_VERSION")
+	setStringMap(&cfg.App.MinClientVersions, "APP_MIN_CLIENT_DESKTOP", "desktop")
+	setStringMap(&cfg.App.MinClientVersions, "APP_MIN_CLIENT_MOBILE", "mobile")
+}
+
+func env(key string) (string, bool) {
+	v, ok := os.LookupEnv(envPrefix + key)
+	if !ok {
+		return "", false
+	}
+	return strings.TrimSpace(v), true
+}
+
+func setString(dst *string, key string) {
+	if v, ok := env(key); ok && v != "" {
+		*dst = v
+	}
+}
+
+func setInt(dst *int, key string) {
+	v, ok := env(key)
+	if !ok || v == "" {
+		return
+	}
+	n, err := strconv.Atoi(v)
+	if err == nil {
+		*dst = n
+	}
+}
+
+func setInt64(dst *int64, key string) {
+	v, ok := env(key)
+	if !ok || v == "" {
+		return
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err == nil {
+		*dst = n
+	}
+}
+
+func setCSV(dst *[]string, key string) {
+	v, ok := env(key)
+	if !ok || v == "" {
+		return
+	}
+	parts := strings.Split(v, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	*dst = out
+}
+
+func setStringMap(dst *map[string]string, key, mapKey string) {
+	v, ok := env(key)
+	if !ok || v == "" {
+		return
+	}
+	if *dst == nil {
+		*dst = map[string]string{}
+	}
+	(*dst)[mapKey] = v
+}

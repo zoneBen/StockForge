@@ -1,0 +1,45 @@
+# StockForge 服务端 systemd 单元
+# 安装到 /etc/systemd/system/stockforge-server.service（deb/rpm/tar 安装脚本负责）
+# 启用：
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now stockforge-server.service
+# 查看日志：
+#   journalctl -u stockforge-server -f
+#
+# 敏感配置（JWT_SECRET 等）可写入 /opt/apps/stockforge/etc/stockforge.env：
+#   STOCKFORGE_AUTH_JWT_SECRET=...
+# 并设置权限：chown root:stockforge、chmod 0640。
+
+[Unit]
+Description=StockForge ERP Server
+After=network-online.target mysql.service
+Wants=network-online.target
+# 本机 MySQL 时才需要；外置数据库可删除 After 中的 mysql.service
+StartLimitBurst=5
+StartLimitIntervalSec=60
+
+[Service]
+Type=simple
+User=stockforge
+Group=stockforge
+WorkingDirectory=/opt/apps/stockforge
+ExecStart=/opt/apps/stockforge/bin/stockforge-server --config /opt/apps/stockforge/etc/config.yaml
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=30
+KillSignal=SIGTERM
+LimitNOFILE=65535
+UMask=0027
+
+Environment=STOCKFORGE_ENV=production
+EnvironmentFile=-/opt/apps/stockforge/etc/stockforge.env
+
+# 基础加固；如需从其他目录读取字体/模板，请补充 ReadOnlyPaths
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/apps/stockforge/data /opt/apps/stockforge/logs
+
+[Install]
+WantedBy=multi-user.target

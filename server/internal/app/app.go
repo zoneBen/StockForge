@@ -1,0 +1,179 @@
+// Package app wires chi, huma, middleware and module routes.
+package app
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humachi"
+	"github.com/go-chi/chi/v5"
+
+	"stockforge/server/internal/core/apperr"
+	"stockforge/server/internal/core/authx"
+	"stockforge/server/internal/core/config"
+	"stockforge/server/internal/core/database"
+	"stockforge/server/internal/core/httpx"
+	"stockforge/server/internal/core/logging"
+	"stockforge/server/internal/core/policy"
+	"stockforge/server/internal/meta"
+	"stockforge/server/internal/modules/identity"
+)
+
+// Options are the dependencies needed to build the HTTP app.
+type Options struct {
+	Config            *config.Config
+	Logger            *slog.Logger
+	DB                *sql.DB
+	JWT               *authx.JWTManager
+	CapabilityLoader  authx.CapabilityLoader
+	Identity          *identity.Service
+	ServerVersion     string
+	MinClientVersions map[string]string
+}
+
+// App holds the router and huma API.
+type App struct {
+	router chi.Router
+	api    huma.API
+	logger *slog.Logger
+	db     *sql.DB
+}
+
+// Build constructs the HTTP application. It works without a database so
+// --dump-openapi and handler tests can run in a clean environment.
+func Build(opts Options) *App {
+	cfg := opts.Config
+	if cfg == nil {
+		cfg = config.Default()
+	}
+	logger := opts.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	version := opts.ServerVersion
+	if version == "" {
+		version = cfg.App.ServerVersion
+	}
+	minVersions := opts.MinClientVersions
+	if minVersions == nil {
+		minVersions = cfg.App.MinClientVersions
+	}
+
+	httpx.InstallHumaErrorHook()
+
+	router := chi.NewRouter()
+	router.Use(Recover(logger))
+	router.Use(Trace)
+	router.Use(AccessLog(logger))
+	router.Use(CORS(cfg.Server.AllowedOrigins))
+	if opts.JWT != nil && opts.CapabilityLoader != nil {
+		auth := authx.NewAuthenticator(opts.JWT, opts.CapabilityLoader, logger)
+		router.Use(auth.Middleware)
+	}
+
+	hcfg := huma.DefaultConfig("StockForge API", version)
+	hcfg.Info.Description = "StockForge ERP server API (M0 skeleton). All responses use the {data,meta} or {error} envelope."
+	// Huma's default schema-link transformer rewrites structs by reflection and
+	// would bypass apperr.Error.MarshalJSON, breaking the {error:{...}} envelope.
+	// Keep the wire format authoritative and drop the $schema/Link decoration.
+	hcfg.CreateHooks = nil
+	hcfg.Transformers = nil
+	hcfg.OpenAPIPath = ""
+	hcfg.DocsPath = ""
+	hcfg.SchemasPath = ""
+	hcfg.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
+		"bearerAuth": {
+			Type:         "http",
+			Scheme:       "bearer",
+			BearerFormat: "JWT",
+			Description:  "Access token from POST /api/v1/auth/login",
+		},
+	}
+	api := humachi.New(router, hcfg)
+	router.NotFound(func(w http.ResponseWriter, r *http.Request) {
+		httpx.WriteError(w, r, apperr.NotFound("route not found"))
+	})
+	router.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
+		httpx.WriteError(w, r, apperr.New(apperr.CodeValidation, "method not allowed").WithStatus(http.StatusMethodNotAllowed))
+	})
+
+	meta.Register(api, meta.Deps{
+		ServerVersion:     version,
+		MinClientVersions: minVersions,
+		Projector:         policy.New(),
+	})
+	identity.Register(api, opts.Identity)
+
+	a := &App{router: router, api: api, logger: logger, db: opts.DB}
+	router.Get("/healthz", a.healthz)
+	router.Get("/readyz", a.readyz)
+	return a
+}
+
+// Handler returns the root http.Handler.
+func (a *App) Handler() http.Handler { return a.router }
+
+// API exposes the huma API.
+func (a *App) API() huma.API { return a.api }
+
+// OpenAPIDocument returns the OpenAPI document.
+func (a *App) OpenAPIDocument() *huma.OpenAPI { return a.api.OpenAPI() }
+
+// OpenAPIJSON renders the committed OpenAPI snapshot.
+func (a *App) OpenAPIJSON() ([]byte, error) {
+	b, err := json.MarshalIndent(a.api.OpenAPI(), "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(b, '\n'), nil
+}
+
+type healthPayload struct {
+	Status   string `json:"status"`
+	Database string `json:"database,omitempty"`
+}
+
+func (a *App) healthz(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, httpx.Envelope[healthPayload]{
+		Data: healthPayload{Status: "ok"},
+		Meta: httpx.NewMeta(logging.TraceIDFromContext(r.Context())),
+	})
+}
+
+func (a *App) readyz(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	payload := healthPayload{Status: "ok", Database: "ok"}
+	if a.db == nil {
+		if a.logger != nil {
+			a.logger.Warn("readyz without database configured",
+				slog.String("trace_id", logging.TraceIDFromContext(ctx)))
+		}
+		writeJSON(w, http.StatusOK, httpx.Envelope[healthPayload]{
+			Data: healthPayload{Status: "ok", Database: "not_configured"},
+			Meta: httpx.NewMeta(logging.TraceIDFromContext(ctx)),
+		})
+		return
+	}
+	if err := pingDB(ctx, a.db); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, httpx.Envelope[healthPayload]{
+		Data: payload,
+		Meta: httpx.NewMeta(logging.TraceIDFromContext(ctx)),
+	})
+}
+
+func pingDB(ctx context.Context, db *sql.DB) error {
+	return database.Health(ctx, db)
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}

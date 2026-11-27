@@ -1,0 +1,169 @@
+# StockForge 生产环境
+#   cp deploy/env/.env.example deploy/env/.env
+#   # 将 TLS 证书放到 deploy/nginx/certs/{fullchain.pem,privkey.pem}
+#   docker compose --env-file deploy/env/.env -f deploy/docker-compose.yml up -d --build
+#
+# 仅 nginx 对外暴露 80/443；MySQL、Chromium、server、backup 均不发布端口。
+# Chromium 与 MySQL 位于 internal 网络，无直接外网访问。
+
+name: stockforge
+
+services:
+  mysql:
+    image: mysql:8.0.36
+    container_name: stockforge-mysql
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --transaction-isolation=READ-COMMITTED
+      - --binlog-format=ROW
+      - --max-connections=200
+      - --innodb-buffer-pool-size=2G
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in deploy/env/.env}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-stockforge}
+      MYSQL_USER: ${MYSQL_USER:-stockforge}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in deploy/env/.env}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    networks:
+      - backend
+
+  server:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.server
+    image: stockforge/server:${STOCKFORGE_VERSION:-latest}
+    container_name: stockforge-server
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      chromium:
+        condition: service_healthy
+    environment:
+      STOCKFORGE_ENV: ${STOCKFORGE_ENV:-production}
+      STOCKFORGE_SERVER_BIND: ${STOCKFORGE_SERVER_BIND:-0.0.0.0:8080}
+      STOCKFORGE_SERVER_PUBLIC_URL: ${STOCKFORGE_SERVER_PUBLIC_URL:?set STOCKFORGE_SERVER_PUBLIC_URL in deploy/env/.env}
+      STOCKFORGE_DATABASE_DSN: "${MYSQL_USER:-stockforge}:${MYSQL_PASSWORD:?set MYSQL_PASSWORD in deploy/env/.env}@tcp(mysql:3306)/${MYSQL_DATABASE:-stockforge}?parseTime=true&loc=UTC&charset=utf8mb4"
+      STOCKFORGE_DATABASE_MAX_OPEN: "20"
+      STOCKFORGE_AUTH_JWT_SECRET: ${STOCKFORGE_AUTH_JWT_SECRET:?set STOCKFORGE_AUTH_JWT_SECRET in deploy/env/.env}
+      STOCKFORGE_STORAGE_ROOT: /opt/apps/stockforge/data/files
+      STOCKFORGE_PRINT_BROWSER_URL: ws://chromium:9222
+      STOCKFORGE_PRINT_FONT_DIR: /opt/apps/stockforge/share/fonts
+      STOCKFORGE_PRINT_CACHE_DIR: /opt/apps/stockforge/data/pdf-cache
+      STOCKFORGE_PRINT_TIMEOUT_SECONDS: "15"
+      STOCKFORGE_LOG_LEVEL: ${STOCKFORGE_LOG_LEVEL:-info}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - stockforge-data:/opt/apps/stockforge/data
+      - stockforge-logs:/opt/apps/stockforge/logs
+      - ./fonts:/opt/apps/stockforge/share/fonts:ro
+    ports:
+      # 仅本机调试；正式访问走 nginx。可删除此行。
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - backend
+      - frontend
+
+  chromium:
+    # HTML -> PDF 渲染 sidecar，仅内网可达
+    image: chromedp/headless-shell:latest
+    container_name: stockforge-chromium
+    restart: unless-stopped
+    command:
+      - --no-sandbox
+      - --disable-gpu
+      - --disable-dev-shm-usage
+      - --remote-debugging-address=0.0.0.0
+      - --remote-debugging-port=9222
+    shm_size: "1gb"
+    healthcheck:
+      test: ["CMD-SHELL", "timeout 2 bash -c '</dev/tcp/127.0.0.1/9222'"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - backend
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: stockforge-nginx
+    restart: unless-stopped
+    depends_on:
+      server:
+        condition: service_healthy
+    ports:
+      - "${STOCKFORGE_HTTP_PORT:-80}:80"
+      - "${STOCKFORGE_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./nginx/stockforge.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/healthz || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - frontend
+
+  backup:
+    # 每日全量 mysqldump + 附件归档，保留 BACKUP_RETENTION_DAYS 天
+    image: mysql:8.0.36
+    container_name: stockforge-backup
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      MYSQL_PWD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in deploy/env/.env}
+      MYSQL_HOST: mysql
+      MYSQL_PORT: "3306"
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-stockforge}
+      BACKUP_DIR: /backups
+      DATA_DIR: /var/lib/stockforge
+      RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+      BACKUP_LOOP_SECONDS: "86400"
+      BACKUP_INTERVAL_JITTER_SECONDS: "300"
+      BACKUP_GPG_RECIPIENT: ${BACKUP_GPG_RECIPIENT:-}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ./scripts/backup.sh:/usr/local/bin/stockforge-backup.sh:ro
+      - backup-data:/backups
+      - stockforge-data:/var/lib/stockforge:ro
+    entrypoint: ["/bin/bash", "/usr/local/bin/stockforge-backup.sh"]
+    healthcheck:
+      test: ["CMD-SHELL", "test -d /backups"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks:
+      - backend
+
+volumes:
+  mysql-data:
+  stockforge-data:
+  stockforge-logs:
+  backup-data:
+
+networks:
+  backend:
+    internal: true
+  frontend:

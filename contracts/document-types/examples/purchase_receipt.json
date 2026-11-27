@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "doc_type": "PURCHASE_RECEIPT",
+  "name": "采购入库",
+  "inventory_effect": "IN",
+  "permissions": {
+    "view": "purchasing.purchase_receipt.view",
+    "create": "purchasing.purchase_receipt.create",
+    "edit": "purchasing.purchase_receipt.edit",
+    "approve": "purchasing.purchase_receipt.approve",
+    "void": "purchasing.purchase_receipt.void"
+  },
+  "header_fields": [
+    { "key": "doc_date", "label": "单据日期", "type": "date", "required": true },
+    { "key": "partner_id", "label": "供应商", "type": "partner", "partner_type": "SUPPLIER", "required": true },
+    { "key": "warehouse_id", "label": "仓库", "type": "warehouse", "required": true },
+    { "key": "remark", "label": "备注", "type": "text", "max_length": 1000 }
+  ],
+  "line_fields": [
+    { "key": "product_id", "label": "商品", "type": "product", "required": true },
+    { "key": "sku_id", "label": "SKU", "type": "sku", "depends_on": "product_id" },
+    { "key": "quantity", "label": "数量", "type": "decimal", "required": true, "min": "0.000001" },
+    { "key": "unit_id", "label": "单位", "type": "unit", "depends_on": "product_id" },
+    { "key": "unit_price", "label": "单价", "type": "decimal", "field_policy": "purchase_price" },
+    { "key": "amount", "label": "金额", "type": "decimal", "computed": "quantity*unit_price" },
+    { "key": "batch_no", "label": "批次", "type": "batch", "visible_when": "product.track_batch" }
+  ],
+  "custom_fields": [],
+  "actions": ["save_draft", "submit", "approve", "unapprove", "void", "print"],
+  "print": { "template_doc_type": "PURCHASE_RECEIPT" },
+  "defaults": { "warehouse_id": "1" }
+}

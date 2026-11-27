@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "source": "docs/08-多端工程架构.md#56--66",
+  "description": "StockForge 稳定错误码目录。错误响应使用 { error: { code, message, details, trace_id } } 信封；code 为契约，message 可本地化。",
+  "envelope": {
+    "content_type": "application/problem+json",
+    "shape": {
+      "error": {
+        "code": "string",
+        "message": "string",
+        "details": "array<{ field?: string, message: string }> | null",
+        "trace_id": "string"
+      }
+    }
+  },
+  "codes": [
+    {
+      "code": "VALIDATION_FAILED",
+      "http": 422,
+      "alternate_http": [400],
+      "message": "参数校验失败",
+      "retryable": false,
+      "description": "请求体/查询参数/路径参数不符合约束；details 列出字段级原因。"
+    },
+    {
+      "code": "UNAUTHORIZED",
+      "http": 401,
+      "message": "未认证或令牌已失效",
+      "retryable": false,
+      "description": "缺少 Bearer token、token 过期或 refresh token 已轮换/撤销；客户端应跳转登录。"
+    },
+    {
+      "code": "FORBIDDEN",
+      "http": 403,
+      "message": "没有操作权限",
+      "retryable": false,
+      "description": "已认证但缺少功能权限码。数据范围之外的资源默认返回 NOT_FOUND，避免泄露存在性。"
+    },
+    {
+      "code": "NOT_FOUND",
+      "http": 404,
+      "message": "资源不存在",
+      "retryable": false,
+      "description": "资源不存在，或超出当前用户数据范围（默认不区分二者）。"
+    },
+    {
+      "code": "CONFLICT",
+      "http": 409,
+      "message": "资源冲突",
+      "retryable": false,
+      "description": "通用冲突，如单号重复、幂等键相同但请求哈希不同。"
+    },
+    {
+      "code": "VERSION_CONFLICT",
+      "http": 409,
+      "message": "数据已被其他用户修改",
+      "retryable": false,
+      "description": "乐观锁 version 不匹配；客户端应刷新后重新提交。"
+    },
+    {
+      "code": "INSUFFICIENT_STOCK",
+      "http": 409,
+      "message": "库存不足",
+      "retryable": false,
+      "description": "出库/调拨/领料可用量不足；details 给出商品、仓库与可用/需要数量。"
+    },
+    {
+      "code": "INVALID_STATE",
+      "http": 422,
+      "message": "单据状态不允许该操作",
+      "retryable": false,
+      "description": "如未审核单据执行反审核、已作废单据再次提交；details 说明当前状态与允许动作。"
+    },
+    {
+      "code": "RATE_LIMITED",
+      "http": 429,
+      "message": "请求过于频繁",
+      "retryable": true,
+      "description": "登录、打印、导出等端点限流；客户端按 Retry-After 退避。"
+    },
+    {
+      "code": "INTERNAL",
+      "http": 500,
+      "message": "服务器内部错误",
+      "retryable": true,
+      "description": "只返回通用消息与 trace_id，不泄露堆栈、SQL 或敏感值。"
+    },
+    {
+      "code": "PRINT_RENDERER_UNAVAILABLE",
+      "http": 503,
+      "message": "PDF 渲染服务不可用",
+      "retryable": true,
+      "description": "headless Chromium 不可达或渲染超时；不生成半成品 PDF。"
+    }
+  ]
+}

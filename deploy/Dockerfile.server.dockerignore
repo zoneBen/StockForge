@@ -1,0 +1,29 @@
+# Dockerfile-specific .dockerignore（BuildKit）
+# 适用于：docker build -f deploy/Dockerfile.server <repo-root>
+# 只发送构建所需内容，避免把 .runtime/、node_modules、发布产物等送入 daemon。
+*
+!server
+!server/**
+!deploy
+!deploy/env
+!deploy/env/config.example.yaml
+!deploy/fonts
+!deploy/fonts/**
+!deploy/Dockerfile.server
+!deploy/Dockerfile.server.dockerignore
+
+# 构建不需要的本地内容
+server/data
+server/dist
+server/tmp
+deploy/env/.env
+deploy/env/*.local.yaml
+deploy/*.zip
+deploy/*.7z
+deploy/*.tar.gz
+deploy/nginx
+deploy/packaging
+deploy/scripts
+deploy/systemd
+deploy/docker-compose.yml
+deploy/docker-compose.dev.yml

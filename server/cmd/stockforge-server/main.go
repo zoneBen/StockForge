@@ -1,0 +1,179 @@
+// Command stockforge-server runs the StockForge API server.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"stockforge/server/internal/app"
+	"stockforge/server/internal/core/authx"
+	"stockforge/server/internal/core/clock"
+	"stockforge/server/internal/core/config"
+	"stockforge/server/internal/core/database"
+	"stockforge/server/internal/core/idgen"
+	"stockforge/server/internal/core/logging"
+	"stockforge/server/internal/modules/identity"
+)
+
+// Set by GoReleaser via -ldflags.
+var (
+	version = "dev"
+	commit  = "none"
+	date    = "unknown"
+)
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintf(os.Stderr, "stockforge-server: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	fs := flag.NewFlagSet("stockforge-server", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	configPath := fs.String("config", "", "path to YAML config (env overrides still apply)")
+	dumpOpenAPI := fs.Bool("dump-openapi", false, "write api/openapi.json and exit (no database required)")
+	migrateOnly := fs.Bool("migrate-only", false, "run embedded migrations and exit")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	cfg, err := config.Load(*configPath)
+	if err != nil {
+		return err
+	}
+	if version != "" && version != "dev" {
+		cfg.App.ServerVersion = version
+	}
+
+	if *dumpOpenAPI {
+		if err := cfg.ValidateForOpenAPI(); err != nil {
+			return err
+		}
+		logger := logging.New(cfg.Log.Level, cfg.Log.Format)
+		a := app.Build(app.Options{
+			Config:            cfg,
+			Logger:            logger,
+			ServerVersion:     cfg.App.ServerVersion,
+			MinClientVersions: cfg.App.MinClientVersions,
+		})
+		data, err := a.OpenAPIJSON()
+		if err != nil {
+			return fmt.Errorf("render openapi: %w", err)
+		}
+		out := filepath.Join("api", "openapi.json")
+		if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+			return fmt.Errorf("create api dir: %w", err)
+		}
+		if err := os.WriteFile(out, data, 0o644); err != nil {
+			return fmt.Errorf("write %s: %w", out, err)
+		}
+		fmt.Fprintf(os.Stderr, "wrote %s (%d bytes)\n", out, len(data))
+		return nil
+	}
+
+	if err := cfg.ValidateForServer(); err != nil {
+		return err
+	}
+	logger := logging.New(cfg.Log.Level, cfg.Log.Format)
+	rootCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	db, err := database.Open(rootCtx, cfg.Database)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	if err := database.Migrate(rootCtx, db); err != nil {
+		return err
+	}
+	if *migrateOnly {
+		logger.Info("migrations complete")
+		return nil
+	}
+
+	ids, err := idgen.New(cfg.IDGen.Node)
+	if err != nil {
+		return fmt.Errorf("init id generator: %w", err)
+	}
+	if err := identity.Seed(rootCtx, db, ids, logger); err != nil {
+		return err
+	}
+
+	jwt, err := authx.NewJWTManager(authx.JWTConfig{
+		Secret:     cfg.Auth.JWTSecret,
+		Issuer:     cfg.Auth.Issuer,
+		AccessTTL:  cfg.Auth.AccessTTL(),
+		RefreshTTL: cfg.Auth.RefreshTTL(),
+	})
+	if err != nil {
+		return fmt.Errorf("init jwt manager: %w", err)
+	}
+
+	store := identity.NewStore(db, ids, clock.System{})
+	identityService := identity.NewService(store, jwt, clock.System{}, identity.Settings{
+		ServerVersion:     cfg.App.ServerVersion,
+		MinClientVersions: cfg.App.MinClientVersions,
+		PermissionVersion: 1,
+	})
+
+	a := app.Build(app.Options{
+		Config:            cfg,
+		Logger:            logger,
+		DB:                db,
+		JWT:               jwt,
+		CapabilityLoader:  identityService,
+		Identity:          identityService,
+		ServerVersion:     cfg.App.ServerVersion,
+		MinClientVersions: cfg.App.MinClientVersions,
+	})
+
+	srv := &http.Server{
+		Addr:         cfg.Server.Bind,
+		Handler:      a.Handler(),
+		ReadTimeout:  time.Duration(cfg.Server.ReadTimeoutSeconds) * time.Second,
+		WriteTimeout: time.Duration(cfg.Server.WriteTimeoutSeconds) * time.Second,
+		IdleTimeout:  time.Duration(cfg.Server.IdleTimeoutSeconds) * time.Second,
+	}
+
+	errCh := make(chan error, 1)
+	go func() {
+		logger.Info("server listening", "bind", cfg.Server.Bind)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+		}
+		close(errCh)
+	}()
+
+	select {
+	case err := <-errCh:
+		if err != nil {
+			return fmt.Errorf("http server: %w", err)
+		}
+		return nil
+	case <-rootCtx.Done():
+		logger.Info("shutdown requested")
+	}
+
+	shutdownTimeout := time.Duration(cfg.Server.ShutdownTimeoutSeconds) * time.Second
+	if shutdownTimeout <= 0 {
+		shutdownTimeout = 15 * time.Second
+	}
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("graceful shutdown: %w", err)
+	}
+	logger.Info("server stopped")
+	return nil
+}

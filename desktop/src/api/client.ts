@@ -1,0 +1,455 @@
+import {
+  TransportError,
+  clearTokens,
+  getAccessToken,
+  getBrowserRefreshToken,
+  invokeAuthLogin,
+  invokeAuthLogout,
+  invokeAuthRefresh,
+  invokeAuthStatus,
+  invokeSystemInfo,
+  isTauriRuntime,
+  sendRequest,
+  setAccessToken,
+  setBrowserRefreshToken,
+  setServerUrl,
+} from './transport';
+import type { HttpMethod, TransportRequest } from './transport';
+import type {
+  ApiErrorPayload,
+  AuthStatus,
+  Capabilities,
+  DocumentListParams,
+  DocumentSummary,
+  DocumentType,
+  DocumentTypeSummary,
+  Envelope,
+  FieldError,
+  LoginResult,
+  MeResult,
+  PaginatedResult,
+  RefreshResult,
+  SystemInfo,
+} from './types';
+
+const API_PREFIX = '/api/v1';
+
+export interface ApiErrorInit {
+  code: string;
+  status?: number;
+  traceId?: string;
+  retryable?: boolean;
+  details?: FieldError[];
+}
+
+export class ApiError extends Error {
+  readonly code: string;
+  readonly status: number;
+  readonly traceId?: string;
+  readonly retryable: boolean;
+  readonly details: FieldError[];
+
+  constructor(message: string, init: ApiErrorInit) {
+    super(message);
+    this.name = 'ApiError';
+    this.code = init.code;
+    this.status = init.status ?? 0;
+    this.traceId = init.traceId;
+    this.retryable = init.retryable ?? false;
+    this.details = init.details ?? [];
+  }
+}
+
+export interface LoginCredentials {
+  serverUrl: string;
+  username: string;
+  password: string;
+}
+
+interface LoginWire {
+  access_token?: unknown;
+  refresh_token?: unknown;
+  expires_in?: unknown;
+  token_type?: unknown;
+}
+
+interface RefreshWire {
+  access_token?: unknown;
+  refresh_token?: unknown;
+  expires_in?: unknown;
+  token_type?: unknown;
+}
+
+export async function login(credentials: LoginCredentials): Promise<LoginResult> {
+  const baseUrl = setServerUrl(credentials.serverUrl);
+  if (!baseUrl) {
+    throw new ApiError('请填写服务器地址', {
+      code: 'VALIDATION_FAILED',
+      status: 400,
+    });
+  }
+
+  if (isTauriRuntime()) {
+    setAccessToken(null);
+    const result = await invokeAuthLogin(
+      baseUrl,
+      credentials.username.trim(),
+      credentials.password,
+    );
+    setAccessToken(result.accessToken);
+    return result;
+  }
+
+  const envelope = await sendRequest<LoginWire>({
+    method: 'POST',
+    path: `${API_PREFIX}/auth/login`,
+    body: {
+      login_name: credentials.username.trim(),
+      password: credentials.password,
+    },
+  });
+  const wire = unwrapEnvelope<LoginWire>(envelope);
+  const accessToken = stringValue(wire.access_token);
+  if (!accessToken) {
+    throw invalidResponse('登录响应缺少 access_token');
+  }
+
+  const refreshToken = stringValue(wire.refresh_token);
+  setBrowserRefreshToken(refreshToken ?? null);
+  setAccessToken(accessToken);
+
+  return {
+    accessToken,
+    expiresIn: numberValue(wire.expires_in) ?? 0,
+    tokenType: stringValue(wire.token_type) ?? 'Bearer',
+  };
+}
+
+export async function logout(): Promise<void> {
+  let remoteError: unknown = null;
+  try {
+    if (isTauriRuntime()) {
+      await invokeAuthLogout();
+    } else {
+      const refreshToken = getBrowserRefreshToken();
+      if (refreshToken) {
+        await sendRequest({
+          method: 'POST',
+          path: `${API_PREFIX}/auth/logout`,
+          body: { refresh_token: refreshToken },
+        });
+      }
+    }
+  } catch (error: unknown) {
+    remoteError = error;
+  } finally {
+    clearTokens();
+  }
+
+  if (remoteError) {
+    throw toApiError(remoteError);
+  }
+}
+
+export async function getAuthStatus(serverUrl: string): Promise<AuthStatus> {
+  const baseUrl = setServerUrl(serverUrl);
+  if (!baseUrl) {
+    return { authenticated: false, serverUrl: '' };
+  }
+
+  if (isTauriRuntime()) {
+    const status = await invokeAuthStatus(baseUrl);
+    if (status.serverUrl) {
+      setServerUrl(status.serverUrl);
+    }
+    return status;
+  }
+
+  // Browser fallback has no persistent refresh token, so a reload is logged out.
+  return {
+    authenticated: getAccessToken() !== null || getBrowserRefreshToken() !== null,
+    serverUrl: baseUrl,
+  };
+}
+
+export async function refresh(): Promise<RefreshResult> {
+  if (isTauriRuntime()) {
+    const result = await invokeAuthRefresh();
+    setAccessToken(result.accessToken);
+    return result;
+  }
+
+  const refreshToken = getBrowserRefreshToken();
+  if (!refreshToken) {
+    throw new ApiError('登录状态已失效，请重新登录', {
+      code: 'UNAUTHORIZED',
+      status: 401,
+    });
+  }
+
+  const envelope = await sendRequest<RefreshWire>({
+    method: 'POST',
+    path: `${API_PREFIX}/auth/refresh`,
+    body: { refresh_token: refreshToken },
+  });
+  const wire = unwrapEnvelope<RefreshWire>(envelope);
+  const accessToken = stringValue(wire.access_token);
+  if (!accessToken) {
+    throw invalidResponse('刷新响应缺少 access_token');
+  }
+
+  setBrowserRefreshToken(stringValue(wire.refresh_token) ?? refreshToken);
+  setAccessToken(accessToken);
+
+  return {
+    accessToken,
+    expiresIn: numberValue(wire.expires_in) ?? 0,
+    tokenType: stringValue(wire.token_type) ?? 'Bearer',
+  };
+}
+
+export async function getMe(): Promise<MeResult> {
+  return requestData<MeResult>({
+    method: 'GET',
+    path: `${API_PREFIX}/me`,
+  });
+}
+
+export async function getCapabilities(): Promise<Capabilities> {
+  return requestData<Capabilities>({
+    method: 'GET',
+    path: `${API_PREFIX}/me/capabilities`,
+  });
+}
+
+export async function listDocumentTypes(): Promise<DocumentTypeSummary[]> {
+  const envelope = await requestEnvelope<unknown>({
+    method: 'GET',
+    path: `${API_PREFIX}/meta/document-types`,
+  });
+  const collection = extractCollection(envelope.data);
+  return collection.filter(isDocumentTypeSummary);
+}
+
+export async function getDocumentType(docType: string): Promise<DocumentType> {
+  return requestData<DocumentType>({
+    method: 'GET',
+    path: `${API_PREFIX}/meta/document-types/${encodeURIComponent(docType)}`,
+  });
+}
+
+export async function listDocuments(
+  params: DocumentListParams,
+): Promise<PaginatedResult<DocumentSummary>> {
+  const query: Record<string, string> = {
+    page: String(params.page ?? 1),
+    page_size: String(params.pageSize ?? 20),
+  };
+  if (params.docType) {
+    query.doc_type = params.docType;
+  }
+  if (params.status) {
+    query.status = params.status;
+  }
+  if (params.q?.trim()) {
+    query.q = params.q.trim();
+  }
+
+  const envelope = await requestEnvelope<unknown>({
+    method: 'GET',
+    path: `${API_PREFIX}/documents`,
+    query,
+  });
+
+  const items = extractCollection(envelope.data).filter(isDocumentSummary);
+  return {
+    items,
+    total: numberValue(envelope.meta?.total) ?? items.length,
+    page: numberValue(envelope.meta?.page) ?? params.page ?? 1,
+    pageSize: numberValue(envelope.meta?.page_size) ?? params.pageSize ?? 20,
+  };
+}
+
+export async function getSystemInfo(): Promise<SystemInfo> {
+  if (isTauriRuntime()) {
+    return invokeSystemInfo();
+  }
+  return {
+    name: 'StockForge',
+    version: '0.1.0',
+    tauriVersion: 'browser-fallback',
+    os: typeof navigator === 'undefined' ? 'unknown' : navigator.platform,
+    arch: 'web',
+    debug: import.meta.env.DEV,
+  };
+}
+
+async function requestData<T>(request: TransportRequest): Promise<T> {
+  const envelope = await requestEnvelope<T>(request);
+  return unwrapEnvelope<T>(envelope);
+}
+
+async function requestEnvelope<T>(
+  request: TransportRequest,
+  allowRefresh = true,
+): Promise<Envelope<T>> {
+  try {
+    return await sendRequest<T>(request);
+  } catch (error: unknown) {
+    const apiError = toApiError(error);
+    const isRefreshCall = request.path.endsWith('/auth/refresh');
+    if (
+      !isTauriRuntime() &&
+      allowRefresh &&
+      !isRefreshCall &&
+      apiError.status === 401
+    ) {
+      await refresh();
+      try {
+        return await sendRequest<T>(request);
+      } catch (retryError: unknown) {
+        throw toApiError(retryError);
+      }
+    }
+    throw apiError;
+  }
+}
+
+export function unwrapEnvelope<T>(payload: unknown): T {
+  if (!isRecord(payload) || !('data' in payload)) {
+    throw invalidResponse('服务器响应不符合统一信封格式');
+  }
+  return payload.data as T;
+}
+
+export function toApiError(error: unknown): ApiError {
+  if (error instanceof ApiError) {
+    return error;
+  }
+
+  if (error instanceof TransportError) {
+    return fromTransportError(error);
+  }
+
+  if (isRecord(error)) {
+    const code = stringValue(error.code) ?? 'CLIENT_ERROR';
+    const message =
+      stringValue(error.message) ?? '客户端请求失败，请稍后重试';
+    return new ApiError(message, {
+      code,
+      status: numberValue(error.status) ?? undefined,
+      traceId: stringValue(error.traceId) ?? stringValue(error.trace_id),
+      retryable: booleanValue(error.retryable) ?? false,
+      details: parseDetails(error.details),
+    });
+  }
+
+  if (error instanceof Error) {
+    return new ApiError(error.message, { code: 'CLIENT_ERROR' });
+  }
+
+  return new ApiError('发生未知错误，请稍后重试', { code: 'UNKNOWN' });
+}
+
+export function errorMessage(error: unknown): string {
+  return toApiError(error).message;
+}
+
+function fromTransportError(error: TransportError): ApiError {
+  const payload = isRecord(error.payload) ? error.payload : null;
+  const errorRecord = isRecord(payload?.error) ? payload.error : payload;
+  const apiPayload = errorRecord as ApiErrorPayload | null;
+
+  const code =
+    stringValue(apiPayload?.code) ??
+    (error.status === 401 ? 'UNAUTHORIZED' : 'NETWORK_ERROR');
+  const message =
+    stringValue(apiPayload?.message) ??
+    (error.status === 0
+      ? '无法连接服务器，请检查地址与网络'
+      : `请求失败（HTTP ${error.status}）`);
+
+  return new ApiError(message, {
+    code,
+    status: error.status,
+    traceId: stringValue(apiPayload?.trace_id),
+    retryable: error.status === 0 || error.status === 429 || error.status >= 500,
+    details: parseDetails(apiPayload?.details),
+  });
+}
+
+function invalidResponse(message: string): ApiError {
+  return new ApiError(message, {
+    code: 'INVALID_RESPONSE',
+    status: 502,
+  });
+}
+
+function extractCollection(data: unknown): unknown[] {
+  if (Array.isArray(data)) {
+    return data;
+  }
+  if (isRecord(data)) {
+    const items = data.items ?? data.list ?? data.results;
+    if (Array.isArray(items)) {
+      return items;
+    }
+  }
+  return [];
+}
+
+function isDocumentTypeSummary(value: unknown): value is DocumentTypeSummary {
+  return (
+    isRecord(value) &&
+    typeof value.doc_type === 'string' &&
+    typeof value.name === 'string'
+  );
+}
+
+function isDocumentSummary(value: unknown): value is DocumentSummary {
+  return isRecord(value) && typeof value.id === 'string';
+}
+
+function parseDetails(value: unknown): FieldError[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.filter(
+    (item): item is FieldError =>
+      isRecord(item) &&
+      typeof item.field === 'string' &&
+      typeof item.message === 'string',
+  );
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function stringValue(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+function numberValue(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+  return undefined;
+}
+
+function booleanValue(value: unknown): boolean | undefined {
+  return typeof value === 'boolean' ? value : undefined;
+}
+
+/** Kept for callers that want to issue a typed non-envelope request. */
+export async function rawRequest<T>(
+  method: HttpMethod,
+  path: string,
+  body?: unknown,
+): Promise<Envelope<T>> {
+  return requestEnvelope<T>({ method, path, body });
+}

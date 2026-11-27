@@ -1,0 +1,185 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://stockforge.local/contracts/document-types/schema.json",
+  "title": "StockForge document type metadata",
+  "description": "GET /api/v1/meta/document-types/{doc_type} 返回的 data 对象。元数据按当前用户权限与字段策略生成，无权字段不应出现。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "doc_type",
+    "name",
+    "inventory_effect",
+    "permissions",
+    "header_fields",
+    "line_fields",
+    "actions"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "元数据结构版本；不兼容变更时递增。"
+    },
+    "doc_type": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*$",
+      "description": "稳定单据类型码，如 PURCHASE_RECEIPT。"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "inventory_effect": {
+      "type": "string",
+      "enum": ["IN", "OUT", "NONE", "TRANSFER", "ADJUST"]
+    },
+    "permissions": {
+      "$ref": "#/$defs/permissions"
+    },
+    "header_fields": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/field" }
+    },
+    "line_fields": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/field" }
+    },
+    "custom_fields": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/field" },
+      "description": "md_custom_field 合并结果；类型与校验由服务端给出。"
+    },
+    "actions": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": ["save_draft", "submit", "approve", "unapprove", "void", "print"]
+      }
+    },
+    "print": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["template_doc_type"],
+      "properties": {
+        "template_doc_type": { "type": "string", "minLength": 1 }
+      }
+    },
+    "defaults": {
+      "type": "object",
+      "description": "新建单据时的默认表头值；键必须对应 header_fields.key。",
+      "additionalProperties": {
+        "type": ["string", "number", "boolean", "null"]
+      }
+    }
+  },
+  "$defs": {
+    "permissions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["view", "create"],
+      "properties": {
+        "view": { "type": "string", "minLength": 1 },
+        "create": { "type": "string", "minLength": 1 },
+        "edit": { "type": "string" },
+        "approve": { "type": "string" },
+        "unapprove": { "type": "string" },
+        "void": { "type": "string" },
+        "print": { "type": "string" },
+        "export": { "type": "string" }
+      }
+    },
+    "option": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "label"],
+      "properties": {
+        "value": { "type": ["string", "number", "boolean"] },
+        "label": { "type": "string", "minLength": 1 }
+      }
+    },
+    "field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "label", "type"],
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "text",
+            "textarea",
+            "date",
+            "datetime",
+            "int",
+            "decimal",
+            "bool",
+            "select",
+            "partner",
+            "warehouse",
+            "product",
+            "sku",
+            "unit",
+            "batch",
+            "user",
+            "department",
+            "attachment"
+          ]
+        },
+        "required": { "type": "boolean" },
+        "readonly": { "type": "boolean" },
+        "max_length": { "type": "integer", "minimum": 1 },
+        "min": {
+          "description": "数值/日期下限；金额与数量用字符串十进制。",
+          "oneOf": [{ "type": "string" }, { "type": "number" }]
+        },
+        "max": {
+          "description": "数值/日期上限。",
+          "oneOf": [{ "type": "string" }, { "type": "number" }]
+        },
+        "precision": { "type": "integer", "minimum": 0, "maximum": 6 },
+        "partner_type": {
+          "type": "string",
+          "enum": ["SUPPLIER", "CUSTOMER", "BOTH"]
+        },
+        "depends_on": {
+          "type": "string",
+          "description": "依赖字段 key；如 sku_id 依赖 product_id。"
+        },
+        "field_policy": {
+          "type": "string",
+          "description": "对应字段策略键；如 purchase_price / cost_price。"
+        },
+        "computed": {
+          "type": "string",
+          "description": "只读计算表达式；如 quantity*unit_price。"
+        },
+        "visible_when": {
+          "type": "string",
+          "description": "条件显示表达式；如 product.track_batch。"
+        },
+        "default": {
+          "description": "字段默认值（可为 null）。"
+        },
+        "options": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/option" }
+        },
+        "placeholder": { "type": "string" },
+        "help": { "type": "string" },
+        "custom_field_id": {
+          "type": "string",
+          "description": "仅自定义字段出现，对应 md_custom_field 主键。"
+        }
+      }
+    }
+  }
+}
