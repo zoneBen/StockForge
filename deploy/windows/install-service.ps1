@@ -18,11 +18,22 @@ $Mysqld = Join-Path $MysqlDir 'bin\mysqld.exe'
 $Mysql = Join-Path $MysqlDir 'bin\mysql.exe'
 $MysqlAdmin = Join-Path $MysqlDir 'bin\mysqladmin.exe'
 $ServerExe = Join-Path $BinDir 'stockforge-server.exe'
+$InstallLog = Join-Path $LogDir 'install.log'
 # MySQL's option parser must not see a UTF-8 BOM before [mysqld].
 $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
 function Write-Step([string]$Message) {
     Write-Host "[stockforge] $Message"
+    try {
+        Add-Content -Path $InstallLog -Value ("[{0}] {1}" -f (Get-Date -Format s), $Message) -ErrorAction SilentlyContinue
+    } catch { }
+}
+
+trap {
+    try {
+        Add-Content -Path $InstallLog -Value ("[{0}] ERROR: {1}" -f (Get-Date -Format s), $_.Exception.Message) -ErrorAction SilentlyContinue
+    } catch { }
+    throw
 }
 
 function New-Secret([int]$Length) {
@@ -66,6 +77,7 @@ New-Item -ItemType Directory -Force -Path $EtcDir, $DataDir, $LogDir, $MysqlData
     (Join-Path $DataDir 'files'), (Join-Path $DataDir 'pdf-cache'),
     (Join-Path $DataDir 'print-spool'), (Join-Path $AppDir 'share\fonts'),
     (Join-Path $AppDir 'share\templates') | Out-Null
+Write-Step 'Starting StockForge Windows service installation'
 
 if (-not (Test-Path $Nssm)) { throw "缺少 $Nssm" }
 if (-not (Test-Path $Mysqld)) { throw "缺少内嵌 MySQL: $Mysqld" }
@@ -100,8 +112,11 @@ if (-not $dataInitialized) {
 }
 
 Write-Step '安装 MySQL 服务 StockForgeMySQL'
+# NSSM joins AppParameters with spaces. An absolute "C:\Program Files\..."
+# argument would be split at the space, so use a relative path that resolves
+# against AppDirectory (the mysql folder).
 Install-NssmService -Name 'StockForgeMySQL' -Executable $Mysqld `
-    -Arguments @("--defaults-file=$MysqlIni") -WorkingDirectory $MysqlDir
+    -Arguments @('--defaults-file=../etc/my.ini') -WorkingDirectory $MysqlDir
 & $Nssm start StockForgeMySQL | Out-Null
 
 $mysqlReady = $false
@@ -197,7 +212,7 @@ print:
 
 Write-Step '安装 StockForge 服务'
 Install-NssmService -Name 'StockForgeServer' -Executable $ServerExe `
-    -Arguments @('--config', $ConfigPath) -WorkingDirectory $AppDir
+    -Arguments @('--config', 'etc/config.yaml') -WorkingDirectory $AppDir
 & $Nssm set StockForgeServer DependOnService StockForgeMySQL | Out-Null
 & $Nssm start StockForgeServer | Out-Null
 

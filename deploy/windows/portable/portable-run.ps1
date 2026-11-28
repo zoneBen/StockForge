@@ -111,7 +111,7 @@ if (-not $mysqlRunning) {
     }
     Write-Step 'Starting embedded MySQL on 127.0.0.1:3307'
     $startedMysql = Start-Process -FilePath $Mysqld `
-        -ArgumentList @("--defaults-file=$MysqlIni") `
+        -ArgumentList @('--defaults-file=../etc/my.ini') `
         -WorkingDirectory $MysqlDir -WindowStyle Hidden -PassThru
     $ready = $false
     for ($i = 0; $i -lt 60; $i++) {
@@ -209,7 +209,7 @@ if ($serverRunning) {
 } else {
     Write-Step 'Starting StockForge API on 0.0.0.0:8080'
     $startedServer = Start-Process -FilePath $ServerExe `
-        -ArgumentList @('--config', $ConfigPath) `
+        -ArgumentList @('--config', 'etc/config.yaml') `
         -WorkingDirectory $AppDir -WindowStyle Hidden -PassThru `
         -RedirectStandardOutput (Join-Path $LogDir 'server.out.log') `
         -RedirectStandardError (Join-Path $LogDir 'server.err.log')
