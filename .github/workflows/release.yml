@@ -124,6 +124,7 @@ jobs:
             Copy-Item -Destination $stage -Force
           $tmp = Join-Path $stage 'mysql-tmp'
           Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $tmp | Out-Null
           & tar.exe -xf 'deploy/mysql-8.4.13.1-winx64.zip' -C $tmp
           if ($LASTEXITCODE -ne 0) { throw "extract MySQL zip failed ($LASTEXITCODE)" }
           $mysqlRoot = Join-Path $tmp 'mysql-8.4.13.1-winx64'
@@ -139,6 +140,8 @@ jobs:
           $nssmZip = Join-Path $stage 'nssm.zip'
           Invoke-WebRequest -Uri 'https://nssm.cc/release/nssm-2.24.zip' -OutFile $nssmZip
           $nssmTmp = Join-Path $stage 'nssm-tmp'
+          Remove-Item $nssmTmp -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $nssmTmp | Out-Null
           & tar.exe -xf $nssmZip -C $nssmTmp
           if ($LASTEXITCODE -ne 0) { throw "extract NSSM zip failed ($LASTEXITCODE)" }
           Copy-Item (Join-Path $nssmTmp 'nssm-2.24/win64/nssm.exe') (Join-Path $stage 'nssm.exe') -Force
