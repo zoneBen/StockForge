@@ -40,6 +40,19 @@ jobs:
           go-version-file: server/go.mod
           cache: true
 
+      # Manual re-runs of an existing tag would otherwise fail with 422
+      # "already_exists" while uploading assets. Only the release (and its
+      # assets) is removed; the tag itself is never deleted.
+      - name: Remove previous release for this tag
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${{ inputs.tag }}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release delete "$tag" --yes
+          fi
+
       - name: GoReleaser
         uses: goreleaser/goreleaser-action@v6
         with:
