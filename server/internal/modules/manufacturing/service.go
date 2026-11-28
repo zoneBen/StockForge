@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-sql-driver/mysql"
 	"github.com/shopspring/decimal"
 
 	"stockforge/server/internal/core/apperr"
@@ -581,6 +582,10 @@ func (s *Service) postProductionTx(ctx context.Context, tx *sql.Tx, tenantID int
 }
 
 func mapStoreError(err error) error {
+	var mysqlErr *mysql.MySQLError
+	if errors.As(err, &mysqlErr) && mysqlErr.Number == 1062 {
+		return apperr.Conflict("record already exists; check the BOM version or document number")
+	}
 	switch {
 	case errors.Is(err, errBOMStale):
 		return apperr.Conflict("BOM was modified or is no longer a draft")
