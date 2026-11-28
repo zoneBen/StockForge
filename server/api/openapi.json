@@ -706,6 +706,67 @@
         ],
         "type": "object"
       },
+      "BatchRenderDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "content_type": {
+            "type": "string"
+          },
+          "doc_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "pdf_base64": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file_name",
+          "content_type",
+          "sha256",
+          "size_bytes",
+          "pdf_base64",
+          "doc_count"
+        ],
+        "type": "object"
+      },
+      "BatchRenderRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "doc_ids": {
+            "description": "1-50 document ids, merged in order",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "doc_type": {
+            "type": "string"
+          },
+          "template_id": {
+            "description": "Optional template applied to every document",
+            "type": "string"
+          }
+        },
+        "required": [
+          "doc_type",
+          "doc_ids"
+        ],
+        "type": "object"
+      },
       "BillDTO": {
         "additionalProperties": false,
         "properties": {
@@ -1833,6 +1894,22 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/BOMExplosionDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeBatchRenderDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/BatchRenderDTO"
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
@@ -8322,6 +8399,68 @@
           }
         ],
         "summary": "Render a document to PDF",
+        "tags": [
+          "printing"
+        ]
+      }
+    },
+    "/api/v1/print/render-batch": {
+      "post": {
+        "operationId": "print.render_batch",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "User-Agent",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Device-Id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchRenderRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeBatchRenderDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Render multiple documents into one PDF",
         "tags": [
           "printing"
         ]

@@ -92,13 +92,11 @@ class _FakeManufacturingRepository implements ManufacturingRepository {
     required this.orders,
     required this.detail,
     this.productionDocuments = const <DocumentSummary>[],
-    this.productionDetail,
   });
 
   final List<WorkOrderSummary> orders;
   final WorkOrderDetail detail;
   final List<DocumentSummary> productionDocuments;
-  final DocumentDetail? productionDetail;
   int issued = 0;
   int reported = 0;
 
@@ -163,13 +161,8 @@ class _FakeManufacturingRepository implements ManufacturingRepository {
   }
 
   @override
-  Future<DocumentDetail> getProductionDocument(
-    String id,
-    String docType,
-  ) async {
-    final detail = productionDetail;
-    if (detail == null) throw UnimplementedError();
-    return detail;
+  Future<DocumentDetail> getProductionDocument(String id, String docType) {
+    throw UnimplementedError();
   }
 
   @override

@@ -213,6 +213,14 @@ func TestPrintPipelineIntegration(t *testing.T) {
 			UnitPrice: decOf("15"), SourceLineID: mustInt(t, order.Lines[0].ID),
 		}},
 	}))
+	delivery2 := approve(create(purchasing.DocumentInput{
+		DocType: purchasing.DocTypeSalesDelivery, DocDate: today, PartnerID: customerID, WarehouseID: warehouseID,
+		SourceDocID: mustInt(t, order.ID), Remark: "M3 批量打印样例：送货单 2",
+		Lines: []purchasing.LineInput{{
+			ProductID: productID, SKUID: skuID, UnitID: unitID, Quantity: decOf("3"),
+			UnitPrice: decOf("15"), SourceLineID: mustInt(t, order.Lines[0].ID),
+		}},
+	}))
 
 	render := func(caps *authx.Capabilities, doc *purchasing.DocumentDTO, templateID string) *RenderDTO {
 		t.Helper()
@@ -323,6 +331,26 @@ func TestPrintPipelineIntegration(t *testing.T) {
 		t.Fatalf("delivery log rows after warehouse render = %d, want 3", n)
 	}
 
+	batch, err := printSvc.RenderBatch(ctx, identity.TenantID, adminCaps, actor, BatchRenderInput{
+		DocType: purchasing.DocTypeSalesDelivery,
+		DocIDs:  []string{delivery.ID, delivery2.ID}, Device: "go-test",
+	})
+	if err != nil {
+		t.Fatalf("batch render deliveries: %v", err)
+	}
+	if batch.DocCount != 2 {
+		t.Fatalf("batch doc count = %d", batch.DocCount)
+	}
+	batchData, err := base64.StdEncoding.DecodeString(batch.PDFBase64)
+	if err != nil {
+		t.Fatalf("decode batch PDF: %v", err)
+	}
+	if !strings.HasPrefix(string(batchData), "%PDF") || len(batchData) < 20*1024 {
+		t.Fatalf("batch PDF invalid: %d bytes", len(batchData))
+	}
+	if batch.SizeBytes != int64(len(batchData)) || batch.SHA256 == "" {
+		t.Fatalf("batch metadata mismatch: %+v", batch)
+	}
 	// M3: production receipts are printed through the manufacturing adapter.
 	mfgSvc := manufacturing.NewService(
 		manufacturing.NewStore(db, ids, now), mdSvc, docSvc, posting, now,

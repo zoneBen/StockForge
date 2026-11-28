@@ -16,6 +16,12 @@ abstract interface class PrintingRepository {
     String? templateId,
     int copies,
   });
+
+  Future<PrintRenderResult> renderBatch({
+    required String docType,
+    required List<String> docIds,
+    String? templateId,
+  });
 }
 
 class ApiPrintingRepository implements PrintingRepository {
@@ -59,10 +65,30 @@ class ApiPrintingRepository implements PrintingRepository {
     return envelope.data;
   }
 
-  static String _idempotencyKey() {
+  @override
+  Future<PrintRenderResult> renderBatch({
+    required String docType,
+    required List<String> docIds,
+    String? templateId,
+  }) async {
+    final envelope = await _api.post<PrintRenderResult>(
+      '/api/v1/print/render-batch',
+      body: <String, Object?>{
+        'doc_type': docType,
+        'doc_ids': docIds,
+        if (templateId != null && templateId.isNotEmpty)
+          'template_id': templateId,
+      },
+      decode: PrintRenderResult.fromJson,
+      idempotencyKey: _idempotencyKey('batch'),
+    );
+    return envelope.data;
+  }
+
+  static String _idempotencyKey([String prefix = 'print']) {
     final now = DateTime.now().microsecondsSinceEpoch.toRadixString(16);
     final salt = _random.nextInt(1 << 32).toRadixString(16).padLeft(8, '0');
-    return 'print-$now-$salt';
+    return '$prefix-$now-$salt';
   }
 }
 

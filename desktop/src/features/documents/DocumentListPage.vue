@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import PageHeader from '@/components/PageHeader.vue';
 import MoneyText from '@/components/MoneyText.vue';
+import BatchPrintDrawer from '@/features/printing/BatchPrintDrawer.vue';
 import {
   errorMessage,
   listDocumentTypes,
@@ -59,6 +60,8 @@ const searchText = ref(queryString(route.query.q));
 const page = ref(initialPage(route.query.page));
 
 const documents = ref<DocumentSummary[]>([]);
+const selectedIds = ref<string[]>([]);
+const batchOpen = ref(false);
 const total = ref(0);
 const loading = ref(false);
 const listError = ref<string | null>(null);
@@ -124,6 +127,11 @@ const warehouseOptions = computed(() =>
   }),
 );
 const amountResource = computed(() => selectedResource.value);
+const allSelected = computed(
+  () =>
+    documents.value.length > 0 &&
+    documents.value.every((document) => selectedIds.value.includes(document.id)),
+);
 
 const visibleTypes = computed(() => {
   const regular = SUPPORTED_DOC_TYPES.filter((type) =>
@@ -155,6 +163,7 @@ onMounted(async () => {
 
 watch(selectedDocType, async () => {
   page.value = 1;
+  selectedIds.value = [];
   if (
     partnerId.value &&
     !partnerOptions.value.some((partner) => partner.id === partnerId.value)
@@ -308,6 +317,29 @@ async function syncQuery(): Promise<void> {
     query.page = String(page.value);
   }
   await router.replace({ query });
+}
+
+function toggleAll(): void {
+  selectedIds.value = allSelected.value
+    ? []
+    : documents.value.map((document) => document.id);
+}
+
+function toggleOne(id: string): void {
+  selectedIds.value = selectedIds.value.includes(id)
+    ? selectedIds.value.filter((value) => value !== id)
+    : [...selectedIds.value, id];
+}
+
+function openBatch(): void {
+  if (selectedIds.value.length === 0) {
+    return;
+  }
+  batchOpen.value = true;
+}
+
+function closeBatch(): void {
+  batchOpen.value = false;
 }
 
 function typeName(docType: string | undefined): string {
@@ -494,13 +526,31 @@ function initialPage(value: unknown): number {
           <p class="eyebrow">{{ documentTypeGroupLabel(selectedDocType) }}</p>
           <h2>{{ selectedTypeName }}</h2>
         </div>
-        <span class="data-count">{{ total }} records</span>
+        <div class="data-head__actions">
+          <span class="data-count">{{ total }} records</span>
+          <button
+            v-if="production && selectedIds.length > 0"
+            type="button"
+            class="primary-button small-button"
+            @click="openBatch"
+          >
+            批量打印（{{ selectedIds.length }}）
+          </button>
+        </div>
       </div>
 
       <div class="table-scroll">
         <table class="data-table">
           <thead>
             <tr>
+              <th v-if="production" class="select-cell">
+                <input
+                  type="checkbox"
+                  :checked="allSelected"
+                  aria-label="全选当前页"
+                  @change="toggleAll"
+                />
+              </th>
               <th>单据号</th>
               <th>业务日期</th>
               <th>{{ partnerLabel }}</th>
@@ -517,12 +567,20 @@ function initialPage(value: unknown): number {
           </thead>
           <tbody>
             <tr v-if="loading">
-              <td colspan="12" class="table-empty">
+              <td :colspan="production ? 13 : 12" class="table-empty">
                 <span class="table-loading"><span class="spinner" />正在读取单据…</span>
               </td>
             </tr>
             <template v-else>
               <tr v-for="document in documents" :key="document.id">
+                <td v-if="production" class="select-cell">
+                  <input
+                    type="checkbox"
+                    :checked="selectedIds.includes(document.id)"
+                    :aria-label="`选择 ${document.doc_no}`"
+                    @change="toggleOne(document.id)"
+                  />
+                </td>
                 <td>
                   <RouterLink :to="detailRoute(document)" class="doc-link">
                     {{ document.doc_no || document.id }}
@@ -591,7 +649,7 @@ function initialPage(value: unknown): number {
               </tr>
             </template>
             <tr v-if="!loading && documents.length === 0">
-              <td colspan="12" class="table-empty">
+              <td :colspan="production ? 13 : 12" class="table-empty">
                 <div class="empty-copy">
                   <span class="empty-copy__mark">∅</span>
                   <strong>{{ hasFilters ? '没有符合条件的单据' : `还没有${selectedTypeName}单据` }}</strong>
@@ -627,10 +685,34 @@ function initialPage(value: unknown): number {
         </div>
       </footer>
     </section>
+
+    <BatchPrintDrawer
+      :open="batchOpen"
+      :doc-type="selectedDocType"
+      :doc-ids="selectedIds"
+      :label="selectedTypeName"
+      @close="closeBatch"
+    />
   </section>
 </template>
 
 <style scoped>
+.data-head__actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.select-cell {
+  width: 34px;
+  text-align: center;
+}
+
+.select-cell input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--forge-orange);
+}
 .create-hint {
   color: var(--ink-faint);
   font-size: 0.72rem;

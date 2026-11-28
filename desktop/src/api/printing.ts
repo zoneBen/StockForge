@@ -7,6 +7,7 @@ import {
 import type {
   PaginatedResult,
   PrintBinding,
+  PrintBatchResult,
   PrintBindingInput,
   PrintLog,
   PrintLogParams,
@@ -137,6 +138,22 @@ export async function renderPrintDocument(
     method: 'POST',
     path: `${API_PREFIX}/print/render`,
     body: payload,
+  });
+}
+
+export async function renderPrintBatch(payload: {
+  docType: string;
+  docIds: string[];
+  templateId?: string;
+}): Promise<PrintBatchResult> {
+  return requestData<PrintBatchResult>({
+    method: 'POST',
+    path: `${API_PREFIX}/print/render-batch`,
+    body: {
+      doc_type: payload.docType,
+      doc_ids: payload.docIds,
+      template_id: payload.templateId,
+    },
   });
 }
 

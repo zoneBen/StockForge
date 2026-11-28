@@ -257,6 +257,7 @@ Implemented endpoints:
 | GET, POST | `/api/v1/print/bindings?doc_type=` | `printing.template.view` / `.edit` |
 | PUT, DELETE | `/api/v1/print/bindings/{id}` | `printing.template.edit` |
 | POST | `/api/v1/print/render` | `printing.print.execute` (plus the doc-type `.view`) |
+| POST | `/api/v1/print/render-batch` | `printing.print.execute` + each document's `.view`; merges ≤50 PDFs |
 | GET | `/api/v1/print/logs?doc_type=&doc_id=&page=&page_size=` | `printing.template.view` |
 | GET, POST | `/api/v1/bom?product_id=&status=&q=&component_id=` | `manufacturing.bom.view` / `.create` |
 | GET, PUT | `/api/v1/bom/{id}` | `manufacturing.bom.view` / `.edit` |
@@ -392,6 +393,9 @@ PDF cache -> `doc_print_log`.
   browser failures are logged as `FAILED` in `doc_print_log` and return a 500
   without a partial PDF. Successful and failed attempts are both logged
   (user, template/version, doc, copies, result, error, device).
+- `POST /api/v1/print/render-batch` renders each document normally (permission,
+  masking, cache, print log) and merges them in request order with
+  `pdfcpu` (≤50 documents, ≤50 MiB).
 - `POST /api/v1/print/render` returns the M2 base64 PDF envelope
   (`file_name`, `content_type`, `sha256`, `size_bytes`, `pdf_base64`,
   `template_id`, `template_version`, `cached`) with a 25 MiB cap.

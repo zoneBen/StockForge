@@ -407,6 +407,8 @@ func Register(api huma.API, svc *Service) {
 		}
 		return httpx.NewList(httpx.TraceFrom(ctx), out, page, total), nil
 	})
+
+	registerBatchRender(api, svc)
 }
 
 func ensureService(svc *Service) error {
@@ -444,4 +446,49 @@ func actor(ctx context.Context, tenantID int64, ip, device string) audit.Actor {
 		TenantID: tenantID, UserID: userID, IP: ip, UserAgent: device,
 		TraceID: httpx.TraceFrom(ctx),
 	}
+}
+
+type batchRenderRequest struct {
+	Body struct {
+		DocType    string   `json:"doc_type" required:"true"`
+		DocIDs     []string `json:"doc_ids" required:"true" doc:"1-50 document ids, merged in order"`
+		TemplateID string   `json:"template_id,omitempty" doc:"Optional template applied to every document"`
+	}
+	UserAgent string `header:"User-Agent"`
+	DeviceID  string `header:"X-Device-Id"`
+}
+
+func registerBatchRender(api huma.API, svc *Service) {
+	huma.Register(api, huma.Operation{
+		OperationID: "print.render_batch",
+		Method:      http.MethodPost,
+		Path:        "/api/v1/print/render-batch",
+		Summary:     "Render multiple documents into one PDF",
+		Tags:        []string{"printing"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
+	}, func(ctx context.Context, in *batchRenderRequest) (*httpx.Item[BatchRenderDTO], error) {
+		if err := ensureService(svc); err != nil {
+			return nil, err
+		}
+		caps, tenantID, err := callerIdentity(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := requirePerm(caps, PermPrintExecute); err != nil {
+			return nil, err
+		}
+		device := strings.TrimSpace(in.DeviceID)
+		if device == "" {
+			device = strings.TrimSpace(in.UserAgent)
+		}
+		out, err := svc.RenderBatch(ctx, tenantID, caps, actor(ctx, tenantID, "", device), BatchRenderInput{
+			DocType: in.Body.DocType, DocIDs: in.Body.DocIDs,
+			TemplateID: in.Body.TemplateID, Device: device,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewItem(httpx.TraceFrom(ctx), *out), nil
+	})
 }

@@ -746,6 +746,15 @@ export interface PrintRenderResult {
   cached: boolean;
 }
 
+export interface PrintBatchResult {
+  file_name: string;
+  content_type: string;
+  sha256: string;
+  size_bytes: number;
+  pdf_base64: string;
+  doc_count: number;
+}
+
 export interface PrintPreviewResult {
   file_name: string;
   content_type: string;

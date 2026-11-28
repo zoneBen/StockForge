@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:printing/printing.dart';
 
 import '../../core/auth/capabilities_provider.dart';
 import '../../core/network/api_error.dart';
 import '../../core/permissions/permissions.dart';
 import '../../data/models/document.dart';
 import '../../data/repositories/manufacturing_repository.dart';
+import '../../data/repositories/printing_repository.dart';
 import '../../shared/widgets/empty_state.dart';
 
 const Map<String, String> productionDocLabels = <String, String>{
@@ -30,7 +32,9 @@ class _ProductionDocumentsPageState
     extends ConsumerState<ProductionDocumentsPage> {
   String _status = '';
   List<DocumentSummary> _items = const <DocumentSummary>[];
+  final Set<String> _selected = <String>{};
   bool _loading = true;
+  bool _batchBusy = false;
   String? _error;
 
   @override
@@ -82,6 +86,7 @@ class _ProductionDocumentsPageState
     }
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final canPrint = capabilities?.can(Perm.printingPrintExecute) ?? false;
     return Column(
       children: [
         Container(
@@ -94,10 +99,7 @@ class _ProductionDocumentsPageState
             height: 38,
             child: ListView(
               scrollDirection: Axis.horizontal,
-              children: [
-                _statusChip('', '全部'),
-                _statusChip('APPROVED', '已审核'),
-              ],
+              children: [_statusChip('', '全部'), _statusChip('APPROVED', '已审核')],
             ),
           ),
         ),
@@ -137,7 +139,8 @@ class _ProductionDocumentsPageState
                         height: 400,
                         child: EmptyState(
                           icon: Icons.receipt_long_outlined,
-                          title: '没有${productionDocLabels[widget.docType] ?? '生产'}单据',
+                          title:
+                              '没有${productionDocLabels[widget.docType] ?? '生产'}单据',
                           message: '生产单据由工作单领料、退料或完工自动生成。',
                         ),
                       ),
@@ -152,6 +155,16 @@ class _ProductionDocumentsPageState
                       return Card(
                         key: ValueKey('prod_doc_${doc.id}'),
                         child: ListTile(
+                          leading: canPrint
+                              ? Checkbox(
+                                  value: _selected.contains(doc.id),
+                                  onChanged: (_) => setState(() {
+                                    if (!_selected.remove(doc.id)) {
+                                      _selected.add(doc.id);
+                                    }
+                                  }),
+                                )
+                              : null,
                           title: Text(
                             doc.docNo,
                             style: theme.textTheme.titleSmall?.copyWith(
@@ -197,8 +210,79 @@ class _ProductionDocumentsPageState
                   ),
           ),
         ),
+        if (canPrint && _selected.isNotEmpty)
+          SafeArea(
+            top: false,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerLowest,
+                border: Border(top: BorderSide(color: scheme.outlineVariant)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _batchBusy ? null : () => _batch(share: false),
+                      icon: const Icon(Icons.print_outlined, size: 18),
+                      label: Text('合并打印（${_selected.length}）'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: _batchBusy ? null : () => _batch(share: true),
+                      icon: const Icon(Icons.ios_share_outlined, size: 18),
+                      label: Text(
+                        _batchBusy ? '合并中…' : '合并分享（${_selected.length}）',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
       ],
     );
+  }
+
+  Future<void> _batch({required bool share}) async {
+    if (_batchBusy || _selected.isEmpty) return;
+    setState(() => _batchBusy = true);
+    try {
+      final result = await ref
+          .read(printingRepositoryProvider)
+          .renderBatch(
+            docType: widget.docType,
+            docIds: _selected.toList(growable: false),
+          );
+      if (!mounted) return;
+      if (share) {
+        await Printing.sharePdf(
+          bytes: result.pdfBytes,
+          filename: result.fileName,
+        );
+      } else {
+        await Printing.layoutPdf(
+          name: result.fileName,
+          onLayout: (_) async => result.pdfBytes,
+        );
+      }
+      if (!mounted) return;
+      setState(() => _selected.clear());
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.message)));
+    } on Exception catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('批量打印失败：$error')));
+    } finally {
+      if (mounted) setState(() => _batchBusy = false);
+    }
   }
 
   Widget _statusChip(String value, String label) {
