@@ -12,17 +12,29 @@ export interface PrintOption {
   label: string;
 }
 
-export const PRINT_DOC_TYPE_OPTIONS: readonly PrintOption[] =
-  SUPPORTED_DOC_TYPES.map((docType) => ({
+const PRODUCTION_DOC_LABELS: Record<string, string> = {
+  PRODUCTION_ISSUE: '生产领料',
+  PRODUCTION_RETURN: '生产退料',
+  PRODUCTION_RECEIPT: '完工入库',
+};
+
+export const PRINT_DOC_TYPE_OPTIONS: readonly PrintOption[] = [
+  ...SUPPORTED_DOC_TYPES.map((docType) => ({
     value: docType,
     label: documentTypeLabel(docType),
-  }));
+  })),
+  ...Object.entries(PRODUCTION_DOC_LABELS).map(([value, label]) => ({
+    value,
+    label,
+  })),
+];
 
 export function printDocTypeLabel(docType: string | null | undefined): string {
   if (!docType) {
     return '全部单据';
   }
-  return documentTypeLabel(docType);
+  const upper = docType.toUpperCase();
+  return PRODUCTION_DOC_LABELS[upper] ?? documentTypeLabel(docType);
 }
 
 /* ------------------------------------------------------------------ */

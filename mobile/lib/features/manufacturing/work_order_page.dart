@@ -9,6 +9,7 @@ import '../../data/models/manufacturing.dart';
 import '../../data/repositories/manufacturing_repository.dart';
 import '../../data/repositories/masterdata_repository.dart';
 import '../../shared/widgets/empty_state.dart';
+import '../printing/print_document_sheet.dart';
 
 /// Work-order detail with issue / report / complete actions.
 class WorkOrderPage extends ConsumerStatefulWidget {
@@ -174,6 +175,7 @@ class _WorkOrderPageState extends ConsumerState<WorkOrderPage> {
         capabilities?.can(Perm.manufacturingWorkOrderReport) ?? false;
     final canComplete =
         capabilities?.can(Perm.manufacturingWorkOrderComplete) ?? false;
+    final canPrint = capabilities?.can(Perm.printingPrintExecute) ?? false;
     final summary = detail.summary;
     final open =
         summary.status == WorkOrderStatuses.released ||
@@ -222,11 +224,22 @@ class _WorkOrderPageState extends ConsumerState<WorkOrderPage> {
                     runSpacing: 6,
                     children: [
                       for (final doc in detail.productionDocs)
-                        Chip(
+                        ActionChip(
+                          avatar: canPrint
+                              ? const Icon(Icons.print_outlined, size: 16)
+                              : null,
                           label: Text(
                             '${doc.docTypeName} ${doc.docNo}',
                             style: const TextStyle(fontSize: 11),
                           ),
+                          onPressed: canPrint
+                              ? () => showPrintDocumentSheet(
+                                  context,
+                                  docType: doc.docType,
+                                  docId: doc.id,
+                                  docNo: doc.docNo,
+                                )
+                              : null,
                         ),
                     ],
                   ),

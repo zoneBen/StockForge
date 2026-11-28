@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
 import SideDrawer from '@/components/SideDrawer.vue';
+import PrintPreviewDrawer from '@/features/printing/PrintPreviewDrawer.vue';
 import { errorMessage, getDocument, listDocuments } from '@/api/client';
 import {
   completeWorkOrder,
@@ -37,6 +38,7 @@ import type {
   WorkOrderDetail,
   WorkOrderMaterial,
   WorkOrderOperation,
+  ProductionDocRef,
 } from '@/api/types';
 
 const props = defineProps<{
@@ -84,6 +86,8 @@ const boms = ref<BomSummary[]>([]);
 const orders = ref<DocumentSummary[]>([]);
 
 const mode = ref<'view' | 'issue' | 'return' | 'report' | 'complete'>('view');
+const printDoc = ref<ProductionDocRef | null>(null);
+const printOpen = ref(false);
 const actionError = ref<string | null>(null);
 const actionBusy = ref(false);
 const movementWarehouse = ref('');
@@ -139,6 +143,8 @@ async function initialise(): Promise<void> {
   actionError.value = null;
   mode.value = 'view';
   editing.value = false;
+  printOpen.value = false;
+  printDoc.value = null;
   workOrder.value = null;
   if (isCreate.value) {
     resetCreateForm();
@@ -521,6 +527,11 @@ async function submitComplete(): Promise<void> {
   } finally {
     actionBusy.value = false;
   }
+}
+
+function openPrint(doc: ProductionDocRef): void {
+  printDoc.value = doc;
+  printOpen.value = true;
 }
 
 function percent(): number {
@@ -923,10 +934,26 @@ function operationLabel(op: WorkOrderOperation): string {
       <div class="form-section-title"><span>PRODUCTION DOCUMENTS · 生产单据</span></div>
       <div v-if="workOrder.production_docs.length === 0" class="form-hint">尚无领料、退料或完工单据。</div>
       <div v-else class="doc-chips">
-        <span v-for="doc in workOrder.production_docs" :key="doc.id" class="doc-chip">
+        <button
+          v-for="doc in workOrder.production_docs"
+          :key="doc.id"
+          type="button"
+          class="doc-chip doc-chip--action"
+          @click="openPrint(doc)"
+        >
           {{ doc.doc_type_name }} · {{ doc.doc_no }} · {{ doc.total_qty }} · {{ formatDate(doc.doc_date) }}
-        </span>
+          <span class="doc-chip__print">打印</span>
+        </button>
       </div>
+
+      <PrintPreviewDrawer
+        v-if="printDoc"
+        :open="printOpen"
+        :doc-type="printDoc.doc_type"
+        :doc-id="printDoc.id"
+        :doc-no="printDoc.doc_no"
+        @close="printOpen = false"
+      />
     </template>
 
     <template #footer>
@@ -1088,6 +1115,24 @@ function operationLabel(op: WorkOrderOperation): string {
   border-radius: 8px;
   object-fit: contain;
   background: #fff;
+}
+
+.doc-chip--action {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.doc-chip--action:hover {
+  border-color: var(--forge-orange);
+  color: var(--ink-strong);
+}
+
+.doc-chip__print {
+  color: var(--flow-blue);
+  font-family: var(--font-sans);
+  font-weight: 700;
 }
 
 .drawer-foot-note {

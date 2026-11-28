@@ -21,6 +21,7 @@ import (
 	"stockforge/server/internal/core/idgen"
 	"stockforge/server/internal/modules/identity"
 	"stockforge/server/internal/modules/inventory"
+	"stockforge/server/internal/modules/manufacturing"
 	"stockforge/server/internal/modules/masterdata"
 	"stockforge/server/internal/modules/purchasing"
 )
@@ -82,6 +83,7 @@ func TestPrintPipelineIntegration(t *testing.T) {
 			"sales.sales_order.view",
 			"sales.sales_delivery.view",
 			"printing.template.view", "printing.print.execute",
+			"manufacturing.work_order.view",
 		},
 	}
 	suffix := strconv.FormatInt(time.Now().UnixNano()%1_000_000_000, 10)
@@ -277,6 +279,7 @@ func TestPrintPipelineIntegration(t *testing.T) {
 		Permissions: []string{
 			"purchasing.purchase_receipt.view", "sales.sales_delivery.view",
 			"printing.template.view", "printing.print.execute",
+			"manufacturing.work_order.view",
 		},
 		FieldPolicies: map[string]map[string]string{
 			"sales.sales_delivery":        maskedPolicyFields(),
@@ -318,6 +321,63 @@ func TestPrintPipelineIntegration(t *testing.T) {
 	}
 	if n := logCount(mustInt(t, delivery.ID)); n != 3 {
 		t.Fatalf("delivery log rows after warehouse render = %d, want 3", n)
+	}
+
+	// M3: production receipts are printed through the manufacturing adapter.
+	mfgSvc := manufacturing.NewService(
+		manufacturing.NewStore(db, ids, now), mdSvc, docSvc, posting, now,
+	)
+	printSvc.SetProductionDocuments(mfgSvc)
+	workOrder, err := mfgSvc.CreateWorkOrder(ctx, actor, adminCaps, manufacturing.WorkOrderInput{
+		ProductID: productID, WarehouseID: warehouseID, PlannedQty: decOf("1"),
+		Remark: "M3 打印验收",
+	})
+	if err != nil {
+		t.Fatalf("create production work order: %v", err)
+	}
+	workOrderID := mustInt(t, workOrder.ID)
+	defer func() {
+		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cleanupCancel()
+		_, _ = db.ExecContext(cleanupCtx, `DELETE FROM mfg_work_order_material WHERE work_order_id = ?`, workOrderID)
+		_, _ = db.ExecContext(cleanupCtx, `DELETE FROM mfg_work_order_operation WHERE work_order_id = ?`, workOrderID)
+		_, _ = db.ExecContext(cleanupCtx, `DELETE FROM mfg_work_order WHERE id = ?`, workOrderID)
+	}()
+	if _, err := mfgSvc.ReleaseWorkOrder(ctx, identity.TenantID, adminCaps, workOrderID); err != nil {
+		t.Fatalf("release production work order: %v", err)
+	}
+	completed, err := mfgSvc.CompleteWorkOrder(ctx, actor, adminCaps, workOrderID, manufacturing.CompletionInput{
+		Quantity: decOf("1"), WarehouseID: warehouseID,
+	})
+	if err != nil {
+		t.Fatalf("complete production work order: %v", err)
+	}
+	var receiptDocID int64
+	for _, doc := range completed.ProductionDocs {
+		if doc.DocType == manufacturing.DocTypeProductionReceipt {
+			receiptDocID = mustInt(t, doc.ID)
+		}
+	}
+	if receiptDocID == 0 {
+		t.Fatalf("production receipt document missing")
+	}
+	docIDs[receiptDocID] = struct{}{}
+	productionPDF, err := printSvc.Render(ctx, identity.TenantID, adminCaps, actor, RenderInput{
+		DocType: manufacturing.DocTypeProductionReceipt, DocID: idString(receiptDocID),
+		Copies: 1, Device: "go-test",
+	})
+	if err != nil {
+		t.Fatalf("render production receipt: %v", err)
+	}
+	productionData, err := base64.StdEncoding.DecodeString(productionPDF.PDFBase64)
+	if err != nil {
+		t.Fatalf("decode production PDF: %v", err)
+	}
+	if !strings.HasPrefix(string(productionData), "%PDF") || len(productionData) < 5*1024 {
+		t.Fatalf("production PDF invalid: %d bytes", len(productionData))
+	}
+	if productionPDF.TemplateVersion == 0 {
+		t.Fatalf("production PDF template version missing")
 	}
 
 	if dir := os.Getenv("STOCKFORGE_M2C_PDF_DIR"); dir != "" {

@@ -204,6 +204,14 @@ func SampleData(company CompanyProfile, userDisplay, docType string, now time.Ti
 }
 
 func docTypeName(docType string) string {
+	switch strings.ToUpper(strings.TrimSpace(docType)) {
+	case DocTypeProductionIssue:
+		return "生产领料单"
+	case DocTypeProductionReturn:
+		return "生产退料单"
+	case DocTypeProductionReceipt:
+		return "完工入库单"
+	}
 	if dt, ok := meta.Get(docType); ok {
 		return dt.Name
 	}

@@ -903,3 +903,125 @@ func timeValue(t *time.Time) any {
 	}
 	return t.UTC()
 }
+
+// ProductionDocHeader is the joined header data for printing a production
+// document (PRODUCTION_ISSUE/RETURN/RECEIPT).
+type ProductionDocHeader struct {
+	ID            int64
+	DocType       string
+	DocNo         string
+	DocDate       time.Time
+	Status        string
+	WarehouseID   int64
+	WarehouseName string
+	PartnerID     int64
+	PartnerName   string
+	SourceDocNo   string
+	TotalQty      decimal.Decimal
+	TotalAmount   decimal.Decimal
+	Remark        string
+}
+
+// ProductionDocLine is one joined production document line.
+type ProductionDocLine struct {
+	ID          int64
+	LineNo      int
+	ProductID   int64
+	ProductCode string
+	ProductName string
+	Spec        string
+	SKUID       int64
+	UnitID      int64
+	UnitName    string
+	Quantity    decimal.Decimal
+	UnitPrice   decimal.Decimal
+	Amount      decimal.Decimal
+	WarehouseID int64
+	BatchNo     string
+	Remark      string
+}
+
+// GetProductionDocument loads one production document with display fields.
+func (s *Store) GetProductionDocument(ctx context.Context, tenantID, id int64) (*ProductionDocHeader, []ProductionDocLine, error) {
+	var (
+		header                ProductionDocHeader
+		docDate               time.Time
+		warehouseID           sql.NullInt64
+		partnerID             sql.NullInt64
+		warehouseName         sql.NullString
+		partnerName           sql.NullString
+		sourceDocNo           sql.NullString
+		totalQty, totalAmount string
+		remark                sql.NullString
+	)
+	err := s.db.QueryRowContext(ctx, `
+		SELECT d.id, d.doc_type, d.doc_no, d.doc_date, d.status,
+		       d.warehouse_id, w.name, d.partner_id, p.name, d.source_doc_no,
+		       d.total_qty, d.total_amount, d.remark
+		FROM biz_document d
+		LEFT JOIN md_warehouse w ON w.id = d.warehouse_id AND w.tenant_id = d.tenant_id
+		LEFT JOIN md_partner p ON p.id = d.partner_id AND p.tenant_id = d.tenant_id
+		WHERE d.tenant_id = ? AND d.id = ? AND d.deleted_at IS NULL`,
+		tenantID, id).Scan(&header.ID, &header.DocType, &header.DocNo, &docDate, &header.Status,
+		&warehouseID, &warehouseName, &partnerID, &partnerName, &sourceDocNo,
+		&totalQty, &totalAmount, &remark)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("get production document: %w", err)
+	}
+	header.DocDate = docDate
+	header.WarehouseID = warehouseID.Int64
+	header.WarehouseName = warehouseName.String
+	header.PartnerID = partnerID.Int64
+	header.PartnerName = partnerName.String
+	header.SourceDocNo = sourceDocNo.String
+	header.Remark = remark.String
+	if header.TotalQty, err = dec.FromDB(totalQty); err != nil {
+		return nil, nil, err
+	}
+	if header.TotalAmount, err = dec.FromDB(totalAmount); err != nil {
+		return nil, nil, err
+	}
+
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT l.id, l.line_no, l.product_id, mp.code, mp.name, COALESCE(mp.spec, ''),
+		       l.sku_id, l.unit_id, mu.name, l.quantity, l.unit_price, l.amount,
+		       l.warehouse_id, COALESCE(l.batch_no, ''), COALESCE(l.remark, '')
+		FROM biz_document_line l
+		JOIN md_product mp ON mp.id = l.product_id AND mp.tenant_id = l.tenant_id
+		JOIN md_unit mu ON mu.id = l.unit_id AND mu.tenant_id = l.tenant_id
+		WHERE l.tenant_id = ? AND l.document_id = ?
+		ORDER BY l.line_no, l.id`, tenantID, id)
+	if err != nil {
+		return nil, nil, fmt.Errorf("load production document lines: %w", err)
+	}
+	defer rows.Close()
+	lines := make([]ProductionDocLine, 0)
+	for rows.Next() {
+		var (
+			line                       ProductionDocLine
+			quantity, price, amountRaw string
+		)
+		if err := rows.Scan(&line.ID, &line.LineNo, &line.ProductID, &line.ProductCode,
+			&line.ProductName, &line.Spec, &line.SKUID, &line.UnitID, &line.UnitName,
+			&quantity, &price, &amountRaw, &line.WarehouseID, &line.BatchNo, &line.Remark); err != nil {
+			return nil, nil, fmt.Errorf("scan production document line: %w", err)
+		}
+		if line.Quantity, err = dec.FromDB(quantity); err != nil {
+			return nil, nil, err
+		}
+		if line.UnitPrice, err = dec.FromDB(price); err != nil {
+			return nil, nil, err
+		}
+		if line.Amount, err = dec.FromDB(amountRaw); err != nil {
+			return nil, nil, err
+		}
+		lines = append(lines, line)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, fmt.Errorf("production document line rows: %w", err)
+	}
+	return &header, lines, nil
+}

@@ -146,7 +146,8 @@ when users exist). It upserts:
   (no BOM edit, no plan/report/release), so stock staff can issue components
   and post finished goods without seeing cost or editing the recipe
 - printing also seeds (idempotently) `BUILTIN_SALES_ORDER`,
-  `BUILTIN_SALES_DELIVERY` and `BUILTIN_PURCHASE_RECEIPT` (A4, company header,
+  `BUILTIN_SALES_DELIVERY`, `BUILTIN_PURCHASE_RECEIPT` and the M3
+  `BUILTIN_PRODUCTION_ISSUE/RETURN/RECEIPT` templates (A4, company header,
   partner block, line table, RMB uppercase total, signature, page number),
   their version 1 snapshots and default bindings. Existing template codes are
   never overwritten.
@@ -460,7 +461,9 @@ Covered without MySQL:
   output, operation cost modes (TIME/PIECE/FIXED), state-machine action matrix,
   multi-level BOM explosion (≤5 levels, cycle-safe), logo data-URI validation
   (PNG/JPEG/WebP/GIF ≤1 MiB), warehouse data scope on work-order list/detail/
-  issue/complete/shortage, snapshot/costing integration with real MySQL
+  issue/complete/shortage/report/release/start/close/edit/delete, production
+  document printing through the printing adapter, snapshot/costing integration
+  with real MySQL
 - `internal/modules/finance` — allocation totals/bill open-debt validation,
   payment state machine (double approve/void = 409 `INVALID_STATE`), aging
   bucket boundaries (30/60/90), amount/account-type validation, input
@@ -537,7 +540,8 @@ permissions.
 - Multi-currency, exchange gains/losses, fees, invoices/tax reporting,
   reconciliation statements, prepayment application and bank import are out
   of M2-B scope.
-- M2-C prints only the three built-in document types; transfer/stocktake/
+- M2-C/M3 print the six built-in document types (three purchasing/sales plus
+  three production movements); transfer/stocktake/
   return/other templates can be created through the API but no built-in layout
   is seeded yet.
 - Page total/headers use a fixed HTML footer because the required

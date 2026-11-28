@@ -481,7 +481,7 @@ func registerWorkOrders(api huma.API, svc *Service) {
 		if err != nil {
 			return nil, err
 		}
-		out, err := svc.UpdateWorkOrder(ctx, actor, id, update)
+		out, err := svc.UpdateWorkOrder(ctx, actor, authx.CapabilitiesFrom(ctx), id, update)
 		if err != nil {
 			return nil, err
 		}
@@ -504,7 +504,7 @@ func registerWorkOrders(api huma.API, svc *Service) {
 		if err != nil {
 			return nil, err
 		}
-		if err := svc.DeleteWorkOrder(ctx, tenantID, id); err != nil {
+		if err := svc.DeleteWorkOrder(ctx, tenantID, authx.CapabilitiesFrom(ctx), id); err != nil {
 			return nil, err
 		}
 		return httpx.NewItem(httpx.TraceFrom(ctx), map[string]string{"id": idString(id)}), nil
@@ -536,15 +536,15 @@ func registerWorkOrders(api huma.API, svc *Service) {
 	}
 	action("manufacturing.work_orders.release", "/api/v1/work-orders/{id}/release", PermWORelease,
 		func(ctx context.Context, actor audit.Actor, id int64) (*WorkOrderDTO, error) {
-			return svc.ReleaseWorkOrder(ctx, actor.TenantID, id)
+			return svc.ReleaseWorkOrder(ctx, actor.TenantID, authx.CapabilitiesFrom(ctx), id)
 		})
 	action("manufacturing.work_orders.start", "/api/v1/work-orders/{id}/start", PermWOIssue,
 		func(ctx context.Context, actor audit.Actor, id int64) (*WorkOrderDTO, error) {
-			return svc.StartWorkOrder(ctx, actor.TenantID, id)
+			return svc.StartWorkOrder(ctx, actor.TenantID, authx.CapabilitiesFrom(ctx), id)
 		})
 	action("manufacturing.work_orders.close", "/api/v1/work-orders/{id}/close", PermWOClose,
 		func(ctx context.Context, actor audit.Actor, id int64) (*WorkOrderDTO, error) {
-			return svc.CloseWorkOrder(ctx, actor.TenantID, id)
+			return svc.CloseWorkOrder(ctx, actor.TenantID, authx.CapabilitiesFrom(ctx), id)
 		})
 
 	huma.Register(api, huma.Operation{
@@ -630,7 +630,7 @@ func registerWorkOrders(api huma.API, svc *Service) {
 		if err != nil {
 			return nil, err
 		}
-		out, err := svc.ReportOperation(ctx, actor, id, report)
+		out, err := svc.ReportOperation(ctx, actor, authx.CapabilitiesFrom(ctx), id, report)
 		if err != nil {
 			return nil, err
 		}

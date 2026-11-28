@@ -68,6 +68,7 @@ watch(
       void initialise();
     }
   },
+  { immediate: true },
 );
 
 watch(

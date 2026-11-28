@@ -187,6 +187,7 @@ func run(args []string) error {
 		clock.System{},
 		logger,
 	)
+	printingService.SetProductionDocuments(manufacturingService)
 
 	a := app.Build(app.Options{
 		Config:            cfg,

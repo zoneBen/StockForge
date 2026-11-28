@@ -234,7 +234,10 @@ func (s *Service) snapshotBOM(bom BOM, plannedQty decimal.Decimal, warehouseID i
 }
 
 // UpdateWorkOrder updates a DRAFT work order and re-snapshots requirements.
-func (s *Service) UpdateWorkOrder(ctx context.Context, actor audit.Actor, id int64, in WorkOrderUpdate) (*WorkOrderDTO, error) {
+func (s *Service) UpdateWorkOrder(ctx context.Context, actor audit.Actor, caps *authx.Capabilities, id int64, in WorkOrderUpdate) (*WorkOrderDTO, error) {
+	if _, err := s.GetWorkOrder(ctx, actor.TenantID, caps, id); err != nil {
+		return nil, err
+	}
 	tx, err := s.store.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, internal(err)
@@ -308,7 +311,10 @@ func (s *Service) UpdateWorkOrder(ctx context.Context, actor audit.Actor, id int
 }
 
 // DeleteWorkOrder removes a DRAFT work order.
-func (s *Service) DeleteWorkOrder(ctx context.Context, tenantID, id int64) error {
+func (s *Service) DeleteWorkOrder(ctx context.Context, tenantID int64, caps *authx.Capabilities, id int64) error {
+	if _, err := s.GetWorkOrder(ctx, tenantID, caps, id); err != nil {
+		return err
+	}
 	tx, err := s.store.db.BeginTx(ctx, nil)
 	if err != nil {
 		return internal(err)
@@ -331,7 +337,10 @@ func (s *Service) DeleteWorkOrder(ctx context.Context, tenantID, id int64) error
 }
 
 // ReleaseWorkOrder moves DRAFT → RELEASED.
-func (s *Service) ReleaseWorkOrder(ctx context.Context, tenantID, id int64) (*WorkOrderDTO, error) {
+func (s *Service) ReleaseWorkOrder(ctx context.Context, tenantID int64, caps *authx.Capabilities, id int64) (*WorkOrderDTO, error) {
+	if _, err := s.GetWorkOrder(ctx, tenantID, caps, id); err != nil {
+		return nil, err
+	}
 	tx, err := s.store.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, internal(err)
@@ -347,7 +356,10 @@ func (s *Service) ReleaseWorkOrder(ctx context.Context, tenantID, id int64) (*Wo
 }
 
 // StartWorkOrder moves RELEASED → IN_PROGRESS.
-func (s *Service) StartWorkOrder(ctx context.Context, tenantID, id int64) (*WorkOrderDTO, error) {
+func (s *Service) StartWorkOrder(ctx context.Context, tenantID int64, caps *authx.Capabilities, id int64) (*WorkOrderDTO, error) {
+	if _, err := s.GetWorkOrder(ctx, tenantID, caps, id); err != nil {
+		return nil, err
+	}
 	tx, err := s.store.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, internal(err)
@@ -363,7 +375,10 @@ func (s *Service) StartWorkOrder(ctx context.Context, tenantID, id int64) (*Work
 }
 
 // CloseWorkOrder moves COMPLETED → CLOSED.
-func (s *Service) CloseWorkOrder(ctx context.Context, tenantID, id int64) (*WorkOrderDTO, error) {
+func (s *Service) CloseWorkOrder(ctx context.Context, tenantID int64, caps *authx.Capabilities, id int64) (*WorkOrderDTO, error) {
+	if _, err := s.GetWorkOrder(ctx, tenantID, caps, id); err != nil {
+		return nil, err
+	}
 	tx, err := s.store.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, internal(err)
@@ -563,7 +578,10 @@ func (s *Service) moveMaterials(ctx context.Context, actor audit.Actor, caps *au
 /* ------------------------------------------------------------------ */
 
 // ReportOperation records good/scrap quantities and incremental operation cost.
-func (s *Service) ReportOperation(ctx context.Context, actor audit.Actor, id int64, in ReportInput) (*WorkOrderDTO, error) {
+func (s *Service) ReportOperation(ctx context.Context, actor audit.Actor, caps *authx.Capabilities, id int64, in ReportInput) (*WorkOrderDTO, error) {
+	if _, err := s.GetWorkOrder(ctx, actor.TenantID, caps, id); err != nil {
+		return nil, err
+	}
 	if in.OperationID <= 0 {
 		return nil, apperr.Validation("operation_id is required")
 	}

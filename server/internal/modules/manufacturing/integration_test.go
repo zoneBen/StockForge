@@ -246,7 +246,7 @@ func TestManufacturingIntegration(t *testing.T) {
 	if order.Materials[0].RequiredQty != "11.000000" || order.Materials[1].RequiredQty != "20.000000" {
 		t.Fatalf("material requirements = %s / %s", order.Materials[0].RequiredQty, order.Materials[1].RequiredQty)
 	}
-	if _, err := svc.ReleaseWorkOrder(ctx, identity.TenantID, woID); err != nil {
+	if _, err := svc.ReleaseWorkOrder(ctx, identity.TenantID, nil, woID); err != nil {
 		t.Fatalf("release: %v", err)
 	}
 	if _, err := svc.IssueMaterials(ctx, actor, nil, woID, MaterialMovementInput{
@@ -258,12 +258,12 @@ func TestManufacturingIntegration(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("issue materials: %v", err)
 	}
-	if _, err := svc.ReportOperation(ctx, actor, woID, ReportInput{
+	if _, err := svc.ReportOperation(ctx, actor, nil, woID, ReportInput{
 		OperationID: mustInt(t, order.Operations[0].ID), GoodQty: decOf("10"),
 	}); err != nil {
 		t.Fatalf("report assembly: %v", err)
 	}
-	if _, err := svc.ReportOperation(ctx, actor, woID, ReportInput{
+	if _, err := svc.ReportOperation(ctx, actor, nil, woID, ReportInput{
 		OperationID: mustInt(t, order.Operations[1].ID), GoodQty: decOf("10"),
 	}); err != nil {
 		t.Fatalf("report laser: %v", err)
@@ -303,7 +303,7 @@ func TestManufacturingIntegration(t *testing.T) {
 	}
 	secondID := mustInt(t, second.ID)
 	workOrderIDs = append(workOrderIDs, secondID)
-	if _, err := svc.ReleaseWorkOrder(ctx, identity.TenantID, secondID); err != nil {
+	if _, err := svc.ReleaseWorkOrder(ctx, identity.TenantID, nil, secondID); err != nil {
 		t.Fatalf("release second: %v", err)
 	}
 	// Multi-level explosion: build a semi-finished BOM, then a finished BOM
@@ -379,6 +379,11 @@ func TestManufacturingIntegration(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatalf("restricted issue to out-of-scope warehouse should fail")
+	}
+	if _, err := svc.ReportOperation(ctx, actor, restricted, secondID, ReportInput{
+		OperationID: mustInt(t, secondDetail.Operations[0].ID), GoodQty: decOf("0.1"),
+	}); err == nil {
+		t.Fatalf("restricted report on out-of-scope work order should fail")
 	}
 
 	shortage, err := svc.ShortageReport(ctx, identity.TenantID, nil)

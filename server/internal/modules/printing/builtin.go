@@ -16,9 +16,12 @@ import (
 // Built-in template codes. Seeding is idempotent: an existing code is never
 // overwritten, so user edits survive server restarts.
 const (
-	BuiltinSalesOrderCode      = "BUILTIN_SALES_ORDER"
-	BuiltinSalesDeliveryCode   = "BUILTIN_SALES_DELIVERY"
-	BuiltinPurchaseReceiptCode = "BUILTIN_PURCHASE_RECEIPT"
+	BuiltinSalesOrderCode        = "BUILTIN_SALES_ORDER"
+	BuiltinSalesDeliveryCode     = "BUILTIN_SALES_DELIVERY"
+	BuiltinPurchaseReceiptCode   = "BUILTIN_PURCHASE_RECEIPT"
+	BuiltinProductionIssueCode   = "BUILTIN_PRODUCTION_ISSUE"
+	BuiltinProductionReturnCode  = "BUILTIN_PRODUCTION_RETURN"
+	BuiltinProductionReceiptCode = "BUILTIN_PRODUCTION_RECEIPT"
 )
 
 // Seed installs the three M2-C built-in templates, their version 1 snapshots
@@ -102,6 +105,9 @@ func builtinTemplates() []builtinTemplate {
 		{BuiltinSalesOrderCode, "销售订单（内置）", purchasing.DocTypeSalesOrder, businessModel("销售订单")},
 		{BuiltinSalesDeliveryCode, "送货单（内置）", purchasing.DocTypeSalesDelivery, businessModel("送货单")},
 		{BuiltinPurchaseReceiptCode, "采购入库单（内置）", purchasing.DocTypePurchaseReceipt, businessModel("采购入库单")},
+		{BuiltinProductionIssueCode, "生产领料单（内置）", DocTypeProductionIssue, businessModel("生产领料单")},
+		{BuiltinProductionReturnCode, "生产退料单（内置）", DocTypeProductionReturn, businessModel("生产退料单")},
+		{BuiltinProductionReceiptCode, "完工入库单（内置）", DocTypeProductionReceipt, businessModel("完工入库单")},
 	}
 }
 

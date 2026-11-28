@@ -23,10 +23,43 @@ import (
 // MaxPDFBytes caps the base64 PDF in the M2 render response.
 const MaxPDFBytes = 25 << 20
 
+// Production document types (M3). They live in biz_document but are served by
+// the manufacturing module rather than the purchasing document service.
+const (
+	DocTypeProductionIssue   = "PRODUCTION_ISSUE"
+	DocTypeProductionReturn  = "PRODUCTION_RETURN"
+	DocTypeProductionReceipt = "PRODUCTION_RECEIPT"
+)
+
+// ProductionDocuments is the manufacturing port used to print issue/return/
+// receipt documents without coupling printing to manufacturing internals.
+type ProductionDocuments interface {
+	GetProductionDocument(ctx context.Context, tenantID int64, caps *authx.Capabilities, docType string, id int64) (*purchasing.DocumentDTO, error)
+}
+
+func supportedDocType(docType string) bool {
+	switch strings.ToUpper(strings.TrimSpace(docType)) {
+	case DocTypeProductionIssue, DocTypeProductionReturn, DocTypeProductionReceipt:
+		return true
+	default:
+		return purchasing.SupportedDocType(docType)
+	}
+}
+
+func policyResourceFor(docType string) string {
+	switch strings.ToUpper(strings.TrimSpace(docType)) {
+	case DocTypeProductionIssue, DocTypeProductionReturn, DocTypeProductionReceipt:
+		return "manufacturing.work_order"
+	default:
+		return purchasing.PolicyResourceFor(docType)
+	}
+}
+
 // Service implements template CRUD, bindings, preview, render and logs.
 type Service struct {
 	store    *Store
 	docs     *purchasing.Service
+	prodDocs ProductionDocuments
 	catalog  *masterdata.Service
 	renderer PDFRenderer
 	now      clock.Clock
@@ -39,6 +72,14 @@ func NewService(store *Store, docs *purchasing.Service, catalog *masterdata.Serv
 		now = clock.System{}
 	}
 	return &Service{store: store, docs: docs, catalog: catalog, renderer: renderer, now: now, logger: logger}
+}
+
+// SetProductionDocuments wires the manufacturing print adapter after the
+// manufacturing service is constructed (avoids a package cycle).
+func (s *Service) SetProductionDocuments(prodDocs ProductionDocuments) {
+	if s != nil {
+		s.prodDocs = prodDocs
+	}
 }
 
 // TemplateDTO is the client-facing template.
@@ -161,7 +202,7 @@ type LogDTO struct {
 
 // ListTemplates returns templates for a doc type.
 func (s *Service) ListTemplates(ctx context.Context, tenantID int64, docType string) ([]TemplateDTO, error) {
-	if docType != "" && !purchasing.SupportedDocType(docType) {
+	if docType != "" && !supportedDocType(docType) {
 		return nil, apperr.Validation("unsupported doc_type: " + docType)
 	}
 	list, err := s.store.ListTemplates(ctx, tenantID, docType)
@@ -196,7 +237,7 @@ func (s *Service) CreateTemplate(ctx context.Context, actor audit.Actor, in Temp
 	if in.Name == "" || len(in.Name) > 128 {
 		return nil, apperr.Validation("name is required and must be <= 128 characters")
 	}
-	if !purchasing.SupportedDocType(in.DocType) {
+	if !supportedDocType(in.DocType) {
 		return nil, apperr.Validation("unsupported doc_type: " + in.DocType)
 	}
 	engine := strings.ToUpper(strings.TrimSpace(in.Engine))
@@ -344,7 +385,7 @@ func (s *Service) DeleteBinding(ctx context.Context, tenantID, id int64) error {
 
 func (s *Service) validateBinding(ctx context.Context, tenantID int64, in BindingInput) (*Binding, error) {
 	docType := strings.ToUpper(strings.TrimSpace(in.DocType))
-	if !purchasing.SupportedDocType(docType) {
+	if !supportedDocType(docType) {
 		return nil, apperr.Validation("unsupported doc_type: " + in.DocType)
 	}
 	templateID, err := parseID(in.TemplateID, "template_id")
@@ -428,7 +469,7 @@ func (s *Service) Preview(ctx context.Context, tenantID int64, caps *authx.Capab
 	} else {
 		data = SampleData(company, displayName(caps), docType, s.now.Now())
 	}
-	resource := purchasing.PolicyResourceFor(docType)
+	resource := policyResourceFor(docType)
 	ApplyMasking(data, caps, resource)
 	htmlDoc, err := RenderHTML(&t.Model, data)
 	if err != nil {
@@ -473,7 +514,7 @@ func (s *Service) Preview(ctx context.Context, tenantID int64, caps *authx.Capab
 // writing a doc_print_log row (success or failure).
 func (s *Service) Render(ctx context.Context, tenantID int64, caps *authx.Capabilities, actor audit.Actor, in RenderInput) (*RenderDTO, error) {
 	docType := strings.ToUpper(strings.TrimSpace(in.DocType))
-	if !purchasing.SupportedDocType(docType) {
+	if !supportedDocType(docType) {
 		return nil, apperr.Validation("unsupported doc_type: " + in.DocType)
 	}
 	docID, err := parseID(in.DocID, "doc_id")
@@ -522,7 +563,7 @@ func (s *Service) Render(ctx context.Context, tenantID int64, caps *authx.Capabi
 		return nil, internal(err)
 	}
 	data := buildPrintData(company, partner, doc, displayName(caps), PageInfo{Current: 1, Total: 1}, s.now.Now())
-	resource := purchasing.PolicyResourceFor(docType)
+	resource := policyResourceFor(docType)
 	ApplyMasking(data, caps, resource)
 	htmlDoc, err := RenderHTML(&t.Model, data)
 	if err != nil {
@@ -590,6 +631,20 @@ func (s *Service) ListLogs(ctx context.Context, tenantID int64, docType, docIDRa
 }
 
 func (s *Service) loadDocument(ctx context.Context, tenantID int64, caps *authx.Capabilities, docType string, docID int64) (*purchasing.DocumentDTO, error) {
+	switch strings.ToUpper(strings.TrimSpace(docType)) {
+	case DocTypeProductionIssue, DocTypeProductionReturn, DocTypeProductionReceipt:
+		if s.prodDocs == nil {
+			return nil, apperr.Internal("production document service is not configured")
+		}
+		doc, err := s.prodDocs.GetProductionDocument(ctx, tenantID, caps, docType, docID)
+		if err != nil {
+			return nil, err
+		}
+		if doc.DocType != docType {
+			return nil, apperr.Validation("doc_id does not belong to doc_type " + docType)
+		}
+		return doc, nil
+	}
 	if s.docs == nil {
 		return nil, apperr.Internal("document service is not configured")
 	}
