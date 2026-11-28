@@ -136,6 +136,12 @@ func Seed(ctx context.Context, db *sql.DB, ids *idgen.Generator, logger *slog.Lo
 		// prices masked, but cannot edit templates (docs/05 §6, docs/08 §8).
 		"printing.template.view",
 		"printing.print.execute",
+		// M3: warehouse issues components and posts finished goods, but does
+		// not edit BOMs or work-order plans (docs/06 §11).
+		"manufacturing.bom.view",
+		"manufacturing.work_order.view",
+		"manufacturing.work_order.issue",
+		"manufacturing.work_order.complete",
 	}
 	for _, code := range warehousePermissions {
 		if _, err := tx.ExecContext(ctx, `
@@ -152,6 +158,8 @@ func Seed(ctx context.Context, db *sql.DB, ids *idgen.Generator, logger *slog.Lo
 		"masterdata.warehouse",
 		"inventory.stock",
 		"inventory.ledger",
+		"manufacturing.bom",
+		"manufacturing.work_order",
 	}
 	for _, dt := range meta.List() {
 		scopeResources = append(scopeResources, meta.PolicyResource(dt))

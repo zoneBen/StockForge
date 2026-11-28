@@ -1,0 +1,82 @@
+package manufacturing
+
+import (
+	"testing"
+
+	"github.com/shopspring/decimal"
+)
+
+func decOf(raw string) decimal.Decimal {
+	value, err := decimal.NewFromString(raw)
+	if err != nil {
+		panic(err)
+	}
+	return value
+}
+
+func TestRequiredQuantity(t *testing.T) {
+	tests := []struct {
+		name      string
+		qtyPer    string
+		planned   string
+		baseQty   string
+		scrapRate string
+		want      string
+	}{
+		{"base one no scrap", "1", "10", "1", "0", "10"},
+		{"scrap two percent", "1", "500", "1", "0.02", "510"},
+		{"base batch", "2", "5", "1", "0", "10"},
+		{"base qty two", "1", "10", "2", "0", "5"},
+		{"fractional", "0.5", "3", "1", "0", "1.5"},
+		{"zero base", "1", "10", "0", "0", "0"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := RequiredQuantity(decOf(tt.qtyPer), decOf(tt.planned), decOf(tt.baseQty), decOf(tt.scrapRate))
+			if !got.Equal(decOf(tt.want)) {
+				t.Fatalf("RequiredQuantity() = %s, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestOperationCost(t *testing.T) {
+	tests := []struct {
+		name         string
+		mode         string
+		setup        string
+		run          string
+		rate         string
+		qty          string
+		setupCharged bool
+		want         string
+	}{
+		{"time with setup", CostModeTime, "10", "2", "0.5", "10", false, "15"},
+		{"time without setup", CostModeTime, "10", "2", "0.5", "10", true, "10"},
+		{"piece", CostModePiece, "0", "0", "3", "10", false, "30"},
+		{"fixed first report", CostModeFixed, "0", "0", "50", "10", false, "50"},
+		{"fixed already charged", CostModeFixed, "0", "0", "50", "10", true, "0"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := OperationCost(tt.mode, decOf(tt.setup), decOf(tt.run), decOf(tt.rate), decOf(tt.qty), tt.setupCharged)
+			if !got.Equal(decOf(tt.want)) {
+				t.Fatalf("OperationCost() = %s, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestProductionDocTypeName(t *testing.T) {
+	cases := map[string]string{
+		DocTypeProductionIssue:   "生产领料",
+		DocTypeProductionReturn:  "生产退料",
+		DocTypeProductionReceipt: "完工入库",
+		"OTHER":                  "OTHER",
+	}
+	for input, want := range cases {
+		if got := productionDocTypeName(input); got != want {
+			t.Fatalf("productionDocTypeName(%q) = %q, want %q", input, got, want)
+		}
+	}
+}

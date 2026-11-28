@@ -25,6 +25,7 @@ import (
 	"stockforge/server/internal/modules/finance"
 	"stockforge/server/internal/modules/identity"
 	"stockforge/server/internal/modules/inventory"
+	"stockforge/server/internal/modules/manufacturing"
 	"stockforge/server/internal/modules/masterdata"
 	"stockforge/server/internal/modules/printing"
 	"stockforge/server/internal/modules/purchasing"
@@ -155,6 +156,13 @@ func run(args []string) error {
 		masterDataService,
 		clock.System{},
 	)
+	manufacturingService := manufacturing.NewService(
+		manufacturing.NewStore(db, ids, clock.System{}),
+		masterDataService,
+		purchasingService,
+		inventoryPosting,
+		clock.System{},
+	)
 
 	if err := printing.Seed(rootCtx, db, ids, logger); err != nil {
 		return err
@@ -191,6 +199,7 @@ func run(args []string) error {
 		Inventory:         inventoryService,
 		Purchasing:        purchasingService,
 		Finance:           financeService,
+		Manufacturing:     manufacturingService,
 		Printing:          printingService,
 		ServerVersion:     cfg.App.ServerVersion,
 		MinClientVersions: cfg.App.MinClientVersions,

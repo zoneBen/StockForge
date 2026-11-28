@@ -1,0 +1,849 @@
+package manufacturing
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/shopspring/decimal"
+
+	"stockforge/server/internal/core/apperr"
+	"stockforge/server/internal/core/audit"
+	"stockforge/server/internal/core/authx"
+	"stockforge/server/internal/core/dec"
+	"stockforge/server/internal/modules/purchasing"
+)
+
+/* ------------------------------------------------------------------ */
+/* Work order queries                                                 */
+/* ------------------------------------------------------------------ */
+
+// ListWorkOrders returns work-order summaries.
+func (s *Service) ListWorkOrders(ctx context.Context, tenantID int64, f WorkOrderListFilter) ([]WorkOrderSummaryDTO, error) {
+	list, err := s.store.ListWorkOrders(ctx, tenantID, f)
+	if err != nil {
+		return nil, internal(err)
+	}
+	out := make([]WorkOrderSummaryDTO, 0, len(list))
+	for _, item := range list {
+		out = append(out, toWorkOrderSummaryDTO(item))
+	}
+	return out, nil
+}
+
+// GetWorkOrder returns a work order with materials, operations and documents.
+func (s *Service) GetWorkOrder(ctx context.Context, tenantID, id int64) (*WorkOrderDTO, error) {
+	w, err := s.store.GetWorkOrder(ctx, tenantID, id)
+	if err != nil {
+		return nil, internal(err)
+	}
+	if w == nil {
+		return nil, apperr.NotFound("work order not found")
+	}
+	out := toWorkOrderDTO(*w)
+	docs, err := s.store.ListProductionDocuments(ctx, tenantID, id)
+	if err != nil {
+		return nil, internal(err)
+	}
+	out.ProductionDocs = make([]ProductionDocDTO, 0, len(docs))
+	for _, doc := range docs {
+		out.ProductionDocs = append(out.ProductionDocs, ProductionDocDTO{
+			ID: idString(doc.ID), DocType: doc.DocType, DocTypeName: productionDocTypeName(doc.DocType),
+			DocNo: doc.DocNo, DocDate: doc.DocDate, TotalQty: dec.FormatQty(doc.TotalQty),
+		})
+	}
+	return &out, nil
+}
+
+/* ------------------------------------------------------------------ */
+/* Create / update / state                                            */
+/* ------------------------------------------------------------------ */
+
+// CreateWorkOrder creates a DRAFT work order and snapshots BOM requirements.
+func (s *Service) CreateWorkOrder(ctx context.Context, actor audit.Actor, caps *authx.Capabilities, in WorkOrderInput) (*WorkOrderDTO, error) {
+	w, err := s.prepareWorkOrder(ctx, actor, caps, in)
+	if err != nil {
+		return nil, err
+	}
+	tx, err := s.store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, internal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	docNo, err := s.productionDocNo(ctx, tx, actor.TenantID, "WORK_ORDER", s.now.Now(), prefixWO)
+	if err != nil {
+		return nil, internal(err)
+	}
+	w.DocNo = docNo
+	w.TenantID = actor.TenantID
+	w.Status = WOStatusDraft
+	w.CreatedBy = actor.UserID
+	if err := s.store.InsertWorkOrder(ctx, tx, w); err != nil {
+		return nil, mapStoreError(err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, internal(err)
+	}
+	return s.GetWorkOrder(ctx, actor.TenantID, w.ID)
+}
+
+func (s *Service) prepareWorkOrder(ctx context.Context, actor audit.Actor, caps *authx.Capabilities, in WorkOrderInput) (*WorkOrder, error) {
+	productID := in.ProductID
+	partnerID := in.PartnerID
+	warehouseID := in.WarehouseID
+	sourceID := in.SourceDocID
+	sourceNo := ""
+	if sourceID > 0 {
+		if s.docs == nil {
+			return nil, apperr.Internal("sales order service is not configured")
+		}
+		order, err := s.docs.Get(ctx, actor.TenantID, caps, sourceID)
+		if err != nil {
+			return nil, err
+		}
+		if order.DocType != purchasing.DocTypeSalesOrder {
+			return nil, apperr.Validation("source document must be a sales order")
+		}
+		if order.Status != purchasing.StatusApproved {
+			return nil, apperr.Conflict("sales order must be approved before creating a work order")
+		}
+		sourceNo = order.DocNo
+		if productID == 0 && len(order.Lines) > 0 {
+			productID, _ = strconv.ParseInt(order.Lines[0].ProductID, 10, 64)
+		}
+		if partnerID == 0 && order.Partner != nil {
+			partnerID, _ = strconv.ParseInt(order.Partner.ID, 10, 64)
+		}
+		if warehouseID == 0 && order.Warehouse != nil {
+			warehouseID, _ = strconv.ParseInt(order.Warehouse.ID, 10, 64)
+		}
+	}
+	if productID <= 0 {
+		return nil, apperr.Validation("product_id is required").WithField("product_id", "required")
+	}
+	product, err := s.catalog.GetProduct(ctx, actor.TenantID, productID)
+	if err != nil {
+		return nil, err
+	}
+	if product.ProductType != "SEMI" && product.ProductType != "FINISHED" {
+		return nil, apperr.Validation("work order product must be SEMI or FINISHED").WithField("product_id", "must be SEMI or FINISHED")
+	}
+	if !in.PlannedQty.IsPositive() {
+		return nil, apperr.Validation("planned_qty must be > 0").WithField("planned_qty", "must be > 0")
+	}
+	if warehouseID <= 0 {
+		return nil, apperr.Validation("warehouse_id is required for material snapshot").WithField("warehouse_id", "required")
+	}
+	exists, err := s.store.WarehouseExists(ctx, actor.TenantID, warehouseID)
+	if err != nil {
+		return nil, internal(err)
+	}
+	if !exists {
+		return nil, apperr.Validation("warehouse not found").WithField("warehouse_id", "not found")
+	}
+	if in.PlannedStart != nil && in.PlannedEnd != nil && in.PlannedEnd.Before(*in.PlannedStart) {
+		return nil, apperr.Validation("planned_end must be after planned_start")
+	}
+
+	bomID := in.BOMID
+	var bom *BOM
+	if bomID > 0 {
+		bom, err = s.store.GetBOM(ctx, actor.TenantID, bomID)
+		if err != nil {
+			return nil, internal(err)
+		}
+		if bom == nil {
+			return nil, apperr.Validation("BOM not found").WithField("bom_id", "not found")
+		}
+		if bom.ProductID != productID {
+			return nil, apperr.Validation("BOM does not belong to the product")
+		}
+		if bom.Status != BOMStatusActive {
+			return nil, apperr.Validation("only an ACTIVE BOM can be used").WithField("bom_id", "must be ACTIVE")
+		}
+	} else {
+		bom, err = s.store.ActiveBOM(ctx, actor.TenantID, productID)
+		if err != nil {
+			return nil, internal(err)
+		}
+		if bom != nil {
+			bomID = bom.ID
+		}
+	}
+
+	w := &WorkOrder{
+		TenantID: actor.TenantID, ProductID: productID, ProductCode: product.Code,
+		ProductName: product.Name, Spec: derefString(product.Spec),
+		BOMID: bomID, SourceDocID: sourceID, SourceDocNo: sourceNo,
+		PartnerID: partnerID, PlannedQty: in.PlannedQty,
+		PlannedStart: in.PlannedStart, PlannedEnd: in.PlannedEnd,
+		CustomFields: in.CustomFields, Remark: strings.TrimSpace(in.Remark),
+	}
+	if baseUnit, err := strconv.ParseInt(product.BaseUnitID, 10, 64); err == nil {
+		w.UnitID = baseUnit
+	}
+	if sku, err := strconv.ParseInt(product.DefaultSKUID, 10, 64); err == nil {
+		w.SKUID = sku
+	}
+	w.UnitName = product.BaseUnitName
+	if bom != nil {
+		w.BOMVersion = bom.Version
+		materials, operations, err := s.snapshotBOM(*bom, in.PlannedQty, warehouseID)
+		if err != nil {
+			return nil, err
+		}
+		w.Materials = materials
+		w.Operations = operations
+	}
+	return w, nil
+}
+
+func (s *Service) snapshotBOM(bom BOM, plannedQty decimal.Decimal, warehouseID int64) ([]WorkOrderMaterial, []WorkOrderOperation, error) {
+	if !bom.BaseQty.IsPositive() {
+		return nil, nil, apperr.Validation("BOM base_qty must be > 0")
+	}
+	materials := make([]WorkOrderMaterial, 0, len(bom.Lines))
+	for index, line := range bom.Lines {
+		required := RequiredQuantity(line.QtyPer, plannedQty, bom.BaseQty, line.ScrapRate)
+		materials = append(materials, WorkOrderMaterial{
+			TenantID: bom.TenantID, BOMLineID: line.ID, LineNo: index + 1,
+			ProductID: line.ProductID, ProductCode: line.ProductCode,
+			ProductName: line.ProductName, Spec: line.Spec, SKUID: line.SKUID,
+			UnitID: line.UnitID, UnitName: line.UnitName,
+			RequiredQty: required, WarehouseID: warehouseID, Remark: line.Remark,
+		})
+	}
+	operations := make([]WorkOrderOperation, 0, len(bom.Operations))
+	for _, op := range bom.Operations {
+		operations = append(operations, WorkOrderOperation{
+			TenantID: bom.TenantID, SeqNo: op.SeqNo, OperationType: op.OperationType,
+			Name: op.Name, WorkCenter: op.WorkCenter, Status: OpStatusPending,
+			SetupMinutes: op.SetupMinutes, RunMinutes: op.RunMinutes,
+			CostMode: op.CostMode, CostRate: op.CostRate, Remark: op.Remark,
+		})
+	}
+	return materials, operations, nil
+}
+
+// UpdateWorkOrder updates a DRAFT work order and re-snapshots requirements.
+func (s *Service) UpdateWorkOrder(ctx context.Context, actor audit.Actor, id int64, in WorkOrderUpdate) (*WorkOrderDTO, error) {
+	tx, err := s.store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, internal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	w, err := s.store.LockWorkOrder(ctx, tx, actor.TenantID, id)
+	if err != nil {
+		return nil, internal(err)
+	}
+	if w == nil {
+		return nil, apperr.NotFound("work order not found")
+	}
+	if w.Status != WOStatusDraft {
+		return nil, apperr.Conflict("only DRAFT work orders can be edited")
+	}
+	if in.Version != 0 && in.Version != w.Version {
+		return nil, apperr.Conflict("work order was modified; reload and retry")
+	}
+	if in.PlannedQty != nil {
+		if !in.PlannedQty.IsPositive() {
+			return nil, apperr.Validation("planned_qty must be > 0")
+		}
+		w.PlannedQty = *in.PlannedQty
+	}
+	if in.PlannedStart != nil {
+		w.PlannedStart = in.PlannedStart
+	}
+	if in.PlannedEnd != nil {
+		w.PlannedEnd = in.PlannedEnd
+	}
+	if w.PlannedStart != nil && w.PlannedEnd != nil && w.PlannedEnd.Before(*w.PlannedStart) {
+		return nil, apperr.Validation("planned_end must be after planned_start")
+	}
+	if in.CustomFields != nil {
+		w.CustomFields = in.CustomFields
+	}
+	if in.Remark != nil {
+		w.Remark = strings.TrimSpace(*in.Remark)
+	}
+
+	warehouseID := int64(0)
+	if len(w.Materials) > 0 {
+		warehouseID = w.Materials[0].WarehouseID
+	}
+	if w.BOMID > 0 {
+		bom, err := s.store.GetBOM(ctx, actor.TenantID, w.BOMID)
+		if err != nil {
+			return nil, internal(err)
+		}
+		if bom == nil {
+			return nil, apperr.Validation("BOM not found")
+		}
+		materials, operations, err := s.snapshotBOM(*bom, w.PlannedQty, warehouseID)
+		if err != nil {
+			return nil, err
+		}
+		w.Materials = materials
+		w.Operations = operations
+		w.BOMVersion = bom.Version
+	}
+	if err := s.store.UpdateWorkOrderDraft(ctx, tx, w); err != nil {
+		return nil, mapStoreError(err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, internal(err)
+	}
+	return s.GetWorkOrder(ctx, actor.TenantID, id)
+}
+
+// DeleteWorkOrder removes a DRAFT work order.
+func (s *Service) DeleteWorkOrder(ctx context.Context, tenantID, id int64) error {
+	tx, err := s.store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return internal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	w, err := s.store.LockWorkOrder(ctx, tx, tenantID, id)
+	if err != nil {
+		return internal(err)
+	}
+	if w == nil {
+		return apperr.NotFound("work order not found")
+	}
+	if w.Status != WOStatusDraft {
+		return apperr.Conflict("only DRAFT work orders can be deleted")
+	}
+	if err := s.store.DeleteDraftWorkOrder(ctx, tx, tenantID, id, w.Version); err != nil {
+		return mapStoreError(err)
+	}
+	return tx.Commit()
+}
+
+// ReleaseWorkOrder moves DRAFT → RELEASED.
+func (s *Service) ReleaseWorkOrder(ctx context.Context, tenantID, id int64) (*WorkOrderDTO, error) {
+	tx, err := s.store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, internal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := s.store.TransitionWorkOrder(ctx, tx, tenantID, id, []string{WOStatusDraft}, WOStatusReleased, false, false); err != nil {
+		return nil, mapStoreError(err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, internal(err)
+	}
+	return s.GetWorkOrder(ctx, tenantID, id)
+}
+
+// StartWorkOrder moves RELEASED → IN_PROGRESS.
+func (s *Service) StartWorkOrder(ctx context.Context, tenantID, id int64) (*WorkOrderDTO, error) {
+	tx, err := s.store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, internal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := s.store.TransitionWorkOrder(ctx, tx, tenantID, id, []string{WOStatusReleased}, WOStatusInProgress, true, false); err != nil {
+		return nil, mapStoreError(err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, internal(err)
+	}
+	return s.GetWorkOrder(ctx, tenantID, id)
+}
+
+// CloseWorkOrder moves COMPLETED → CLOSED.
+func (s *Service) CloseWorkOrder(ctx context.Context, tenantID, id int64) (*WorkOrderDTO, error) {
+	tx, err := s.store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, internal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := s.store.TransitionWorkOrder(ctx, tx, tenantID, id, []string{WOStatusCompleted}, WOStatusClosed, false, false); err != nil {
+		return nil, mapStoreError(err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, internal(err)
+	}
+	return s.GetWorkOrder(ctx, tenantID, id)
+}
+
+/* ------------------------------------------------------------------ */
+/* Material issue / return                                            */
+/* ------------------------------------------------------------------ */
+
+// IssueMaterials posts components out of stock and records the actual cost.
+func (s *Service) IssueMaterials(ctx context.Context, actor audit.Actor, id int64, in MaterialMovementInput) (*WorkOrderDTO, error) {
+	return s.moveMaterials(ctx, actor, id, in, true)
+}
+
+// ReturnMaterials returns components to stock at their issue cost.
+func (s *Service) ReturnMaterials(ctx context.Context, actor audit.Actor, id int64, in MaterialMovementInput) (*WorkOrderDTO, error) {
+	return s.moveMaterials(ctx, actor, id, in, false)
+}
+
+func (s *Service) moveMaterials(ctx context.Context, actor audit.Actor, id int64, in MaterialMovementInput, issue bool) (*WorkOrderDTO, error) {
+	if len(in.Lines) == 0 {
+		return nil, apperr.Validation("at least one material line is required")
+	}
+	tx, err := s.store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, internal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	w, err := s.store.LockWorkOrder(ctx, tx, actor.TenantID, id)
+	if err != nil {
+		return nil, internal(err)
+	}
+	if w == nil {
+		return nil, apperr.NotFound("work order not found")
+	}
+	if w.Status != WOStatusReleased && w.Status != WOStatusInProgress {
+		return nil, apperr.Conflict("materials can only be issued/returned on RELEASED or IN_PROGRESS work orders")
+	}
+	materials, err := s.store.LockWorkOrderMaterials(ctx, tx, actor.TenantID, id)
+	if err != nil {
+		return nil, internal(err)
+	}
+	byID := make(map[int64]WorkOrderMaterial, len(materials))
+	for _, material := range materials {
+		byID[material.ID] = material
+	}
+	seen := make(map[int64]struct{})
+	doc := &ProductionDocument{
+		TenantID: actor.TenantID, DocDate: in.OccurredAt, WorkOrderID: w.ID,
+		WorkOrderNo: w.DocNo, WarehouseID: in.WarehouseID,
+		PartnerID: w.PartnerID, CreatedBy: actor.UserID, Remark: in.Remark,
+	}
+	if doc.WarehouseID <= 0 && len(materials) > 0 {
+		doc.WarehouseID = materials[0].WarehouseID
+	}
+	if doc.DocDate.IsZero() {
+		doc.DocDate = s.now.Now()
+	}
+	if doc.WarehouseID <= 0 {
+		return nil, apperr.Validation("warehouse_id is required")
+	}
+	exists, err := s.store.WarehouseExists(ctx, actor.TenantID, doc.WarehouseID)
+	if err != nil {
+		return nil, internal(err)
+	}
+	if !exists {
+		return nil, apperr.Validation("warehouse not found")
+	}
+	if issue {
+		doc.DocType = DocTypeProductionIssue
+	} else {
+		doc.DocType = DocTypeProductionReturn
+	}
+	prefix := prefixIssue
+	if !issue {
+		prefix = prefixReturn
+	}
+	docNo, err := s.productionDocNo(ctx, tx, actor.TenantID, doc.DocType, doc.DocDate, prefix)
+	if err != nil {
+		return nil, internal(err)
+	}
+	doc.DocNo = docNo
+
+	trackBatch := make(map[int64]bool)
+	for index, raw := range in.Lines {
+		if raw.Quantity.IsNegative() || raw.Quantity.IsZero() {
+			return nil, apperr.Validation("quantity must be > 0").WithField(fmt.Sprintf("lines[%d].quantity", index), "must be > 0")
+		}
+		material, ok := byID[raw.MaterialID]
+		if !ok {
+			return nil, apperr.Validation("material line does not belong to this work order").WithField(fmt.Sprintf("lines[%d].material_id", index), "not found")
+		}
+		if _, dup := seen[raw.MaterialID]; dup {
+			return nil, apperr.Validation("duplicate material line").WithField(fmt.Sprintf("lines[%d].material_id", index), "duplicate")
+		}
+		seen[raw.MaterialID] = struct{}{}
+
+		var unitCost decimal.Decimal
+		if issue {
+			if raw.Quantity.GreaterThan(material.RemainingQty()) {
+				return nil, apperr.Validation("issue quantity exceeds the remaining requirement").WithField(fmt.Sprintf("lines[%d].quantity", index), "exceeds remaining requirement")
+			}
+		} else {
+			if raw.Quantity.GreaterThan(material.IssuedQty) {
+				return nil, apperr.Validation("return quantity exceeds issued quantity").WithField(fmt.Sprintf("lines[%d].quantity", index), "exceeds issued quantity")
+			}
+			if material.IssuedQty.IsPositive() {
+				unitCost = material.IssuedAmount.DivRound(material.IssuedQty, dec.ScaleCost)
+			}
+		}
+
+		if _, checked := trackBatch[material.ProductID]; !checked && issue {
+			product, err := s.catalog.GetProduct(ctx, actor.TenantID, material.ProductID)
+			if err != nil {
+				return nil, err
+			}
+			trackBatch[material.ProductID] = product.TrackBatch
+		}
+		if issue && trackBatch[material.ProductID] && strings.TrimSpace(raw.BatchNo) == "" {
+			return nil, apperr.Validation("batch number is required for this component").WithField(fmt.Sprintf("lines[%d].batch_no", index), "required")
+		}
+
+		doc.Lines = append(doc.Lines, ProductionLine{
+			ProductID: material.ProductID, SKUID: material.SKUID, UnitID: material.UnitID,
+			Quantity: raw.Quantity, UnitCost: unitCost, WarehouseID: doc.WarehouseID,
+			BatchNo: strings.TrimSpace(raw.BatchNo), Remark: material.Remark,
+		})
+		doc.TotalQty = doc.TotalQty.Add(raw.Quantity)
+		if !issue {
+			doc.TotalAmount = doc.TotalAmount.Add(raw.Quantity.Mul(unitCost))
+		}
+	}
+
+	direction := -1
+	if !issue {
+		direction = 1
+	}
+	postingID, err := s.postProductionTx(ctx, tx, actor.TenantID, doc, direction, actor.UserID)
+	if err != nil {
+		return nil, mapPostingError(err)
+	}
+	costs, err := s.store.LedgerCostsByLine(ctx, tx, actor.TenantID, postingID)
+	if err != nil {
+		return nil, internal(err)
+	}
+
+	for index, raw := range in.Lines {
+		line := doc.Lines[index]
+		if issue {
+			amount := decimal.Zero
+			if cost, ok := costs[line.DocLineID]; ok {
+				amount = cost.Amount.Abs()
+			}
+			if err := s.store.UpdateMaterialIssue(ctx, tx, actor.TenantID, raw.MaterialID, raw.Quantity, amount); err != nil {
+				return nil, internal(err)
+			}
+		} else {
+			amount := line.Quantity.Mul(line.UnitCost)
+			if err := s.store.UpdateMaterialIssue(ctx, tx, actor.TenantID, raw.MaterialID, raw.Quantity.Neg(), amount.Neg()); err != nil {
+				return nil, internal(err)
+			}
+		}
+	}
+	column := "issue_doc_id"
+	if !issue {
+		column = "return_doc_id"
+	}
+	if err := s.store.SetWorkOrderDoc(ctx, tx, actor.TenantID, id, column, doc.ID); err != nil {
+		return nil, internal(err)
+	}
+	if w.Status == WOStatusReleased {
+		if err := s.store.TransitionWorkOrder(ctx, tx, actor.TenantID, id, []string{WOStatusReleased}, WOStatusInProgress, true, false); err != nil {
+			return nil, mapStoreError(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, internal(err)
+	}
+	return s.GetWorkOrder(ctx, actor.TenantID, id)
+}
+
+/* ------------------------------------------------------------------ */
+/* Reporting                                                          */
+/* ------------------------------------------------------------------ */
+
+// ReportOperation records good/scrap quantities and incremental operation cost.
+func (s *Service) ReportOperation(ctx context.Context, actor audit.Actor, id int64, in ReportInput) (*WorkOrderDTO, error) {
+	if in.OperationID <= 0 {
+		return nil, apperr.Validation("operation_id is required")
+	}
+	if !in.GoodQty.IsPositive() && !in.ScrapQty.IsPositive() {
+		return nil, apperr.Validation("good_qty or scrap_qty must be > 0")
+	}
+	if in.GoodQty.IsNegative() || in.ScrapQty.IsNegative() {
+		return nil, apperr.Validation("quantities must be >= 0")
+	}
+	tx, err := s.store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, internal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	w, err := s.store.LockWorkOrder(ctx, tx, actor.TenantID, id)
+	if err != nil {
+		return nil, internal(err)
+	}
+	if w == nil {
+		return nil, apperr.NotFound("work order not found")
+	}
+	if w.Status != WOStatusReleased && w.Status != WOStatusInProgress {
+		return nil, apperr.Conflict("reporting requires a RELEASED or IN_PROGRESS work order")
+	}
+	op, err := s.store.LockWorkOrderOperation(ctx, tx, actor.TenantID, id, in.OperationID)
+	if err != nil {
+		return nil, internal(err)
+	}
+	if op == nil {
+		return nil, apperr.Validation("operation not found").WithField("operation_id", "not found")
+	}
+	newGood := op.GoodQty.Add(in.GoodQty)
+	if newGood.GreaterThan(w.PlannedQty) {
+		return nil, apperr.Validation("cumulative good quantity exceeds planned quantity")
+	}
+	operatorID := actor.UserID
+	if in.OperatorID > 0 {
+		operatorID = in.OperatorID
+	}
+	started := in.StartedAt
+	if started == nil {
+		started = op.StartedAt
+	}
+	if started == nil {
+		now := s.now.Now()
+		started = &now
+	}
+	finished := in.FinishedAt
+	if finished == nil {
+		now := s.now.Now()
+		finished = &now
+	}
+
+	costDelta := OperationCost(op.CostMode, op.SetupMinutes, op.RunMinutes, op.CostRate, in.GoodQty, op.SetupCharged)
+	op.GoodQty = newGood
+	op.ScrapQty = op.ScrapQty.Add(in.ScrapQty)
+	op.Cost = op.Cost.Add(costDelta)
+	if !op.SetupCharged && (op.SetupMinutes.IsPositive() || op.CostMode == CostModeFixed) {
+		op.SetupCharged = true
+	}
+	op.Status = OpStatusRunning
+	if op.GoodQty.GreaterThanOrEqual(w.PlannedQty) {
+		op.Status = OpStatusDone
+	}
+	op.OperatorID = operatorID
+	op.StartedAt = started
+	op.FinishedAt = finished
+	if len(in.CustomFields) > 0 {
+		if op.CustomFields == nil {
+			op.CustomFields = make(map[string]any)
+		}
+		for key, value := range in.CustomFields {
+			op.CustomFields[key] = value
+		}
+	}
+	if strings.TrimSpace(in.Remark) != "" {
+		op.Remark = strings.TrimSpace(in.Remark)
+	}
+	if err := s.store.UpdateOperationReport(ctx, tx, op); err != nil {
+		return nil, internal(err)
+	}
+	if w.Status == WOStatusReleased {
+		if err := s.store.TransitionWorkOrder(ctx, tx, actor.TenantID, id, []string{WOStatusReleased}, WOStatusInProgress, true, false); err != nil {
+			return nil, mapStoreError(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, internal(err)
+	}
+	return s.GetWorkOrder(ctx, actor.TenantID, id)
+}
+
+/* ------------------------------------------------------------------ */
+/* Completion                                                         */
+/* ------------------------------------------------------------------ */
+
+// CompleteWorkOrder posts finished goods at (material + operation) / planned.
+func (s *Service) CompleteWorkOrder(ctx context.Context, actor audit.Actor, id int64, in CompletionInput) (*WorkOrderDTO, error) {
+	if !in.Quantity.IsPositive() {
+		return nil, apperr.Validation("quantity must be > 0")
+	}
+	if in.WarehouseID <= 0 {
+		return nil, apperr.Validation("warehouse_id is required")
+	}
+	tx, err := s.store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, internal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	w, err := s.store.LockWorkOrder(ctx, tx, actor.TenantID, id)
+	if err != nil {
+		return nil, internal(err)
+	}
+	if w == nil {
+		return nil, apperr.NotFound("work order not found")
+	}
+	if w.Status != WOStatusReleased && w.Status != WOStatusInProgress {
+		return nil, apperr.Conflict("completion requires a RELEASED or IN_PROGRESS work order")
+	}
+	if w.CompletedQty.Add(in.Quantity).GreaterThan(w.PlannedQty) {
+		return nil, apperr.Validation("completion quantity exceeds the planned quantity")
+	}
+	exists, err := s.store.WarehouseExists(ctx, actor.TenantID, in.WarehouseID)
+	if err != nil {
+		return nil, internal(err)
+	}
+	if !exists {
+		return nil, apperr.Validation("warehouse not found")
+	}
+	materials, err := s.store.LockWorkOrderMaterials(ctx, tx, actor.TenantID, id)
+	if err != nil {
+		return nil, internal(err)
+	}
+	operations, err := s.store.loadWorkOrderOperationsQuery(ctx, tx, actor.TenantID, id, true)
+	if err != nil {
+		return nil, internal(err)
+	}
+	hasLaser := false
+	for _, op := range operations {
+		if op.OperationType == OpTypeLaser {
+			hasLaser = true
+			break
+		}
+	}
+	if hasLaser {
+		_, hasText := w.CustomFields["laser_text"]
+		_, hasLogo := w.CustomFields["logo_file"]
+		if !hasText && !hasLogo {
+			return nil, apperr.Validation("LASER work order requires laser_text or logo_file in custom_fields")
+		}
+	}
+	materialCost := decimal.Zero
+	for _, material := range materials {
+		materialCost = materialCost.Add(material.IssuedAmount)
+	}
+	operationCost := decimal.Zero
+	for _, op := range operations {
+		operationCost = operationCost.Add(op.Cost)
+	}
+	unitCost := decimal.Zero
+	if w.PlannedQty.IsPositive() {
+		unitCost = materialCost.Add(operationCost).DivRound(w.PlannedQty, dec.ScaleCost)
+	}
+
+	doc := &ProductionDocument{
+		TenantID: actor.TenantID, DocType: DocTypeProductionReceipt, DocDate: in.OccurredAt,
+		WorkOrderID: w.ID, WorkOrderNo: w.DocNo, WarehouseID: in.WarehouseID,
+		PartnerID: w.PartnerID, CreatedBy: actor.UserID, Remark: in.Remark,
+		TotalQty: in.Quantity, TotalAmount: in.Quantity.Mul(unitCost),
+		Lines: []ProductionLine{{
+			ProductID: w.ProductID, SKUID: w.SKUID, UnitID: w.UnitID, Quantity: in.Quantity,
+			UnitCost: unitCost, WarehouseID: in.WarehouseID, BatchNo: strings.TrimSpace(in.BatchNo),
+		}},
+	}
+	if doc.DocDate.IsZero() {
+		doc.DocDate = s.now.Now()
+	}
+	docNo, err := s.productionDocNo(ctx, tx, actor.TenantID, doc.DocType, doc.DocDate, prefixReceipt)
+	if err != nil {
+		return nil, internal(err)
+	}
+	doc.DocNo = docNo
+	if _, err := s.postProductionTx(ctx, tx, actor.TenantID, doc, 1, actor.UserID); err != nil {
+		return nil, mapPostingError(err)
+	}
+	completed := w.CompletedQty.Add(in.Quantity)
+	status := WOStatusInProgress
+	ended := false
+	if completed.GreaterThanOrEqual(w.PlannedQty) {
+		status = WOStatusCompleted
+		ended = true
+	}
+	if err := s.store.IncrementCompleted(ctx, tx, actor.TenantID, id, in.Quantity, status, ended); err != nil {
+		return nil, internal(err)
+	}
+	if err := s.store.SetWorkOrderDoc(ctx, tx, actor.TenantID, id, "receipt_doc_id", doc.ID); err != nil {
+		return nil, internal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, internal(err)
+	}
+	return s.GetWorkOrder(ctx, actor.TenantID, id)
+}
+
+/* ------------------------------------------------------------------ */
+/* Shortage                                                           */
+/* ------------------------------------------------------------------ */
+
+// ShortageReport aggregates remaining demand and available stock.
+func (s *Service) ShortageReport(ctx context.Context, tenantID int64) ([]ShortageRowDTO, error) {
+	demand, err := s.store.ListOpenDemand(ctx, tenantID)
+	if err != nil {
+		return nil, internal(err)
+	}
+	if len(demand) == 0 {
+		return []ShortageRowDTO{}, nil
+	}
+	availability, err := s.store.StockAvailability(ctx, tenantID)
+	if err != nil {
+		return nil, internal(err)
+	}
+	productIDSet := make(map[int64]struct{})
+	warehouseIDSet := make(map[int64]struct{})
+	for _, row := range demand {
+		productIDSet[row.ProductID] = struct{}{}
+		warehouseIDSet[row.WarehouseID] = struct{}{}
+	}
+	productIDs := make([]int64, 0, len(productIDSet))
+	for id := range productIDSet {
+		productIDs = append(productIDs, id)
+	}
+	warehouseIDs := make([]int64, 0, len(warehouseIDSet))
+	for id := range warehouseIDSet {
+		warehouseIDs = append(warehouseIDs, id)
+	}
+	sort.Slice(productIDs, func(i, j int) bool { return productIDs[i] < productIDs[j] })
+	sort.Slice(warehouseIDs, func(i, j int) bool { return warehouseIDs[i] < warehouseIDs[j] })
+	refs, err := s.store.ProductRefs(ctx, tenantID, productIDs)
+	if err != nil {
+		return nil, internal(err)
+	}
+	warehouses, err := s.store.WarehouseNames(ctx, tenantID, warehouseIDs)
+	if err != nil {
+		return nil, internal(err)
+	}
+	out := make([]ShortageRowDTO, 0, len(demand))
+	for _, row := range demand {
+		remaining := row.RequiredQty.Sub(row.IssuedQty)
+		if remaining.IsNegative() {
+			remaining = decimal.Zero
+		}
+		available := availability[stockKey{productID: row.ProductID, skuID: row.SKUID, warehouseID: row.WarehouseID}]
+		shortage := remaining.Sub(available)
+		if shortage.IsNegative() {
+			shortage = decimal.Zero
+		}
+		ref := refs[row.ProductID]
+		out = append(out, ShortageRowDTO{
+			ProductID: idString(row.ProductID), ProductCode: ref.Code, ProductName: ref.Name,
+			Spec: specPtr(ref.Spec), SKUID: idString(row.SKUID),
+			WarehouseID: idString(row.WarehouseID), WarehouseName: warehouses[row.WarehouseID],
+			RequiredQty: dec.FormatQty(remaining), IssuedQty: dec.FormatQty(row.IssuedQty),
+			AvailableQty: dec.FormatQty(available), ShortageQty: dec.FormatQty(shortage),
+			WorkOrderCount: row.WorkOrders,
+		})
+	}
+	return out, nil
+}
+
+/* ------------------------------------------------------------------ */
+/* Helpers                                                            */
+/* ------------------------------------------------------------------ */
+
+func productionDocTypeName(docType string) string {
+	switch docType {
+	case DocTypeProductionIssue:
+		return "生产领料"
+	case DocTypeProductionReturn:
+		return "生产退料"
+	case DocTypeProductionReceipt:
+		return "完工入库"
+	default:
+		return docType
+	}
+}
+
+func mapPostingError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if appErr, ok := err.(*apperr.Error); ok {
+		return appErr
+	}
+	return apperr.Conflict(err.Error())
+}

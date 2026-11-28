@@ -2,7 +2,7 @@ package meta
 
 // CatalogVersion increments whenever permission codes change; it is exposed
 // to clients so they can detect a stale capability cache.
-const CatalogVersion = 4
+const CatalogVersion = 5
 
 // Permission is one row of the permission catalog seeded into sys_permission.
 type Permission struct {
@@ -105,11 +105,17 @@ func Catalog() []Permission {
 		{"manufacturing.bom.view", "查看 BOM", "MENU", "", "", 500},
 		{"manufacturing.bom.create", "新增 BOM", "ACTION", "manufacturing.bom.view", "", 501},
 		{"manufacturing.bom.edit", "编辑 BOM", "ACTION", "manufacturing.bom.view", "", 502},
+		{"manufacturing.bom.activate", "启用/停用 BOM", "ACTION", "manufacturing.bom.view", "", 503},
+		{"manufacturing.bom.view_cost", "查看 BOM 成本", "FIELD", "manufacturing.bom.view", "", 504},
 		{"manufacturing.work_order.view", "查看工作单", "MENU", "", "", 510},
 		{"manufacturing.work_order.create", "新增工作单", "ACTION", "manufacturing.work_order.view", "", 511},
-		{"manufacturing.work_order.release", "下达工作单", "ACTION", "manufacturing.work_order.view", "", 512},
-		{"manufacturing.work_order.report", "工作单报工", "ACTION", "manufacturing.work_order.view", "", 513},
-		{"manufacturing.work_order.complete", "工作单完工", "ACTION", "manufacturing.work_order.view", "", 514},
+		{"manufacturing.work_order.edit", "编辑工作单", "ACTION", "manufacturing.work_order.view", "", 512},
+		{"manufacturing.work_order.release", "下达工作单", "ACTION", "manufacturing.work_order.view", "", 513},
+		{"manufacturing.work_order.issue", "领料/退料", "ACTION", "manufacturing.work_order.view", "", 514},
+		{"manufacturing.work_order.report", "工作单报工", "ACTION", "manufacturing.work_order.view", "", 515},
+		{"manufacturing.work_order.complete", "工作单完工", "ACTION", "manufacturing.work_order.view", "", 516},
+		{"manufacturing.work_order.close", "关闭工作单", "ACTION", "manufacturing.work_order.view", "", 517},
+		{"manufacturing.laser.manage", "管理激光文件与参数", "ACTION", "manufacturing.work_order.view", "", 518},
 
 		// Finance.
 		{"finance.payment.view", "查看收付款", "MENU", "", "", 600},
