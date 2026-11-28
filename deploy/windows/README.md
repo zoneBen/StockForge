@@ -80,3 +80,19 @@ VERSION
 - MySQL root 账号仅监听本机，安装脚本不设置 root 密码；服务器使用随机口令的 `stockforge` 账号。若主机存在其他不可信本地用户，请在安装后自行设置 root 密码并收紧 ACL。
 - 服务默认只监听 `127.0.0.1`，如需局域网访问请修改 `etc/config.yaml` 的 `server.bind`/`public_url` 并放行防火墙。
 - 安装包未签名；首次运行 SmartScreen 可能提示。正式分发建议配置代码签名证书。
+
+## 安装失败排查（v1.3.2+）
+
+安装日志：`C:\Program Files\StockForge\logs\install.log`（只记录步骤，不含密码）。
+MySQL 日志：`logs\mysql-error.log`；API 日志：`logs\StockForgeServer.err.log`。
+
+常见问题：
+
+- `Failed to open required defaults file: C:\Program`：v1.3.0/1.3.1 的 NSSM 参数空格问题，
+  请使用 v1.3.2+；服务参数已改为相对路径。
+- `Do you already have another mysqld server running on port: 3307`：安装前请停止占用 3307 的
+  MySQL（包括开发用的本地实例），v1.3.2 会在安装时检测并明确报错。
+- `Using a password on the command line interface can be insecure`：v1.3.2 已移除
+  `--skip-password`，并隔离原生命令的 stderr，避免 PowerShell 5.1 将其当作终止错误。
+- 安装中断后重跑：数据目录 `data\mysql` 会保留；若旧服务卡在 Paused，可先执行
+  `nssm stop StockForgeMySQL` 与 `sc.exe delete StockForgeMySQL`，再重新安装。
