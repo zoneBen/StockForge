@@ -77,6 +77,83 @@ fn print_pdf_blocking(
     result
 }
 
+/// Opens a rendered PDF with the OS viewer. On Windows the bundled
+/// SumatraPDF is used when no PDF handler is registered.
+#[tauri::command]
+pub async fn open_pdf(pdf_base64: String, file_name: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || open_pdf_blocking(&pdf_base64, &file_name))
+        .await
+        .map_err(|error| format!("打开 PDF 任务执行失败：{error}"))?
+}
+
+/// Saves a rendered PDF through the OS save dialog. Returns the destination
+/// path, or `None` when the user cancels.
+#[tauri::command]
+pub async fn save_pdf(
+    pdf_base64: String,
+    file_name: String,
+) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || save_pdf_blocking(&pdf_base64, &file_name))
+        .await
+        .map_err(|error| format!("保存 PDF 任务执行失败：{error}"))?
+}
+
+fn open_pdf_blocking(pdf_base64: &str, file_name: &str) -> Result<(), String> {
+    let bytes = decode_pdf_base64(pdf_base64)?;
+    let path = temp_pdf_path(file_name);
+    std::fs::write(&path, &bytes).map_err(|error| format!("写入临时 PDF 文件失败：{error}"))?;
+
+    match open_pdf_file(&path) {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            // Nothing is reading the file because opening failed.
+            let _ = std::fs::remove_file(&path);
+            Err(error)
+        }
+    }
+}
+
+fn save_pdf_blocking(pdf_base64: &str, file_name: &str) -> Result<Option<String>, String> {
+    let bytes = decode_pdf_base64(pdf_base64)?;
+    let suggested = sanitize_pdf_file_name(file_name);
+    match choose_save_path(&suggested)? {
+        Some(path) => {
+            let destination = with_pdf_extension(path);
+            std::fs::write(&destination, &bytes)
+                .map_err(|error| format!("写入 PDF 失败：{error}"))?;
+            Ok(Some(destination.to_string_lossy().into_owned()))
+        }
+        None => Ok(None),
+    }
+}
+
+/// Save-file dialogs may return a name without an extension.
+fn with_pdf_extension(path: PathBuf) -> PathBuf {
+    let has_pdf = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(|extension| extension.eq_ignore_ascii_case("pdf"))
+        .unwrap_or(false);
+    if has_pdf {
+        return path;
+    }
+    let mut raw = path.into_os_string();
+    raw.push(".pdf");
+    PathBuf::from(raw)
+}
+
+/// Command used to launch a detached viewer. Its stdio is nulled so the child
+/// never holds the desktop application's handles.
+#[cfg(any(windows, unix))]
+fn detached_command(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    let mut command = Command::new(program);
+    command
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    command
+}
+
 /// Decodes the rendered PDF and rejects anything that is clearly not a PDF.
 /// Error strings never contain the payload.
 fn decode_pdf_base64(pdf_base64: &str) -> Result<Vec<u8>, String> {
@@ -85,13 +162,13 @@ fn decode_pdf_base64(pdf_base64: &str) -> Result<Vec<u8>, String> {
         .filter(|character| !character.is_whitespace())
         .collect();
     if compact.is_empty() {
-        return Err("打印失败：PDF 数据为空".to_string());
+        return Err("PDF 数据为空".to_string());
     }
     let bytes = STANDARD
         .decode(&compact)
-        .map_err(|_| "打印失败：PDF 数据不是有效的 Base64".to_string())?;
+        .map_err(|_| "PDF 数据不是有效的 Base64".to_string())?;
     if !looks_like_pdf(&bytes) {
-        return Err("打印失败：文件内容不是有效的 PDF".to_string());
+        return Err("文件内容不是有效的 PDF".to_string());
     }
     Ok(bytes)
 }
@@ -187,8 +264,81 @@ fn query_printers() -> Result<Vec<String>, String> {
     Ok(names)
 }
 
+/// Finds a bundled SumatraPDF next to the application executable, in a
+/// `tools` subdirectory, or in `../tools` (the layout used by the installer).
+#[cfg(windows)]
+fn find_sumatra_exe() -> Option<PathBuf> {
+    let executable = std::env::current_exe().ok()?;
+    let directory = executable.parent()?;
+    let mut candidates = vec![
+        directory.join("SumatraPDF.exe"),
+        directory.join("tools").join("SumatraPDF.exe"),
+    ];
+    if let Some(parent) = directory.parent() {
+        candidates.push(parent.join("tools").join("SumatraPDF.exe"));
+    }
+    candidates.into_iter().find(|candidate| candidate.is_file())
+}
+
+/// Prints through SumatraPDF. This avoids depending on whichever PDF handler
+/// the user happens to have registered for the `PrintTo` verb.
+#[cfg(windows)]
+fn print_with_sumatra(
+    executable: &Path,
+    path: &Path,
+    printer: Option<&str>,
+) -> Result<(), String> {
+    let mut command = Command::new(executable);
+    match printer.map(|name| name.trim()).filter(|name| !name.is_empty()) {
+        Some(printer) => {
+            command.arg("-print-to").arg(printer);
+        }
+        None => {
+            command.arg("-print-to-default");
+        }
+    }
+    let output = command
+        .arg("-silent")
+        .arg("-exit-when-done")
+        .arg(path)
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|error| format!("无法启动 SumatraPDF：{error}"))?;
+    if !output.status.success() {
+        let code = output
+            .status
+            .code()
+            .map(|code| code.to_string())
+            .unwrap_or_else(|| "未知".to_string());
+        return Err(format!("SumatraPDF 退出码 {code}"));
+    }
+    Ok(())
+}
+
 #[cfg(windows)]
 fn send_pdf_to_printer(path: &Path, printer: Option<&str>) -> Result<(), String> {
+    let sumatra_error = if let Some(executable) = find_sumatra_exe() {
+        match print_with_sumatra(&executable, path, printer) {
+            Ok(()) => return Ok(()),
+            Err(error) => Some(error),
+        }
+    } else {
+        None
+    };
+
+    match send_pdf_via_powershell(path, printer) {
+        Ok(()) => Ok(()),
+        Err(powershell_error) => match sumatra_error {
+            Some(sumatra_error) => Err(format!(
+                "{powershell_error}；SumatraPDF 备用方案失败：{sumatra_error}"
+            )),
+            None => Err(powershell_error),
+        },
+    }
+}
+
+#[cfg(windows)]
+fn send_pdf_via_powershell(path: &Path, printer: Option<&str>) -> Result<(), String> {
     let file = ps_quote(&path.to_string_lossy());
     let action = match printer.map(|name| name.trim()).filter(|name| !name.is_empty()) {
         Some(name) => format!(
@@ -213,15 +363,79 @@ fn send_pdf_to_printer(path: &Path, printer: Option<&str>) -> Result<(), String>
     Ok(())
 }
 
+#[cfg(windows)]
+fn open_pdf_file(path: &Path) -> Result<(), String> {
+    let file = ps_quote(&path.to_string_lossy());
+    let script = format!(
+        "$ErrorActionPreference = 'Stop'; \
+         try {{ [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 }} catch {{ }}; \
+         try {{ Start-Process -FilePath {file} -ErrorAction Stop }} \
+         catch {{ [Console]::Error.WriteLine($_.Exception.Message); exit 1 }}"
+    );
+    let output = powershell(&script)
+        .output()
+        .map_err(|error| format!("无法调用 PowerShell：{error}"))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let os_error = describe_failure(&output);
+
+    if let Some(executable) = find_sumatra_exe() {
+        return detached_command(executable)
+            .arg(path)
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .map(|_| ())
+            .map_err(|error| {
+                format!("无法打开 PDF：{os_error}（SumatraPDF 备用方案失败：{error}）")
+            });
+    }
+    Err(format!("无法打开 PDF：{os_error}"))
+}
+
+#[cfg(windows)]
+fn choose_save_path(suggested_name: &str) -> Result<Option<PathBuf>, String> {
+    let file_name = ps_quote(suggested_name);
+    let script = format!(
+        "$ErrorActionPreference = 'Stop'; \
+         try {{ [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 }} catch {{ }}; \
+         Add-Type -AssemblyName System.Windows.Forms; \
+         $dialog = New-Object System.Windows.Forms.SaveFileDialog; \
+         $dialog.Filter = 'PDF 文件 (*.pdf)|*.pdf'; \
+         $dialog.DefaultExt = 'pdf'; \
+         $dialog.AddExtension = $true; \
+         $dialog.FileName = {file_name}; \
+         $dialog.Title = '保存 PDF'; \
+         if ($dialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) {{ exit 2 }}; \
+         [Console]::Out.WriteLine($dialog.FileName)"
+    );
+    let output = powershell(&script)
+        .output()
+        .map_err(|error| format!("无法打开保存对话框：{error}"))?;
+    if output.status.code() == Some(2) {
+        return Ok(None);
+    }
+    if !output.status.success() {
+        return Err(format!("保存 PDF 失败：{}", describe_failure(&output)));
+    }
+    let chosen = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if chosen.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(PathBuf::from(chosen)))
+}
+
 /// Runs PowerShell with no visible console. `CREATE_NO_WINDOW` is used
 /// instead of `-WindowStyle Hidden`: the latter needs an existing console and
-/// fails when the parent is a GUI process such as Tauri.
+/// fails when the parent is a GUI process such as Tauri. `-STA` is required by
+/// `System.Windows.Forms.SaveFileDialog`.
 #[cfg(windows)]
 fn powershell(script: &str) -> Command {
     let mut command = Command::new("powershell.exe");
     command.args([
         "-NoLogo",
         "-NoProfile",
+        "-STA",
         "-NonInteractive",
         "-ExecutionPolicy",
         "Bypass",
@@ -307,6 +521,122 @@ fn send_pdf_to_printer(path: &Path, printer: Option<&str>) -> Result<(), String>
     Ok(())
 }
 
+#[cfg(target_os = "macos")]
+const OPEN_COMMAND: &str = "open";
+#[cfg(all(unix, not(target_os = "macos")))]
+const OPEN_COMMAND: &str = "xdg-open";
+
+#[cfg(unix)]
+fn open_pdf_file(path: &Path) -> Result<(), String> {
+    detached_command(OPEN_COMMAND)
+        .arg(path)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| format!("无法打开 PDF：{error}"))
+}
+
+#[cfg(unix)]
+enum FileDialogResult {
+    Chosen(PathBuf),
+    Cancelled,
+    Unavailable,
+}
+
+#[cfg(unix)]
+fn choose_save_path(suggested_name: &str) -> Result<Option<PathBuf>, String> {
+    let directory = unix_save_directory();
+    let initial = directory.join(suggested_name).to_string_lossy().into_owned();
+
+    let zenity_args = vec![
+        "--file-selection".to_string(),
+        "--save".to_string(),
+        "--confirm-overwrite".to_string(),
+        "--title=保存 PDF".to_string(),
+        format!("--filename={initial}"),
+    ];
+    match run_unix_file_dialog("zenity", &zenity_args)? {
+        FileDialogResult::Chosen(path) => return Ok(Some(path)),
+        FileDialogResult::Cancelled => return Ok(None),
+        FileDialogResult::Unavailable => {}
+    }
+
+    let kdialog_args = vec![initial, "PDF 文件 (*.pdf)".to_string()];
+    match run_unix_file_dialog("kdialog", &kdialog_args)? {
+        FileDialogResult::Chosen(path) => return Ok(Some(path)),
+        FileDialogResult::Cancelled => return Ok(None),
+        FileDialogResult::Unavailable => {}
+    }
+
+    // No native dialog available: write into Downloads/home and report it.
+    Ok(Some(unique_destination(&directory, suggested_name)))
+}
+
+#[cfg(unix)]
+fn run_unix_file_dialog(
+    program: &str,
+    args: &[String],
+) -> Result<FileDialogResult, String> {
+    let output = match Command::new(program)
+        .args(args.iter().map(|value| value.as_str()))
+        .output()
+    {
+        Ok(output) => output,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(FileDialogResult::Unavailable);
+        }
+        Err(error) => return Err(format!("无法启动 {program}：{error}")),
+    };
+    match output.status.code() {
+        Some(0) => {
+            let chosen = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            if chosen.is_empty() {
+                Ok(FileDialogResult::Cancelled)
+            } else {
+                Ok(FileDialogResult::Chosen(PathBuf::from(chosen)))
+            }
+        }
+        // zenity/kdialog use exit code 1 for "cancel".
+        Some(1) => Ok(FileDialogResult::Cancelled),
+        _ => Ok(FileDialogResult::Unavailable),
+    }
+}
+
+#[cfg(unix)]
+fn unix_save_directory() -> PathBuf {
+    if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
+        let downloads = home.join("Downloads");
+        if downloads.is_dir() {
+            return downloads;
+        }
+        return home;
+    }
+    std::env::temp_dir()
+}
+
+#[cfg(unix)]
+fn unique_destination(directory: &Path, file_name: &str) -> PathBuf {
+    let path = directory.join(file_name);
+    if !path.exists() {
+        return path;
+    }
+    let stem = path
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .unwrap_or("print");
+    let extension = path
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or("pdf");
+    for index in 1..10_000u32 {
+        let candidate = directory.join(format!("{stem}-{index}.{extension}"));
+        if !candidate.exists() {
+            return candidate;
+        }
+    }
+    let sequence = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    directory.join(format!("{stem}-{sequence}.{extension}"))
+}
+
 /* ------------------------------------------------------------------ */
 /* Other targets                                                      */
 /* ------------------------------------------------------------------ */
@@ -319,6 +649,16 @@ fn query_printers() -> Result<Vec<String>, String> {
 #[cfg(not(any(windows, unix)))]
 fn send_pdf_to_printer(_path: &Path, _printer: Option<&str>) -> Result<(), String> {
     Err("当前操作系统不支持直接打印".to_string())
+}
+
+#[cfg(not(any(windows, unix)))]
+fn open_pdf_file(_path: &Path) -> Result<(), String> {
+    Err("当前操作系统不支持打开 PDF".to_string())
+}
+
+#[cfg(not(any(windows, unix)))]
+fn choose_save_path(suggested_name: &str) -> Result<Option<PathBuf>, String> {
+    Ok(Some(std::env::temp_dir().join(suggested_name)))
 }
 
 #[cfg(test)]
@@ -353,6 +693,22 @@ mod tests {
         assert_eq!(sanitize_pdf_file_name("invoice"), "invoice.pdf");
         assert_eq!(sanitize_pdf_file_name("invoice.PDF"), "invoice.PDF");
         assert_eq!(sanitize_pdf_file_name("name. "), "name.pdf");
+    }
+
+    #[test]
+    fn appends_pdf_extension_to_saved_paths() {
+        assert_eq!(
+            with_pdf_extension(PathBuf::from("report")),
+            PathBuf::from("report.pdf")
+        );
+        assert_eq!(
+            with_pdf_extension(PathBuf::from("report.PDF")),
+            PathBuf::from("report.PDF")
+        );
+        assert_eq!(
+            with_pdf_extension(PathBuf::from("report.pdf")),
+            PathBuf::from("report.pdf")
+        );
     }
 
     #[test]

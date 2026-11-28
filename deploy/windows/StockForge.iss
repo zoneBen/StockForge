@@ -46,11 +46,13 @@ Name: "startservice"; Description: "安装并启动 StockForge 服务（MySQL + 
 Source: "..\..\dist\windows\StockForge.exe"; DestDir: "{app}\bin"; Flags: ignoreversion
 Source: "..\..\dist\windows\*.dll"; DestDir: "{app}\bin"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "..\..\dist\windows\stockforge-server.exe"; DestDir: "{app}\bin"; Flags: ignoreversion
+Source: "..\..\dist\windows\SumatraPDF.exe"; DestDir: "{app}\bin"; Flags: ignoreversion
 Source: "..\..\dist\windows\nssm.exe"; DestDir: "{app}\tools"; Flags: ignoreversion
 Source: "..\..\dist\windows\mysql\*"; DestDir: "{app}\mysql"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "install-service.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
 Source: "uninstall-service.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
 Source: "..\..\deploy\env\config.example.yaml"; DestDir: "{app}\etc"; DestName: "config.example.yaml"; Flags: ignoreversion
+Source: "SumatraPDF-LICENSE.txt"; DestDir: "{app}\share"; Flags: ignoreversion
 
 [Dirs]
 Name: "{app}\etc"; Permissions: admins-full system-full

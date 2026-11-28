@@ -18,6 +18,10 @@ StockForge Windows 绿色版（便携版）
 - 如已误点“取消”，可在 Windows 防火墙中手动放行
   bin\stockforge-server.exe 的 TCP 8080 与 UDP 47777 入站。
 
+【打印】
+- 内置 bin\SumatraPDF.exe 作为打印引擎，直接发送 PDF 到本机打印机；
+  不再依赖系统默认 PDF 阅读器。许可证见 SumatraPDF-LICENSE.txt（GPLv3）。
+
 【目录】
   bin\StockForge.exe            桌面客户端
   bin\stockforge-server.exe     API 服务端

@@ -46,7 +46,9 @@ Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: 
 [Files]
 Source: "..\..\dist\windows-client\bin\StockForge.exe"; DestDir: "{app}\bin"; Flags: ignoreversion
 Source: "..\..\dist\windows-client\bin\*.dll"; DestDir: "{app}\bin"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "..\..\dist\windows-client\bin\SumatraPDF.exe"; DestDir: "{app}\bin"; Flags: ignoreversion
 Source: "client-README.txt"; DestDir: "{app}"; DestName: "README.txt"; Flags: ignoreversion
+Source: "SumatraPDF-LICENSE.txt"; DestDir: "{app}\share"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\StockForge Client"; Filename: "{app}\bin\{#MyAppExeName}"

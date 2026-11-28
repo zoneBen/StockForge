@@ -21,6 +21,12 @@
 3. 服务器默认监听 TCP 8080；如使用 HTTPS 反向代理，请填写对应的
    https:// 地址。
 
+打印
+----
+
+安装目录 bin\SumatraPDF.exe 是内置打印引擎，直接调用本机打印机，
+不依赖系统默认 PDF 阅读器。许可证见 share\SumatraPDF-LICENSE.txt（GPLv3）。
+
 系统要求
 --------
 

@@ -230,5 +230,7 @@ release:
     - tar.gz：解压后 `sudo ./install.sh`；卸载 `sudo ./uninstall.sh [--purge]`
     - Windows 安装版：`StockForge-<version>-windows-x64.exe`（内嵌 MySQL/NSSM，默认安装为开机自启服务）
     - Windows 绿色版：`StockForge-<version>-windows-x64-portable.zip`（解压后运行 `start-stockforge.bat`，配置/数据均在目录内）
+    - Windows 单客户端：`StockForge-Client-<version>-windows-x64.exe`（只连局域网服务器，不装 MySQL/API/服务）
+    - Android：随 Release 附加 `app-*-release.apk` 与 `app-release.aab`
     - 局域网客户端可在登录页“扫描局域网”自动填写服务器地址；外网仍可手动填写。
     - 校验和见 `checksums.txt`。

@@ -2,8 +2,14 @@
 import { computed, defineAsyncComponent, ref, watch } from 'vue';
 import SideDrawer from '@/components/SideDrawer.vue';
 import { errorMessage } from '@/api/client';
-import { listPrinters, printPdf } from '@/api/printLocal';
+import {
+  listPrinters,
+  openPdf,
+  printPdf,
+  savePdf,
+} from '@/api/printLocal';
 import { listPrintTemplates, renderPrintDocument } from '@/api/printing';
+import { isTauriRuntime } from '@/api/transport';
 import {
   base64ToBytes,
   downloadBlob,
@@ -186,6 +192,48 @@ async function directPrint(): Promise<void> {
   }
 }
 
+async function savePdfFile(): Promise<void> {
+  if (!result.value) {
+    return;
+  }
+  if (!isTauriRuntime()) {
+    download();
+    return;
+  }
+  printNotice.value = null;
+  try {
+    const path = await savePdf(
+      result.value.pdf_base64,
+      renderFileName(result.value),
+    );
+    if (path) {
+      printNotice.value = { tone: 'ok', message: `已保存到 ${path}` };
+    }
+  } catch (error: unknown) {
+    printNotice.value = { tone: 'error', message: errorMessage(error) };
+  }
+}
+
+async function openPdfFile(): Promise<void> {
+  if (!result.value) {
+    return;
+  }
+  if (!isTauriRuntime()) {
+    openForPrint();
+    return;
+  }
+  printNotice.value = null;
+  try {
+    await openPdf(result.value.pdf_base64, renderFileName(result.value));
+    printNotice.value = {
+      tone: 'ok',
+      message: '已在系统查看器中打开 PDF。',
+    };
+  } catch (error: unknown) {
+    printNotice.value = { tone: 'error', message: errorMessage(error) };
+  }
+}
+
 function download(): void {
   if (!result.value) {
     return;
@@ -297,10 +345,10 @@ function openForPrint(): void {
           </span>
         </div>
         <div class="print-file__actions">
-          <button type="button" class="ghost-button small-button" @click="openForPrint">
+          <button type="button" class="ghost-button small-button" @click="openPdfFile">
             打开 PDF
           </button>
-          <button type="button" class="ghost-button small-button" @click="download">
+          <button type="button" class="ghost-button small-button" @click="savePdfFile">
             下载 PDF
           </button>
         </div>

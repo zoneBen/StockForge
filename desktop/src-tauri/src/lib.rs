@@ -28,7 +28,9 @@ pub fn run() {
             commands::api::api_request,
             commands::discovery::discover_servers,
             commands::print::list_printers,
+            commands::print::open_pdf,
             commands::print::print_pdf,
+            commands::print::save_pdf,
             commands::system::system_info,
         ])
         .run(tauri::generate_context!())

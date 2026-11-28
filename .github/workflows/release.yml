@@ -182,6 +182,24 @@ jobs:
           if (-not (Test-Path $nssmExe)) { throw 'NSSM payload incomplete: win64/nssm.exe missing' }
           Copy-Item $nssmExe (Join-Path $stage 'nssm.exe') -Force
           Remove-Item $nssmZip, $nssmTmp -Recurse -Force -ErrorAction SilentlyContinue
+
+          # Portable PDF print engine: hand the rendered PDF to SumatraPDF so
+          # printing does not depend on the machine's default PDF handler.
+          $sumatraZip = Join-Path $stage 'sumatra.zip'
+          Invoke-WebRequest -Uri 'https://www.sumatrapdfreader.org/dl/rel/3.5.2/SumatraPDF-3.5.2-64.zip' -OutFile $sumatraZip
+          $sumatraSha = (Get-FileHash -Algorithm SHA256 -Path $sumatraZip).Hash.ToLower()
+          if ($sumatraSha -ne '66ccb395c9184dce6822dfbb9970c877383b3ead6d9417b5106a844aac512989') {
+            throw "SumatraPDF zip checksum mismatch: $sumatraSha"
+          }
+          $sumatraTmp = Join-Path $stage 'sumatra-tmp'
+          Remove-Item $sumatraTmp -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $sumatraTmp | Out-Null
+          & $sevenZip x $sumatraZip "-o$sumatraTmp" -y -bso0 -bsp0
+          if ($LASTEXITCODE -ge 2) { throw "extract SumatraPDF zip failed ($LASTEXITCODE)" }
+          $sumatraExe = Get-ChildItem $sumatraTmp -Filter 'SumatraPDF-*.exe' -File | Select-Object -First 1
+          if (-not $sumatraExe) { throw 'SumatraPDF.exe not found in zip' }
+          Copy-Item $sumatraExe.FullName (Join-Path $stage 'SumatraPDF.exe') -Force
+          Remove-Item $sumatraZip, $sumatraTmp -Recurse -Force -ErrorAction SilentlyContinue
           Get-ChildItem $stage | Select-Object Name, Length
 
           # Portable ("green") build: same payload minus NSSM, plus launcher
@@ -194,6 +212,8 @@ jobs:
           Copy-Item (Join-Path $stage 'stockforge-server.exe') (Join-Path $portableStage 'bin') -Force
           Get-ChildItem $stage -Filter '*.dll' -File |
             Copy-Item -Destination (Join-Path $portableStage 'bin') -Force
+          Copy-Item (Join-Path $stage 'SumatraPDF.exe') (Join-Path $portableStage 'bin') -Force
+          Copy-Item 'deploy/windows/SumatraPDF-LICENSE.txt' (Join-Path $portableStage 'SumatraPDF-LICENSE.txt') -Force
           Copy-Item (Join-Path $stage 'mysql') (Join-Path $portableStage 'mysql') -Recurse -Force
           Copy-Item 'deploy/windows/portable/start-stockforge.bat' $portableStage -Force
           Copy-Item 'deploy/windows/portable/stop-stockforge.bat' $portableStage -Force
@@ -227,6 +247,7 @@ jobs:
           Copy-Item $desktopExe.FullName (Join-Path $stage 'StockForge.exe') -Force
           Get-ChildItem $releaseDir -Filter '*.dll' -File |
             Copy-Item -Destination $stage -Force
+          Copy-Item (Join-Path $env:GITHUB_WORKSPACE 'dist/windows/SumatraPDF.exe') $stage -Force
           Get-ChildItem $stage | Select-Object Name, Length
 
       - name: Install Inno Setup

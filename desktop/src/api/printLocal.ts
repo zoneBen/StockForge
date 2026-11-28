@@ -10,7 +10,8 @@ import { isTauriRuntime } from './transport';
 
 const BROWSER_PRINT_MESSAGE =
   '直接打印仅在 StockForge 桌面客户端中可用，请先下载 PDF 后手动打印。';
-const PRINT_FAILED_MESSAGE = '打印操作失败';
+const BROWSER_DESKTOP_MESSAGE = '该操作仅在 StockForge 桌面客户端中可用。';
+const PRINT_FAILED_MESSAGE = 'PDF 操作失败';
 
 function describeInvokeError(error: unknown): string {
   if (typeof error === 'string' && error.trim()) {
@@ -61,6 +62,43 @@ export async function printPdf(
       fileName,
       printer: target ? target : null,
     });
+  } catch (error: unknown) {
+    throw new Error(describeInvokeError(error));
+  }
+}
+
+/**
+ * Opens an already-rendered PDF with the OS viewer. On Windows the Rust side
+ * falls back to a bundled SumatraPDF when no PDF handler is registered.
+ */
+export async function openPdf(base64: string, fileName: string): Promise<void> {
+  if (!isTauriRuntime()) {
+    throw new Error(BROWSER_DESKTOP_MESSAGE);
+  }
+  try {
+    await invoke('open_pdf', { pdfBase64: base64, fileName });
+  } catch (error: unknown) {
+    throw new Error(describeInvokeError(error));
+  }
+}
+
+/**
+ * Saves an already-rendered PDF through the OS save dialog. Resolves to the
+ * chosen path, or `null` when the user cancels.
+ */
+export async function savePdf(
+  base64: string,
+  fileName: string,
+): Promise<string | null> {
+  if (!isTauriRuntime()) {
+    throw new Error(BROWSER_DESKTOP_MESSAGE);
+  }
+  try {
+    const path = await invoke<string | null>('save_pdf', {
+      pdfBase64: base64,
+      fileName,
+    });
+    return typeof path === 'string' && path.trim() ? path : null;
   } catch (error: unknown) {
     throw new Error(describeInvokeError(error));
   }
