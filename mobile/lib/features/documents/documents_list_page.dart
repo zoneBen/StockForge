@@ -3,13 +3,17 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:printing/printing.dart';
 
 import '../../core/auth/capabilities_provider.dart';
+import '../../core/network/api_error.dart';
 import '../../core/permissions/capabilities.dart';
+import '../../core/permissions/permissions.dart';
 import '../../core/utils/money.dart';
 import '../../data/models/document.dart';
 import '../../data/models/document_spec.dart';
 import '../../data/models/document_status.dart';
+import '../../data/repositories/printing_repository.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/money_text.dart';
 import 'document_type_ui.dart';
@@ -31,6 +35,8 @@ class _DocumentsListPageState extends ConsumerState<DocumentsListPage> {
   late final String _docType =
       DocumentTypes.tryOf(widget.docType)?.code ?? widget.docType;
   late final provider = documentListControllerProvider(_docType);
+  final Set<String> _selected = <String>{};
+  bool _batchBusy = false;
 
   @override
   void dispose() {
@@ -95,6 +101,9 @@ class _DocumentsListPageState extends ConsumerState<DocumentsListPage> {
       spec.policyResource,
       'debt_amount',
     );
+    final canBatch =
+        (capabilities?.can(Perm.printingPrintExecute) ?? false) &&
+        DocumentTypeUi.canView(capabilities, spec);
 
     return Column(
       children: [
@@ -116,13 +125,103 @@ class _DocumentsListPageState extends ConsumerState<DocumentsListPage> {
               totalPolicy: totalPolicy,
               debtPolicy: debtPolicy,
               canCreate: canCreate,
+              canBatch: canBatch,
+              selected: _selected,
+              onToggle: _toggle,
               onRetry: controller.refresh,
               onLoadMore: controller.loadMore,
             ),
           ),
         ),
+        if (canBatch && _selected.isNotEmpty)
+          SafeArea(
+            top: false,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainerLowest,
+                border: Border(
+                  top: BorderSide(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _batchBusy
+                          ? null
+                          : () => _batchDocuments(share: false),
+                      icon: const Icon(Icons.print_outlined, size: 18),
+                      label: Text('合并打印（${_selected.length}）'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: _batchBusy
+                          ? null
+                          : () => _batchDocuments(share: true),
+                      icon: const Icon(Icons.ios_share_outlined, size: 18),
+                      label: Text(
+                        _batchBusy ? '合并中…' : '合并分享（${_selected.length}）',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
       ],
     );
+  }
+
+  void _toggle(String id) {
+    setState(() {
+      if (!_selected.remove(id)) {
+        _selected.add(id);
+      }
+    });
+  }
+
+  Future<void> _batchDocuments({required bool share}) async {
+    if (_batchBusy || _selected.isEmpty) return;
+    setState(() => _batchBusy = true);
+    try {
+      final result = await ref
+          .read(printingRepositoryProvider)
+          .renderBatch(
+            docType: _docType,
+            docIds: _selected.toList(growable: false),
+          );
+      if (!mounted) return;
+      if (share) {
+        await Printing.sharePdf(
+          bytes: result.pdfBytes,
+          filename: result.fileName,
+        );
+      } else {
+        await Printing.layoutPdf(
+          name: result.fileName,
+          onLayout: (_) async => result.pdfBytes,
+        );
+      }
+      if (!mounted) return;
+      setState(() => _selected.clear());
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.message)));
+    } on Exception catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('批量打印失败：$error')));
+    } finally {
+      if (mounted) setState(() => _batchBusy = false);
+    }
   }
 }
 
@@ -268,6 +367,9 @@ class _ListBody extends StatelessWidget {
     required this.totalPolicy,
     required this.debtPolicy,
     required this.canCreate,
+    required this.canBatch,
+    required this.selected,
+    required this.onToggle,
     required this.onRetry,
     required this.onLoadMore,
   });
@@ -277,6 +379,9 @@ class _ListBody extends StatelessWidget {
   final FieldPolicy totalPolicy;
   final FieldPolicy debtPolicy;
   final bool canCreate;
+  final bool canBatch;
+  final Set<String> selected;
+  final ValueChanged<String> onToggle;
   final Future<void> Function() onRetry;
   final Future<void> Function() onLoadMore;
 
@@ -358,6 +463,9 @@ class _ListBody extends StatelessWidget {
           spec: spec,
           totalPolicy: totalPolicy,
           debtPolicy: debtPolicy,
+          selectable: canBatch,
+          selected: selected.contains(state.items[index].id),
+          onToggle: () => onToggle(state.items[index].id),
         );
       },
     );
@@ -370,12 +478,18 @@ class _DocumentCard extends StatelessWidget {
     required this.spec,
     required this.totalPolicy,
     required this.debtPolicy,
+    required this.selectable,
+    required this.selected,
+    required this.onToggle,
   });
 
   final DocumentSummary item;
   final DocumentTypeSpec spec;
   final FieldPolicy totalPolicy;
   final FieldPolicy debtPolicy;
+  final bool selectable;
+  final bool selected;
+  final VoidCallback onToggle;
 
   @override
   Widget build(BuildContext context) {
@@ -395,6 +509,14 @@ class _DocumentCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Container(width: 4, color: accent),
+              if (selectable)
+                Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: Checkbox(
+                    value: selected,
+                    onChanged: (_) => onToggle(),
+                  ),
+                ),
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),

@@ -8,8 +8,8 @@ reporting, completion receipts and shortage analysis. The BOM cost drawer also
 shows a multi-level explosion, work orders accept a small logo image
 (data URI, ≤1 MiB) for the laser step, and production issue/return/receipt
 documents can be printed from the work-order drawer, appear as read-only tabs
-in the shared document center, and can be multi-selected for merged batch
-printing.
+in the shared document center. Any document type in the center can be
+multi-selected for merged batch printing.
 
 ## Prerequisites
 

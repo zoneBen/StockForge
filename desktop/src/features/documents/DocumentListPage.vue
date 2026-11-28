@@ -127,6 +127,10 @@ const warehouseOptions = computed(() =>
   }),
 );
 const amountResource = computed(() => selectedResource.value);
+const canPrint = computed(() => capabilities.can('printing.print.execute'));
+const canBatch = computed(
+  () => canPrint.value && supportedDocType.value && canView.value,
+);
 const allSelected = computed(
   () =>
     documents.value.length > 0 &&
@@ -529,7 +533,7 @@ function initialPage(value: unknown): number {
         <div class="data-head__actions">
           <span class="data-count">{{ total }} records</span>
           <button
-            v-if="production && selectedIds.length > 0"
+            v-if="canBatch && selectedIds.length > 0"
             type="button"
             class="primary-button small-button"
             @click="openBatch"
@@ -543,7 +547,7 @@ function initialPage(value: unknown): number {
         <table class="data-table">
           <thead>
             <tr>
-              <th v-if="production" class="select-cell">
+              <th v-if="canBatch" class="select-cell">
                 <input
                   type="checkbox"
                   :checked="allSelected"
@@ -567,13 +571,13 @@ function initialPage(value: unknown): number {
           </thead>
           <tbody>
             <tr v-if="loading">
-              <td :colspan="production ? 13 : 12" class="table-empty">
+              <td :colspan="canBatch ? 13 : 12" class="table-empty">
                 <span class="table-loading"><span class="spinner" />正在读取单据…</span>
               </td>
             </tr>
             <template v-else>
               <tr v-for="document in documents" :key="document.id">
-                <td v-if="production" class="select-cell">
+                <td v-if="canBatch" class="select-cell">
                   <input
                     type="checkbox"
                     :checked="selectedIds.includes(document.id)"
@@ -649,7 +653,7 @@ function initialPage(value: unknown): number {
               </tr>
             </template>
             <tr v-if="!loading && documents.length === 0">
-              <td :colspan="production ? 13 : 12" class="table-empty">
+              <td :colspan="canBatch ? 13 : 12" class="table-empty">
                 <div class="empty-copy">
                   <span class="empty-copy__mark">∅</span>
                   <strong>{{ hasFilters ? '没有符合条件的单据' : `还没有${selectedTypeName}单据` }}</strong>
