@@ -3,8 +3,10 @@ import 'dart:math';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
+import '../models/document.dart';
 import '../models/json_utils.dart';
 import '../models/manufacturing.dart';
+import '../models/paged_result.dart';
 
 /// Work order queries and production actions (docs/06 §4–§6).
 abstract interface class ManufacturingRepository {
@@ -36,6 +38,17 @@ abstract interface class ManufacturingRepository {
     String? batchNo,
     String? remark,
   });
+
+  Future<PageResult<DocumentSummary>> listProductionDocuments({
+    String? docType,
+    String? status,
+    String? warehouseId,
+    String? q,
+    int page,
+    int pageSize,
+  });
+
+  Future<DocumentDetail> getProductionDocument(String id, String docType);
 }
 
 class IssueLineDraft {
@@ -160,6 +173,44 @@ class ApiManufacturingRepository implements ManufacturingRepository {
       body: body,
       decode: WorkOrderDetail.fromJson,
       idempotencyKey: _idempotencyKey(action),
+    );
+    return envelope.data;
+  }
+
+  @override
+  Future<PageResult<DocumentSummary>> listProductionDocuments({
+    String? docType,
+    String? status,
+    String? warehouseId,
+    String? q,
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    final envelope = await _api.get<List<DocumentSummary>>(
+      '/api/v1/manufacturing/documents',
+      query: <String, dynamic>{
+        if (docType != null && docType.isNotEmpty) 'doc_type': docType,
+        if (status != null && status.isNotEmpty) 'status': status,
+        if (warehouseId != null && warehouseId.isNotEmpty)
+          'warehouse_id': warehouseId,
+        if (q != null && q.trim().isNotEmpty) 'q': q.trim(),
+        'page': page,
+        'page_size': pageSize,
+      },
+      decode: (data) => decodeJsonList(data, DocumentSummary.fromJson),
+    );
+    return PageResult.fromEnvelope(envelope);
+  }
+
+  @override
+  Future<DocumentDetail> getProductionDocument(
+    String id,
+    String docType,
+  ) async {
+    final envelope = await _api.get<DocumentDetail>(
+      '/api/v1/manufacturing/documents/${Uri.encodeComponent(id)}',
+      query: <String, dynamic>{'doc_type': docType},
+      decode: DocumentDetail.fromJson,
     );
     return envelope.data;
   }

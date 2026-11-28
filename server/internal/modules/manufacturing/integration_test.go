@@ -15,6 +15,7 @@ import (
 	"stockforge/server/internal/core/authx"
 	"stockforge/server/internal/core/clock"
 	"stockforge/server/internal/core/database"
+	"stockforge/server/internal/core/httpx"
 	"stockforge/server/internal/core/idgen"
 	"stockforge/server/internal/modules/identity"
 	"stockforge/server/internal/modules/inventory"
@@ -63,6 +64,7 @@ func TestManufacturingIntegration(t *testing.T) {
 			"purchasing.purchase_receipt.create",
 			"purchasing.purchase_receipt.edit",
 			"purchasing.purchase_receipt.approve",
+			PermWOView,
 		},
 	}
 	suffix := strconv.FormatInt(time.Now().UnixNano()%1_000_000_000, 10)
@@ -306,6 +308,18 @@ func TestManufacturingIntegration(t *testing.T) {
 	if _, err := svc.ReleaseWorkOrder(ctx, identity.TenantID, nil, secondID); err != nil {
 		t.Fatalf("release second: %v", err)
 	}
+	// Production documents are visible through the read-only document center.
+	documents, docTotal, err := svc.ListProductionDocuments(ctx, identity.TenantID, caps,
+		ProductionDocFilter{DocType: DocTypeProductionIssue}, httpx.Pagination{Page: 1, PageSize: 20})
+	if err != nil {
+		t.Fatalf("list production documents: %v", err)
+	}
+	if docTotal < 1 || len(documents) < 1 {
+		t.Fatalf("production document list = %d/%d", len(documents), docTotal)
+	}
+	if documents[0].DocType != DocTypeProductionIssue || documents[0].TotalQty == "" {
+		t.Fatalf("production document row = %+v", documents[0])
+	}
 	// Multi-level explosion: build a semi-finished BOM, then a finished BOM
 	// that consumes the semi product, and verify leaf aggregation.
 	semiID, _ := createProduct("MSEMI", "半成品组件", masterdata.ProductSemi, "0")
@@ -356,6 +370,7 @@ func TestManufacturingIntegration(t *testing.T) {
 
 	restricted := &authx.Capabilities{
 		UserID: 2, TenantID: identity.TenantID, DisplayName: "受限仓库",
+		Permissions: []string{PermWOView},
 		DataScopes: map[string]authx.DataScope{
 			"manufacturing.work_order": {Type: "CUSTOM", WarehouseIDs: []string{"999"}},
 		},
@@ -379,6 +394,11 @@ func TestManufacturingIntegration(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatalf("restricted issue to out-of-scope warehouse should fail")
+	}
+	restrictedDocs, restrictedTotal, err := svc.ListProductionDocuments(ctx, identity.TenantID, restricted,
+		ProductionDocFilter{}, httpx.Pagination{Page: 1, PageSize: 20})
+	if err != nil || restrictedTotal != 0 || len(restrictedDocs) != 0 {
+		t.Fatalf("restricted production documents = %d/%d, err=%v", len(restrictedDocs), restrictedTotal, err)
 	}
 	if _, err := svc.ReportOperation(ctx, actor, restricted, secondID, ReportInput{
 		OperationID: mustInt(t, secondDetail.Operations[0].ID), GoodQty: decOf("0.1"),

@@ -4,8 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stockforge_mobile/app/theme.dart';
 import 'package:stockforge_mobile/core/auth/capabilities_provider.dart';
 import 'package:stockforge_mobile/core/permissions/permissions.dart';
+import 'package:stockforge_mobile/data/models/document.dart';
 import 'package:stockforge_mobile/data/models/manufacturing.dart';
+import 'package:stockforge_mobile/data/models/paged_result.dart';
 import 'package:stockforge_mobile/data/repositories/manufacturing_repository.dart';
+import 'package:stockforge_mobile/features/manufacturing/production_documents_page.dart';
 import 'package:stockforge_mobile/features/manufacturing/work_order_page.dart';
 import 'package:stockforge_mobile/features/manufacturing/work_orders_page.dart';
 
@@ -85,10 +88,17 @@ extension on WorkOrderSummary {
 }
 
 class _FakeManufacturingRepository implements ManufacturingRepository {
-  _FakeManufacturingRepository({required this.orders, required this.detail});
+  _FakeManufacturingRepository({
+    required this.orders,
+    required this.detail,
+    this.productionDocuments = const <DocumentSummary>[],
+    this.productionDetail,
+  });
 
   final List<WorkOrderSummary> orders;
   final WorkOrderDetail detail;
+  final List<DocumentSummary> productionDocuments;
+  final DocumentDetail? productionDetail;
   int issued = 0;
   int reported = 0;
 
@@ -129,6 +139,36 @@ class _FakeManufacturingRepository implements ManufacturingRepository {
     String? remark,
   }) async {
     issued += 1;
+    return detail;
+  }
+
+  @override
+  Future<PageResult<DocumentSummary>> listProductionDocuments({
+    String? docType,
+    String? status,
+    String? warehouseId,
+    String? q,
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    final items = productionDocuments
+        .where((doc) => docType == null || doc.docType == docType)
+        .toList(growable: false);
+    return PageResult<DocumentSummary>(
+      items: items,
+      page: page,
+      pageSize: pageSize,
+      total: items.length,
+    );
+  }
+
+  @override
+  Future<DocumentDetail> getProductionDocument(
+    String id,
+    String docType,
+  ) async {
+    final detail = productionDetail;
+    if (detail == null) throw UnimplementedError();
     return detail;
   }
 
@@ -224,5 +264,50 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('wo_report')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('report_submit')), findsOneWidget);
+  });
+
+  testWidgets('production document center lists read-only rows', (
+    tester,
+  ) async {
+    final repository = _FakeManufacturingRepository(
+      orders: const <WorkOrderSummary>[],
+      detail: _detail(),
+      productionDocuments: <DocumentSummary>[
+        DocumentSummary.fromJson(<String, Object?>{
+          'id': '100',
+          'doc_no': 'GDL-202611-00001',
+          'doc_type': 'PRODUCTION_ISSUE',
+          'doc_date': '2026-11-28',
+          'status': 'APPROVED',
+          'warehouse': <String, Object?>{'id': '9', 'name': '主仓'},
+          'total_qty': '10.200000',
+          'total_amount': null,
+        }),
+      ],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          capabilitiesProvider.overrideWithValue(
+            fixtureCapabilities(
+              permissions: <String>{Perm.manufacturingWorkOrderView},
+            ),
+          ),
+          manufacturingRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: MaterialApp(
+          theme: stockForgeLightTheme(),
+          home: const Scaffold(
+            body: ProductionDocumentsPage(docType: 'PRODUCTION_ISSUE'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('GDL-202611-00001'), findsOneWidget);
+    expect(find.textContaining('主仓'), findsOneWidget);
+    expect(find.text('10.200000'), findsOneWidget);
+    expect(find.byKey(const ValueKey('prod_doc_100')), findsOneWidget);
   });
 }

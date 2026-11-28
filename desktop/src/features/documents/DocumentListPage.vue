@@ -16,8 +16,10 @@ import { formatQuantity } from '@/utils/money';
 import {
   DOCUMENT_STATUS_OPTIONS,
   PURCHASE_RECEIPT,
+  PRODUCTION_DOC_TYPES,
   SUPPORTED_DOC_TYPES,
   documentBehavior,
+  isProductionDocType,
   documentStatusLabel,
   documentStatusTone,
   documentTypeGroupLabel,
@@ -29,6 +31,7 @@ import {
   permissionForDocType,
   policyResourceForDocType,
 } from './documentModel';
+import { listProductionDocuments } from '@/api/manufacturing';
 import type {
   DocumentSummary,
   DocumentTypeSummary,
@@ -64,20 +67,28 @@ const selectedDocType = computed(
   () => queryString(route.query.doc_type).toUpperCase() || PURCHASE_RECEIPT,
 );
 const behavior = computed(() => documentBehavior(selectedDocType.value));
-const supportedDocType = computed(() => behavior.value !== null);
+const production = computed(() => isProductionDocType(selectedDocType.value));
+const supportedDocType = computed(
+  () => behavior.value !== null || production.value,
+);
 const selectedResource = computed(() =>
   policyResourceForDocType(selectedDocType.value),
 );
 const canView = computed(() =>
-  capabilities.can(permissionForDocType(selectedDocType.value, 'view')),
+  production.value
+    ? capabilities.can('manufacturing.work_order.view')
+    : capabilities.can(permissionForDocType(selectedDocType.value, 'view')),
 );
 const canCreate = computed(
   () =>
+    !production.value &&
     supportedDocType.value &&
     capabilities.can(permissionForDocType(selectedDocType.value, 'create')),
 );
 const canEdit = computed(
-  () => capabilities.can(permissionForDocType(selectedDocType.value, 'edit')),
+  () =>
+    !production.value &&
+    capabilities.can(permissionForDocType(selectedDocType.value, 'edit')),
 );
 const selectedTypeName = computed(() => typeName(selectedDocType.value));
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)));
@@ -114,15 +125,26 @@ const warehouseOptions = computed(() =>
 );
 const amountResource = computed(() => selectedResource.value);
 
-const visibleTypes = computed(() =>
-  SUPPORTED_DOC_TYPES.filter((type) =>
+const visibleTypes = computed(() => {
+  const regular = SUPPORTED_DOC_TYPES.filter((type) =>
     capabilities.can(permissionForDocType(type, 'view')),
   ).map((type) => ({
     code: type,
     label: typeName(type),
     group: documentTypeGroupLabel(type),
-  })),
-);
+  }));
+  if (!capabilities.can('manufacturing.work_order.view')) {
+    return regular;
+  }
+  return [
+    ...regular,
+    ...PRODUCTION_DOC_TYPES.map((type) => ({
+      code: type,
+      label: typeName(type),
+      group: documentTypeGroupLabel(type),
+    })),
+  ];
+});
 
 onMounted(async () => {
   await Promise.all([loadTypes(), loadPartners(), loadWarehouses()]);
@@ -202,17 +224,28 @@ async function loadDocuments(): Promise<void> {
   loading.value = true;
   listError.value = null;
   try {
-    const result = await listDocuments({
-      docType: selectedDocType.value,
-      status: selectedStatus.value || undefined,
-      partnerId: partnerId.value || undefined,
-      warehouseId: warehouseId.value || undefined,
-      from: fromDate.value || undefined,
-      to: toDate.value || undefined,
-      q: searchText.value.trim() || undefined,
-      page: page.value,
-      pageSize: PAGE_SIZE,
-    });
+    const result = production.value
+      ? await listProductionDocuments({
+          docType: selectedDocType.value,
+          status: selectedStatus.value || undefined,
+          warehouseId: warehouseId.value || undefined,
+          from: fromDate.value || undefined,
+          to: toDate.value || undefined,
+          q: searchText.value.trim() || undefined,
+          page: page.value,
+          pageSize: PAGE_SIZE,
+        })
+      : await listDocuments({
+          docType: selectedDocType.value,
+          status: selectedStatus.value || undefined,
+          partnerId: partnerId.value || undefined,
+          warehouseId: warehouseId.value || undefined,
+          from: fromDate.value || undefined,
+          to: toDate.value || undefined,
+          q: searchText.value.trim() || undefined,
+          page: page.value,
+          pageSize: PAGE_SIZE,
+        });
     documents.value = result.items;
     total.value = result.total;
   } catch (error: unknown) {
@@ -289,7 +322,18 @@ function tabRoute(docType: string): { path: string; query: Record<string, string
   return { path: '/documents', query: { doc_type: docType } };
 }
 
-function detailRoute(document: DocumentSummary): { name: string; params: Record<string, string> } {
+function detailRoute(
+  document: DocumentSummary,
+):
+  | { name: string; params: Record<string, string> }
+  | { name: string; params: Record<string, string>; query: Record<string, string> } {
+  if (isProductionDocType(document.doc_type)) {
+    return {
+      name: 'production-document',
+      params: { documentId: document.id },
+      query: { doc_type: document.doc_type },
+    };
+  }
   return {
     name: 'document-edit',
     params: {
@@ -342,7 +386,9 @@ function initialPage(value: unknown): number {
         </RouterLink>
         <span v-else class="create-hint">
           {{
-            supportedDocType && canView
+            production
+              ? '生产单据由工作单生成，只读'
+              : supportedDocType && canView
               ? '当前账号无创建权限'
               : '当前账号无该单据查看权限'
           }}

@@ -7,7 +7,8 @@ BOM / work-order workspace with cost simulation, material issue, operation
 reporting, completion receipts and shortage analysis. The BOM cost drawer also
 shows a multi-level explosion, work orders accept a small logo image
 (data URI, ≤1 MiB) for the laser step, and production issue/return/receipt
-documents can be printed from the work-order drawer.
+documents can be printed from the work-order drawer and appear as read-only
+tabs in the shared document center.
 
 ## Prerequisites
 

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/auth/capabilities_provider.dart';
+import '../../core/permissions/permissions.dart';
 import '../../data/models/document_spec.dart';
 import '../../shared/widgets/empty_state.dart';
 import 'document_type_ui.dart';
@@ -97,7 +98,118 @@ class DocumentsHubPage extends ConsumerWidget {
               child: _DocumentEntryCard(spec: spec),
             ),
         ],
+        if (capabilities?.can(Perm.manufacturingWorkOrderView) ?? false) ...[
+          const SizedBox(height: 22),
+          Row(
+            children: [
+              Text('生产单据', style: theme.textTheme.titleMedium),
+              const SizedBox(width: 8),
+              Text(
+                '只读 · 由工作单生成',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          for (final entry
+              in const <({String code, String label, String description})>[
+                (
+                  code: 'PRODUCTION_ISSUE',
+                  label: '生产领料',
+                  description: '组件出库与领料成本',
+                ),
+                (
+                  code: 'PRODUCTION_RETURN',
+                  label: '生产退料',
+                  description: '组件退回与成本冲减',
+                ),
+                (
+                  code: 'PRODUCTION_RECEIPT',
+                  label: '完工入库',
+                  description: '成品入库与成本归集',
+                ),
+              ])
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _ProductionEntryCard(
+                code: entry.code,
+                label: entry.label,
+                description: entry.description,
+              ),
+            ),
+        ],
       ],
+    );
+  }
+}
+
+class _ProductionEntryCard extends StatelessWidget {
+  const _ProductionEntryCard({
+    required this.code,
+    required this.label,
+    required this.description,
+  });
+
+  final String code;
+  final String label;
+  final String description;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Card(
+      key: ValueKey('hub_$code'),
+      child: InkWell(
+        onTap: () => context.push('/documents/production?doc_type=$code'),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: scheme.tertiaryContainer,
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: Icon(
+                  Icons.precision_manufacturing_outlined,
+                  color: scheme.onTertiaryContainer,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      description,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_right,
+                color: scheme.onSurfaceVariant,
+                size: 20,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

@@ -271,6 +271,8 @@ Implemented endpoints:
 | POST | `/api/v1/work-orders/{id}/report` | `manufacturing.work_order.report` |
 | POST | `/api/v1/work-orders/{id}/complete` | `manufacturing.work_order.complete` |
 | GET | `/api/v1/manufacturing/shortage` | `manufacturing.work_order.view` |
+| GET | `/api/v1/manufacturing/documents?doc_type=&status=&warehouse_id=&from=&to=&q=` | `manufacturing.work_order.view` (warehouse scope, costs projected) |
+| GET | `/api/v1/manufacturing/documents/{id}?doc_type=` | `manufacturing.work_order.view` (warehouse scope, costs projected) |
 
 - Bearer access tokens live 30 minutes; refresh tokens live 14 days and rotate
   on every refresh. Only SHA-256 token hashes are stored.

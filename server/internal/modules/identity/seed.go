@@ -276,6 +276,7 @@ func seedWarehouseFieldPolicies(ctx context.Context, tx *sql.Tx, roleID int64) e
 		"inventory.stocktake",
 		"inventory.other_in",
 		"inventory.other_out",
+		"manufacturing.work_order",
 	}
 	for _, resource := range resources {
 		for _, field := range fields {

@@ -15,6 +15,8 @@ import (
 	"stockforge/server/internal/core/authx"
 	"stockforge/server/internal/core/dec"
 	"stockforge/server/internal/core/httpx"
+	"stockforge/server/internal/core/policy"
+	"stockforge/server/internal/modules/purchasing"
 )
 
 var secured = []map[string][]string{{"bearerAuth": {}}}
@@ -386,6 +388,7 @@ func Register(api huma.API, svc *Service) {
 
 	registerWorkOrders(api, svc)
 	registerBOMExplode(api, svc)
+	registerProductionDocuments(api, svc)
 }
 
 func registerWorkOrders(api huma.API, svc *Service) {
@@ -1038,5 +1041,95 @@ func registerBOMExplode(api huma.API, svc *Service) {
 			return nil, err
 		}
 		return httpx.NewItem(httpx.TraceFrom(ctx), *out), nil
+	})
+}
+
+type productionDocumentListRequest struct {
+	DocType     string `query:"doc_type"`
+	Status      string `query:"status"`
+	WarehouseID string `query:"warehouse_id"`
+	From        string `query:"from"`
+	To          string `query:"to"`
+	Q           string `query:"q"`
+	Page        string `query:"page"`
+	PageSize    string `query:"page_size"`
+}
+
+type productionDocumentRequest struct {
+	ID      string `path:"id" required:"true"`
+	DocType string `query:"doc_type" required:"true"`
+}
+
+// registerProductionDocuments exposes read-only production documents for the
+// shared document center. Create/update stays on the work-order workflow.
+func registerProductionDocuments(api huma.API, svc *Service) {
+	proj := policy.New()
+	huma.Register(api, huma.Operation{
+		OperationID: "manufacturing.documents.list", Method: http.MethodGet, Path: "/api/v1/manufacturing/documents",
+		Summary: "List production documents", Tags: []string{"manufacturing"},
+		Security: secured, Middlewares: huma.Middlewares{authx.RequireAuth()},
+	}, func(ctx context.Context, in *productionDocumentListRequest) (*httpx.List[httpx.Projected[purchasing.DocumentSummaryDTO]], error) {
+		tenantID, err := tenantFrom(ctx)
+		if err != nil {
+			return nil, err
+		}
+		caps := authx.CapabilitiesFrom(ctx)
+		if err := requirePerm(ctx, PermWOView); err != nil {
+			return nil, err
+		}
+		page, err := httpx.ParsePagination(in.Page, in.PageSize)
+		if err != nil {
+			return nil, err
+		}
+		filter := ProductionDocFilter{Status: strings.ToUpper(strings.TrimSpace(in.Status)), Q: strings.TrimSpace(in.Q)}
+		docType := strings.ToUpper(strings.TrimSpace(in.DocType))
+		if docType != "" && !IsProductionDocType(docType) {
+			return nil, apperr.Validation("doc_type must be PRODUCTION_ISSUE, PRODUCTION_RETURN or PRODUCTION_RECEIPT")
+		}
+		filter.DocType = docType
+		if filter.WarehouseID, err = optionalIDString(in.WarehouseID); err != nil {
+			return nil, err
+		}
+		if filter.From, err = parseOptionalDate(in.From, "from"); err != nil {
+			return nil, err
+		}
+		if filter.To, err = parseOptionalDate(in.To, "to"); err != nil {
+			return nil, err
+		}
+		rows, total, err := svc.ListProductionDocuments(ctx, tenantID, caps, filter, page)
+		if err != nil {
+			return nil, err
+		}
+		items := make([]httpx.Projected[purchasing.DocumentSummaryDTO], 0, len(rows))
+		for _, row := range rows {
+			items = append(items, httpx.NewProjected[purchasing.DocumentSummaryDTO](
+				proj.Project("manufacturing.work_order", row, caps)))
+		}
+		return httpx.NewList(httpx.TraceFrom(ctx), items, page, total), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "manufacturing.documents.get", Method: http.MethodGet, Path: "/api/v1/manufacturing/documents/{id}",
+		Summary: "Get a production document", Tags: []string{"manufacturing"},
+		Security: secured, Middlewares: huma.Middlewares{authx.RequireAuth()},
+	}, func(ctx context.Context, in *productionDocumentRequest) (*httpx.Item[httpx.Projected[purchasing.DocumentDTO]], error) {
+		tenantID, err := tenantFrom(ctx)
+		if err != nil {
+			return nil, err
+		}
+		caps := authx.CapabilitiesFrom(ctx)
+		if err := requirePerm(ctx, PermWOView); err != nil {
+			return nil, err
+		}
+		id, err := parseID(in.ID, "id")
+		if err != nil {
+			return nil, err
+		}
+		doc, err := svc.GetProductionDocument(ctx, tenantID, caps, in.DocType, id)
+		if err != nil {
+			return nil, err
+		}
+		projected := proj.Project("manufacturing.work_order", doc, caps)
+		return httpx.NewItem(httpx.TraceFrom(ctx), httpx.NewProjected[purchasing.DocumentDTO](projected)), nil
 	})
 }

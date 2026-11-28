@@ -1025,3 +1025,130 @@ func (s *Store) GetProductionDocument(ctx context.Context, tenantID, id int64) (
 	}
 	return &header, lines, nil
 }
+
+// ProductionDocFilter is the document-center filter for production documents.
+type ProductionDocFilter struct {
+	DocType     string
+	Status      string
+	WarehouseID int64
+	From        *time.Time
+	To          *time.Time
+	Q           string
+}
+
+// ProductionDocSummaryRow is one production document list row.
+type ProductionDocSummaryRow struct {
+	ID            int64
+	DocType       string
+	DocNo         string
+	DocDate       time.Time
+	Status        string
+	WarehouseID   int64
+	WarehouseName string
+	PartnerID     int64
+	PartnerName   string
+	TotalQty      decimal.Decimal
+	TotalAmount   decimal.Decimal
+	SourceDocNo   string
+	Remark        string
+	CreatedBy     int64
+	CreatedByName string
+	UpdatedAt     time.Time
+}
+
+// ListProductionDocumentPage lists production documents with warehouse scope.
+func (s *Store) ListProductionDocumentPage(ctx context.Context, tenantID int64, f ProductionDocFilter, warehouseIDs []string, restricted bool, limit, offset int) ([]ProductionDocSummaryRow, int64, error) {
+	where := []string{"d.tenant_id = ?", "d.deleted_at IS NULL",
+		"d.doc_type IN ('PRODUCTION_ISSUE', 'PRODUCTION_RETURN', 'PRODUCTION_RECEIPT')"}
+	args := []any{tenantID}
+	if f.DocType != "" {
+		where = append(where, "d.doc_type = ?")
+		args = append(args, f.DocType)
+	}
+	if f.Status != "" {
+		where = append(where, "d.status = ?")
+		args = append(args, f.Status)
+	}
+	if f.WarehouseID > 0 {
+		where = append(where, "d.warehouse_id = ?")
+		args = append(args, f.WarehouseID)
+	}
+	if restricted {
+		if len(warehouseIDs) == 0 {
+			where = append(where, "1 = 0")
+		} else {
+			placeholders := make([]string, 0, len(warehouseIDs))
+			for _, id := range warehouseIDs {
+				placeholders = append(placeholders, "?")
+				args = append(args, id)
+			}
+			where = append(where, "d.warehouse_id IN ("+strings.Join(placeholders, ",")+")")
+		}
+	}
+	if f.From != nil {
+		where = append(where, "d.doc_date >= ?")
+		args = append(args, f.From.Format("2006-01-02"))
+	}
+	if f.To != nil {
+		where = append(where, "d.doc_date <= ?")
+		args = append(args, f.To.Format("2006-01-02"))
+	}
+	if f.Q != "" {
+		where = append(where, "(d.doc_no LIKE ? OR COALESCE(d.source_doc_no, '') LIKE ? OR COALESCE(d.remark, '') LIKE ?)")
+		like := "%" + f.Q + "%"
+		args = append(args, like, like, like)
+	}
+	whereSQL := strings.Join(where, " AND ")
+
+	var total int64
+	if err := s.db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM biz_document d WHERE `+whereSQL, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count production documents: %w", err)
+	}
+	if total == 0 {
+		return []ProductionDocSummaryRow{}, 0, nil
+	}
+	queryArgs := append(append([]any{}, args...), limit, offset)
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT d.id, d.doc_type, d.doc_no, d.doc_date, d.status,
+		       COALESCE(d.warehouse_id, 0), COALESCE(w.name, ''),
+		       COALESCE(d.partner_id, 0), COALESCE(p.name, ''),
+		       d.total_qty, d.total_amount, COALESCE(d.source_doc_no, ''),
+		       COALESCE(d.remark, ''), d.created_by, COALESCE(u.display_name, ''),
+		       d.updated_at
+		FROM biz_document d
+		LEFT JOIN md_warehouse w ON w.id = d.warehouse_id AND w.tenant_id = d.tenant_id
+		LEFT JOIN md_partner p ON p.id = d.partner_id AND p.tenant_id = d.tenant_id
+		LEFT JOIN sys_user u ON u.id = d.created_by AND u.tenant_id = d.tenant_id
+		WHERE `+whereSQL+`
+		ORDER BY d.doc_date DESC, d.id DESC
+		LIMIT ? OFFSET ?`, queryArgs...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list production documents: %w", err)
+	}
+	defer rows.Close()
+	out := make([]ProductionDocSummaryRow, 0)
+	for rows.Next() {
+		var (
+			row                   ProductionDocSummaryRow
+			totalQty, totalAmount string
+		)
+		if err := rows.Scan(&row.ID, &row.DocType, &row.DocNo, &row.DocDate, &row.Status,
+			&row.WarehouseID, &row.WarehouseName, &row.PartnerID, &row.PartnerName,
+			&totalQty, &totalAmount, &row.SourceDocNo, &row.Remark, &row.CreatedBy,
+			&row.CreatedByName, &row.UpdatedAt); err != nil {
+			return nil, 0, fmt.Errorf("scan production document: %w", err)
+		}
+		if row.TotalQty, err = dec.FromDB(totalQty); err != nil {
+			return nil, 0, err
+		}
+		if row.TotalAmount, err = dec.FromDB(totalAmount); err != nil {
+			return nil, 0, err
+		}
+		out = append(out, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("production document rows: %w", err)
+	}
+	return out, total, nil
+}

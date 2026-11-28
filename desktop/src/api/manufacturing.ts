@@ -1,4 +1,9 @@
-import { addQuery, requestData } from './client';
+import {
+  addQuery,
+  paginationQuery,
+  requestData,
+  requestPage,
+} from './client';
 import type {
   BomCost,
   BomDetail,
@@ -7,7 +12,10 @@ import type {
   BomSummary,
   BomUsage,
   CompletionInput,
+  DocumentDetail,
+  DocumentSummary,
   MaterialMovementInput,
+  PaginatedResult,
   OperationReportInput,
   ShortageRow,
   WorkOrderDetail,
@@ -254,5 +262,48 @@ export async function listShortage(): Promise<ShortageRow[]> {
   return requestData<ShortageRow[]>({
     method: 'GET',
     path: `${API_PREFIX}/manufacturing/shortage`,
+  });
+}
+
+
+/* ------------------------------------------------------------------ */
+/* Production documents (document center)                             */
+/* ------------------------------------------------------------------ */
+
+export interface ProductionDocumentListParams {
+  docType?: string;
+  status?: string;
+  warehouseId?: string;
+  from?: string;
+  to?: string;
+  q?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export async function listProductionDocuments(
+  params: ProductionDocumentListParams = {},
+): Promise<PaginatedResult<DocumentSummary>> {
+  const query = paginationQuery(params.page, params.pageSize);
+  addQuery(query, 'doc_type', params.docType);
+  addQuery(query, 'status', params.status);
+  addQuery(query, 'warehouse_id', params.warehouseId);
+  addQuery(query, 'from', params.from);
+  addQuery(query, 'to', params.to);
+  addQuery(query, 'q', params.q?.trim());
+  return requestPage<DocumentSummary>(
+    `${API_PREFIX}/manufacturing/documents`,
+    query,
+  );
+}
+
+export async function getProductionDocument(
+  id: string,
+  docType: string,
+): Promise<DocumentDetail> {
+  return requestData<DocumentDetail>({
+    method: 'GET',
+    path: `${API_PREFIX}/manufacturing/documents/${encodeURIComponent(id)}`,
+    query: { doc_type: docType },
   });
 }

@@ -117,6 +117,13 @@ const navSections: NavSection[] = [
         code: '21',
         permission: 'manufacturing.work_order.view',
       },
+      {
+        label: '生产单据',
+        path: '/documents',
+        query: { doc_type: 'PRODUCTION_ISSUE' },
+        code: '22',
+        permission: 'manufacturing.work_order.view',
+      },
     ],
   },
   {

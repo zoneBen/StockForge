@@ -99,6 +99,7 @@ class AppScaffold extends ConsumerWidget {
     final documentSpec = DocumentTypes.tryOf(documentCode);
     final title =
         documentSpec?.label ??
+        _productionDocumentTitle(location) ??
         _manufacturingTitleFor(location) ??
         _financeTitleFor(location) ??
         (items.isEmpty ? 'StockForge' : items[index].label);
@@ -194,6 +195,11 @@ String? _documentCodeFor(String location) {
   if (parts.length >= 2 && parts.first == 'documents') {
     return parts[1].toUpperCase();
   }
+  return null;
+}
+
+String? _productionDocumentTitle(String location) {
+  if (location.startsWith('/documents/production')) return '生产单据';
   return null;
 }
 

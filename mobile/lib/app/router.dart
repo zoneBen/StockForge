@@ -8,6 +8,8 @@ import '../features/dashboard/dashboard_page.dart';
 import '../features/documents/document_editor_page.dart';
 import '../features/documents/documents_hub_page.dart';
 import '../features/documents/documents_list_page.dart';
+import '../features/manufacturing/production_document_page.dart';
+import '../features/manufacturing/production_documents_page.dart';
 import '../features/finance/accounts/account_ledger_page.dart';
 import '../features/finance/accounts/accounts_page.dart';
 import '../features/finance/arap/arap_page.dart';
@@ -58,6 +60,23 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/documents',
             name: 'documents',
             builder: (context, state) => const DocumentsHubPage(),
+          ),
+          GoRoute(
+            path: '/documents/production',
+            name: 'productionDocumentList',
+            builder: (context, state) => ProductionDocumentsPage(
+              docType:
+                  state.uri.queryParameters['doc_type'] ?? 'PRODUCTION_ISSUE',
+            ),
+          ),
+          GoRoute(
+            path: '/documents/production/:id',
+            name: 'productionDocument',
+            builder: (context, state) => ProductionDocumentPage(
+              documentId: state.pathParameters['id'] ?? '',
+              docType:
+                  state.uri.queryParameters['doc_type'] ?? 'PRODUCTION_ISSUE',
+            ),
           ),
           GoRoute(
             path: '/documents/:docType',

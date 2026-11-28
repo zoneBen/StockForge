@@ -9,6 +9,8 @@ import (
 
 	"stockforge/server/internal/core/authx"
 	"stockforge/server/internal/core/dec"
+	"stockforge/server/internal/core/httpx"
+	"stockforge/server/internal/core/scope"
 	"stockforge/server/internal/modules/purchasing"
 )
 
@@ -85,4 +87,42 @@ func (s *Service) GetProductionDocument(ctx context.Context, tenantID int64, cap
 		})
 	}
 	return dto, nil
+}
+
+// ListProductionDocuments returns production documents for the document
+// center, scoped by warehouse and permission.
+func (s *Service) ListProductionDocuments(ctx context.Context, tenantID int64, caps *authx.Capabilities, f ProductionDocFilter, page httpx.Pagination) ([]purchasing.DocumentSummaryDTO, int64, error) {
+	if caps == nil || !caps.Has(PermWOView) {
+		return nil, 0, apperr.Forbidden("missing permission: " + PermWOView)
+	}
+	warehouseIDs, restricted := scope.WarehouseIDs(caps, "manufacturing.work_order")
+	rows, total, err := s.store.ListProductionDocumentPage(ctx, tenantID, f, warehouseIDs, restricted, page.PageSize, page.Offset())
+	if err != nil {
+		return nil, 0, internal(err)
+	}
+	out := make([]purchasing.DocumentSummaryDTO, 0, len(rows))
+	for _, row := range rows {
+		dto := purchasing.DocumentSummaryDTO{
+			ID: idString(row.ID), DocNo: row.DocNo, DocType: row.DocType,
+			DocDate: row.DocDate.Format("2006-01-02"), Status: row.Status,
+			FulfillmentStatus: purchasing.FulfillmentNone,
+			SourceDocNo:       row.SourceDocNo,
+			TotalQty:          dec.FormatQty(row.TotalQty),
+			TotalAmount:       dec.FormatAmount(row.TotalAmount),
+			DiscountAmount:    dec.FormatAmount(decimal.Zero),
+			TaxAmount:         dec.FormatAmount(decimal.Zero),
+			DebtAmount:        dec.FormatAmount(decimal.Zero),
+			Remark:            row.Remark,
+			CreatedBy:         idString(row.CreatedBy),
+			UpdatedAt:         timeString(row.UpdatedAt),
+		}
+		if row.WarehouseID > 0 {
+			dto.Warehouse = &purchasing.WarehouseRef{ID: idString(row.WarehouseID), Name: row.WarehouseName}
+		}
+		if row.PartnerID > 0 {
+			dto.Partner = &purchasing.PartnerRef{ID: idString(row.PartnerID), Name: row.PartnerName}
+		}
+		out = append(out, dto)
+	}
+	return out, total, nil
 }

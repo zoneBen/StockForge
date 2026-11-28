@@ -74,6 +74,25 @@ const BEHAVIORS: Record<string, DocumentBehavior> = {
 /** Every document type the shared /documents endpoints implement. */
 export const SUPPORTED_DOC_TYPES: readonly string[] = Object.keys(BEHAVIORS);
 
+/** Read-only production documents shown in the document center (M3). */
+export const PRODUCTION_DOC_TYPES: readonly string[] = [
+  'PRODUCTION_ISSUE',
+  'PRODUCTION_RETURN',
+  'PRODUCTION_RECEIPT',
+];
+
+const PRODUCTION_DOC_LABELS: Record<string, string> = {
+  PRODUCTION_ISSUE: '生产领料',
+  PRODUCTION_RETURN: '生产退料',
+  PRODUCTION_RECEIPT: '完工入库',
+};
+
+export function isProductionDocType(
+  docType: string | null | undefined,
+): boolean {
+  return docType ? PRODUCTION_DOC_TYPES.includes(docType.toUpperCase()) : false;
+}
+
 /** Statuses the server accepts as an upstream source. */
 export const SOURCE_USABLE_STATUSES: readonly string[] = [
   'APPROVED',
@@ -142,10 +161,14 @@ export function documentTypeLabel(docType: string | null | undefined): string {
   if (!docType) {
     return '单据';
   }
-  return documentBehavior(docType)?.label ?? docType.toUpperCase();
+  const upper = docType.toUpperCase();
+  return documentBehavior(upper)?.label ?? PRODUCTION_DOC_LABELS[upper] ?? upper;
 }
 
 export function documentTypeGroupLabel(docType: string | null | undefined): string {
+  if (isProductionDocType(docType)) {
+    return 'MANUFACTURING';
+  }
   switch (documentBehavior(docType)?.group) {
     case 'purchase':
       return 'PURCHASING';
@@ -159,6 +182,9 @@ export function documentTypeGroupLabel(docType: string | null | undefined): stri
 }
 
 export function policyResourceForDocType(docType: string): string {
+  if (isProductionDocType(docType)) {
+    return 'manufacturing.work_order';
+  }
   const behavior = documentBehavior(docType);
   if (behavior) {
     return behavior.resource;

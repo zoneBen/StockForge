@@ -41,6 +41,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '新建单据' },
       },
       {
+        path: 'documents/production/:documentId',
+        name: 'production-document',
+        component: () => import('@/features/documents/ProductionDocumentPage.vue'),
+        meta: { title: '生产单据', permission: 'manufacturing.work_order.view' },
+      },
+      {
         path: 'documents/:docType/:documentId',
         name: 'document-edit',
         component: () => import('@/features/documents/DocumentEditorPage.vue'),
