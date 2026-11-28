@@ -35,6 +35,30 @@ function Write-Step([string]$Message) {
     Write-Host "[stockforge] $Message"
 }
 
+
+# Native stderr (e.g. mysqladmin's password warning) becomes terminating under
+# $ErrorActionPreference=Stop in Windows PowerShell 5.1. Keep native calls on
+# Continue and check exit codes explicitly.
+function Invoke-Native {
+    param(
+        [Parameter(Mandatory = $true)][string]$FilePath,
+        [string[]]$Arguments = @(),
+        [switch]$AllowFailure
+    )
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $FilePath @Arguments 2>&1 | ForEach-Object { Write-Verbose ([string]$_) }
+        $code = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previous
+    }
+    if (-not $AllowFailure -and $code -ne 0) {
+        throw "$FilePath failed with exit code $code"
+    }
+    return $code
+}
+
 function New-Secret([int]$Length) {
     $chars = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
     $bytes = New-Object byte[] $Length
@@ -67,7 +91,7 @@ trap {
         Stop-Process -Id $startedServer.Id -Force -ErrorAction SilentlyContinue
     }
     if ($startedMysql) {
-        & $MysqlAdmin -h 127.0.0.1 -P 3307 -u root --skip-password shutdown 2>$null | Out-Null
+        Invoke-Native -FilePath $MysqlAdmin -Arguments @('-h', '127.0.0.1', '-P', '3307', '-u', 'root', 'shutdown') -AllowFailure | Out-Null
     }
     Remove-Item $PidFile -Force -ErrorAction SilentlyContinue
     throw
@@ -96,8 +120,11 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText($MysqlIni, $mysqlIniText, $utf8NoBom)
 
 $mysqlRunning = $false
-& $MysqlAdmin -h 127.0.0.1 -P 3307 -u root --skip-password ping 2>$null | Out-Null
-if ($LASTEXITCODE -eq 0) {
+$pingCode = Invoke-Native -FilePath $MysqlAdmin -Arguments @('-h', '127.0.0.1', '-P', '3307', '-u', 'root', 'ping') -AllowFailure
+if ($pingCode -eq 0) {
+    if (-not (Test-Path $PidFile)) {
+        throw 'Port 3307 is already used by another MySQL instance. Stop it first (an installed StockForge MySQL or another MySQL service) and retry.'
+    }
     Write-Step 'Reusing the running embedded MySQL on 127.0.0.1:3307'
     $mysqlRunning = $true
 }
@@ -106,8 +133,8 @@ $freshData = -not (Test-Path (Join-Path $MysqlData 'mysql'))
 if (-not $mysqlRunning) {
     if ($freshData) {
         Write-Step 'Initializing the embedded MySQL data directory (first run)'
-        & $Mysqld "--defaults-file=$MysqlIni" --initialize-insecure --console
-        if ($LASTEXITCODE -ne 0) { throw "MySQL initialization failed (exit $LASTEXITCODE)" }
+        $initCode = Invoke-Native -FilePath $Mysqld -Arguments @("--defaults-file=$MysqlIni", '--initialize-insecure', '--console') -AllowFailure
+        if ($initCode -ne 0) { throw "MySQL initialization failed (exit $initCode)" }
     }
     Write-Step 'Starting embedded MySQL on 127.0.0.1:3307'
     $startedMysql = Start-Process -FilePath $Mysqld `
@@ -115,8 +142,8 @@ if (-not $mysqlRunning) {
         -WorkingDirectory $MysqlDir -WindowStyle Hidden -PassThru
     $ready = $false
     for ($i = 0; $i -lt 60; $i++) {
-        & $MysqlAdmin -h 127.0.0.1 -P 3307 -u root --skip-password ping 2>$null | Out-Null
-        if ($LASTEXITCODE -eq 0) { $ready = $true; break }
+        $readyCode = Invoke-Native -FilePath $MysqlAdmin -Arguments @('-h', '127.0.0.1', '-P', '3307', '-u', 'root', 'ping') -AllowFailure
+        if ($readyCode -eq 0) { $ready = $true; break }
         Start-Sleep -Seconds 2
     }
     if (-not $ready) { throw 'MySQL did not start within 120 seconds; see logs/mysql-error.log' }
@@ -147,8 +174,8 @@ GRANT ALL PRIVILEGES ON stockforge.* TO 'stockforge'@'127.0.0.1';
 GRANT ALL PRIVILEGES ON stockforge.* TO 'stockforge'@'localhost';
 FLUSH PRIVILEGES;
 "@
-    & $Mysql -h 127.0.0.1 -P 3307 -u root --skip-password --default-character-set=utf8mb4 -e $sql
-    if ($LASTEXITCODE -ne 0) { throw "Creating the StockForge database failed (exit $LASTEXITCODE)" }
+    $sqlCode = Invoke-Native -FilePath $Mysql -Arguments @('-h', '127.0.0.1', '-P', '3307', '-u', 'root', '--default-character-set=utf8mb4', '-e', $sql) -AllowFailure
+    if ($sqlCode -ne 0) { throw "Creating the StockForge database failed (exit $sqlCode)" }
 }
 if ($needWrite) {
     if (-not $jwtSecret) { $jwtSecret = New-Secret 64 }
@@ -262,7 +289,7 @@ if ($startedServer -and -not $startedServer.HasExited) {
 }
 if ($startedMysql) {
     Write-Step 'Stopping the embedded MySQL'
-    & $MysqlAdmin -h 127.0.0.1 -P 3307 -u root --skip-password shutdown 2>$null | Out-Null
+    Invoke-Native -FilePath $MysqlAdmin -Arguments @('-h', '127.0.0.1', '-P', '3307', '-u', 'root', 'shutdown') -AllowFailure | Out-Null
     Start-Sleep -Seconds 2
     if (-not $startedMysql.HasExited) {
         Stop-Process -Id $startedMysql.Id -Force -ErrorAction SilentlyContinue

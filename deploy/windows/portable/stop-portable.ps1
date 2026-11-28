@@ -10,6 +10,18 @@ function Write-Step([string]$Message) {
     Write-Host "[stockforge] $Message"
 }
 
+function Invoke-Native {
+    param([string]$FilePath, [string[]]$Arguments = @())
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $FilePath @Arguments 2>&1 | ForEach-Object { Write-Verbose ([string]$_) }
+        return $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previous
+    }
+}
+
 $state = $null
 if (Test-Path $PidFile) {
     try {
@@ -26,7 +38,7 @@ if ($state -and $state.serverPid) {
 
 if (Test-Path $MysqlAdmin) {
     Write-Step 'Shutting down the embedded MySQL'
-    & $MysqlAdmin -h 127.0.0.1 -P 3307 -u root --skip-password shutdown 2>$null | Out-Null
+    Invoke-Native -FilePath $MysqlAdmin -Arguments @('-h', '127.0.0.1', '-P', '3307', '-u', 'root', 'shutdown') | Out-Null
     Start-Sleep -Seconds 2
 }
 

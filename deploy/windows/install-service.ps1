@@ -36,6 +36,40 @@ trap {
     throw
 }
 
+
+# Windows PowerShell 5.1 turns native stderr into a terminating error when
+# $ErrorActionPreference is Stop, even with 2>$null. Run native tools with a
+# local Continue preference so mysqladmin's password warning cannot abort the
+# installer; check exit codes explicitly instead.
+function Invoke-Native {
+    param(
+        [Parameter(Mandatory = $true)][string]$FilePath,
+        [string[]]$Arguments = @(),
+        [switch]$AllowFailure
+    )
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $FilePath @Arguments 2>&1 | ForEach-Object { Write-Verbose ([string]$_) }
+        $code = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previous
+    }
+    if (-not $AllowFailure -and $code -ne 0) {
+        throw "$FilePath failed with exit code $code"
+    }
+    return $code
+}
+
+function Test-PortInUse([int]$Port) {
+    try {
+        return [System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() |
+            Where-Object { $_.Port -eq $Port } | Select-Object -First 1
+    } catch {
+        return $null
+    }
+}
+
 function New-Secret([int]$Length) {
     $chars = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
     $bytes = New-Object byte[] $Length
@@ -47,9 +81,9 @@ function Remove-ServiceIfExists([string]$Name) {
     $service = Get-Service -Name $Name -ErrorAction SilentlyContinue
     if ($null -ne $service) {
         Write-Step "停止并移除旧服务 $Name"
-        & $Nssm stop $Name 2>$null | Out-Null
+        Invoke-Native -FilePath $Nssm -Arguments @('stop', $Name) -AllowFailure | Out-Null
         Start-Sleep -Seconds 2
-        & $Nssm remove $Name confirm 2>$null | Out-Null
+        Invoke-Native -FilePath $Nssm -Arguments @('remove', $Name, 'confirm') -AllowFailure | Out-Null
         Start-Sleep -Seconds 1
     }
 }
@@ -62,15 +96,15 @@ function Install-NssmService {
         [string]$WorkingDirectory
     )
     Remove-ServiceIfExists $Name
-    & $Nssm install $Name $Executable @Arguments | Out-Null
-    & $Nssm set $Name AppDirectory $WorkingDirectory | Out-Null
-    & $Nssm set $Name Start SERVICE_AUTO_START | Out-Null
-    & $Nssm set $Name AppExit Default Restart | Out-Null
-    & $Nssm set $Name AppRestartDelay 3000 | Out-Null
-    & $Nssm set $Name AppStdout (Join-Path $LogDir "$Name.out.log") | Out-Null
-    & $Nssm set $Name AppStderr (Join-Path $LogDir "$Name.err.log") | Out-Null
-    & $Nssm set $Name AppRotateFiles 1 | Out-Null
-    & $Nssm set $Name AppRotateOnline 1 | Out-Null
+    Invoke-Native -FilePath $Nssm -Arguments (@('install', $Name, $Executable) + $Arguments) | Out-Null
+    Invoke-Native -FilePath $Nssm -Arguments @('set', $Name, 'AppDirectory', $WorkingDirectory) | Out-Null
+    Invoke-Native -FilePath $Nssm -Arguments @('set', $Name, 'Start', 'SERVICE_AUTO_START') | Out-Null
+    Invoke-Native -FilePath $Nssm -Arguments @('set', $Name, 'AppExit', 'Default', 'Restart') | Out-Null
+    Invoke-Native -FilePath $Nssm -Arguments @('set', $Name, 'AppRestartDelay', '3000') | Out-Null
+    Invoke-Native -FilePath $Nssm -Arguments @('set', $Name, 'AppStdout', (Join-Path $LogDir "$Name.out.log")) | Out-Null
+    Invoke-Native -FilePath $Nssm -Arguments @('set', $Name, 'AppStderr', (Join-Path $LogDir "$Name.err.log")) | Out-Null
+    Invoke-Native -FilePath $Nssm -Arguments @('set', $Name, 'AppRotateFiles', '1') | Out-Null
+    Invoke-Native -FilePath $Nssm -Arguments @('set', $Name, 'AppRotateOnline', '1') | Out-Null
 }
 
 New-Item -ItemType Directory -Force -Path $EtcDir, $DataDir, $LogDir, $MysqlData,
@@ -107,22 +141,27 @@ log-error=$($LogDir.Replace('\', '/'))/mysql-error.log
 $dataInitialized = Test-Path (Join-Path $MysqlData 'mysql')
 if (-not $dataInitialized) {
     Write-Step '初始化内嵌 MySQL 数据目录（首次安装）'
-    & $Mysqld "--defaults-file=$MysqlIni" --initialize-insecure --console
-    if ($LASTEXITCODE -ne 0) { throw "MySQL 初始化失败（exit $LASTEXITCODE）" }
+    $initCode = Invoke-Native -FilePath $Mysqld -Arguments @("--defaults-file=$MysqlIni", '--initialize-insecure', '--console') -AllowFailure
+    if ($initCode -ne 0) { throw "MySQL 初始化失败（exit $initCode）" }
 }
 
 Write-Step '安装 MySQL 服务 StockForgeMySQL'
+Remove-ServiceIfExists 'StockForgeMySQL'
+$mysqlConflict = Test-PortInUse 3307
+if ($null -ne $mysqlConflict) {
+    throw "端口 3307 已被占用（$($mysqlConflict.Address):3307）。请先停止其他 MySQL 实例或 StockForge 的旧服务，再重新运行安装。"
+}
 # NSSM joins AppParameters with spaces. An absolute "C:\Program Files\..."
 # argument would be split at the space, so use a relative path that resolves
 # against AppDirectory (the mysql folder).
 Install-NssmService -Name 'StockForgeMySQL' -Executable $Mysqld `
     -Arguments @('--defaults-file=../etc/my.ini') -WorkingDirectory $MysqlDir
-& $Nssm start StockForgeMySQL | Out-Null
+Invoke-Native -FilePath $Nssm -Arguments @('start', 'StockForgeMySQL') -AllowFailure | Out-Null
 
 $mysqlReady = $false
 for ($i = 0; $i -lt 60; $i++) {
-    & $MysqlAdmin -h 127.0.0.1 -P 3307 -u root --skip-password ping 2>$null | Out-Null
-    if ($LASTEXITCODE -eq 0) { $mysqlReady = $true; break }
+    $pingCode = Invoke-Native -FilePath $MysqlAdmin -Arguments @('-h', '127.0.0.1', '-P', '3307', '-u', 'root', 'ping') -AllowFailure
+    if ($pingCode -eq 0) { $mysqlReady = $true; break }
     Start-Sleep -Seconds 2
 }
 if (-not $mysqlReady) { throw 'MySQL 未能在 120 秒内启动，请查看 logs/mysql-error.log' }
@@ -148,8 +187,8 @@ GRANT ALL PRIVILEGES ON stockforge.* TO 'stockforge'@'127.0.0.1';
 GRANT ALL PRIVILEGES ON stockforge.* TO 'stockforge'@'localhost';
 FLUSH PRIVILEGES;
 "@
-    & $Mysql -h 127.0.0.1 -P 3307 -u root --skip-password --default-character-set=utf8mb4 -e $sql
-    if ($LASTEXITCODE -ne 0) { throw "创建数据库失败（exit $LASTEXITCODE）" }
+    $sqlCode = Invoke-Native -FilePath $Mysql -Arguments @('-h', '127.0.0.1', '-P', '3307', '-u', 'root', '--default-character-set=utf8mb4', '-e', $sql) -AllowFailure
+    if ($sqlCode -ne 0) { throw "创建数据库失败（exit $sqlCode）" }
 }
 
 if (-not $upgrade -or -not $jwtSecret -or -not $dbPassword -or -not $dataInitialized) {
@@ -208,13 +247,18 @@ print:
 }
 
 # 配置仅 SYSTEM/Administrators 可读
-& icacls $ConfigPath /inheritance:r /grant:r '*S-1-5-18:(R)' '*S-1-5-32-544:(R)' | Out-Null
+Invoke-Native -FilePath 'icacls.exe' -Arguments @($ConfigPath, '/inheritance:r', '/grant:r', '*S-1-5-18:(R)', '*S-1-5-32-544:(R)') | Out-Null
 
 Write-Step '安装 StockForge 服务'
+Remove-ServiceIfExists 'StockForgeServer'
+$apiConflict = Test-PortInUse 8080
+if ($null -ne $apiConflict) {
+    throw "端口 8080 已被占用（$($apiConflict.Address):8080）。请先停止占用进程，再重新运行安装。"
+}
 Install-NssmService -Name 'StockForgeServer' -Executable $ServerExe `
     -Arguments @('--config', 'etc/config.yaml') -WorkingDirectory $AppDir
-& $Nssm set StockForgeServer DependOnService StockForgeMySQL | Out-Null
-& $Nssm start StockForgeServer | Out-Null
+Invoke-Native -FilePath $Nssm -Arguments @('set', 'StockForgeServer', 'DependOnService', 'StockForgeMySQL') | Out-Null
+Invoke-Native -FilePath $Nssm -Arguments @('start', 'StockForgeServer') -AllowFailure | Out-Null
 
 $healthy = $false
 for ($i = 0; $i -lt 45; $i++) {
@@ -234,9 +278,8 @@ $firewallRules = @(
     @{ Name = 'StockForge Discovery (UDP 47777)'; Protocol = 'UDP'; Port = 47777 }
 )
 foreach ($rule in $firewallRules) {
-    & netsh advfirewall firewall delete rule "name=$($rule.Name)" 2>$null | Out-Null
-    & netsh advfirewall firewall add rule "name=$($rule.Name)" dir=in action=allow `
-        "protocol=$($rule.Protocol)" "localport=$($rule.Port)" profile=domain,private | Out-Null
+    Invoke-Native -FilePath 'netsh.exe' -Arguments @('advfirewall', 'firewall', 'delete', 'rule', "name=$($rule.Name)") -AllowFailure | Out-Null
+    Invoke-Native -FilePath 'netsh.exe' -Arguments @('advfirewall', 'firewall', 'add', 'rule', "name=$($rule.Name)", 'dir=in', 'action=allow', "protocol=$($rule.Protocol)", "localport=$($rule.Port)", 'profile=domain,private') -AllowFailure | Out-Null
 }
 
 Write-Step '安装完成：MySQL=StockForgeMySQL，API=StockForgeServer（开机自启）'
