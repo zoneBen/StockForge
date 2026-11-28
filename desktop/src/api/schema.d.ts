@@ -144,6 +144,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/bom": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List BOMs */
+        get: operations["manufacturing.bom.list"];
+        put?: never;
+        /** Create a BOM */
+        post: operations["manufacturing.bom.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bom/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Find active BOMs using a component */
+        get: operations["manufacturing.bom.usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bom/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a BOM */
+        get: operations["manufacturing.bom.get"];
+        /** Update a draft BOM */
+        put: operations["manufacturing.bom.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bom/{id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Activate a BOM version */
+        post: operations["manufacturing.bom.activate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bom/{id}/cost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Simulate BOM cost */
+        get: operations["manufacturing.bom.cost"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bom/{id}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deactivate a BOM version */
+        post: operations["manufacturing.bom.deactivate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bom/{id}/explode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Explode a multi-level BOM */
+        get: operations["manufacturing.bom.explode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories": {
         parameters: {
             query?: never;
@@ -292,6 +413,57 @@ export interface paths {
         };
         /** List stock balances (data-scoped, costs masked by policy) */
         get: operations["inventory.stock.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/manufacturing/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List production documents */
+        get: operations["manufacturing.documents.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/manufacturing/documents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a production document */
+        get: operations["manufacturing.documents.get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/manufacturing/shortage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Component shortage analysis */
+        get: operations["manufacturing.shortage.list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -524,6 +696,182 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/print/bindings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List print template bindings */
+        get: operations["print.bindings.list"];
+        put?: never;
+        /** Create a template binding */
+        post: operations["print.bindings.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/print/bindings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update a template binding */
+        put: operations["print.bindings.update"];
+        post?: never;
+        /** Delete a template binding */
+        delete: operations["print.bindings.delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/print/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List print jobs */
+        get: operations["print.jobs.list"];
+        put?: never;
+        /** Queue a server-side print job */
+        post: operations["print.jobs.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/print/jobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a print job */
+        get: operations["print.jobs.get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/print/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List print logs */
+        get: operations["print.logs.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/print/render": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Render a document to PDF */
+        post: operations["print.render"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/print/render-batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Render multiple documents into one PDF */
+        post: operations["print.render_batch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/print/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List print templates */
+        get: operations["print.templates.list"];
+        put?: never;
+        /** Create a print template */
+        post: operations["print.templates.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/print/templates/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a print template */
+        get: operations["print.templates.get"];
+        /** Update a print template (writes a new version) */
+        put: operations["print.templates.update"];
+        post?: never;
+        /** Soft-delete a print template */
+        delete: operations["print.templates.delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/print/templates/{id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview a template with sample or current document data */
+        post: operations["print.templates.preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/products": {
         parameters: {
             query?: never;
@@ -570,6 +918,23 @@ export interface paths {
         get: operations["masterdata.product.get"];
         /** Update a product and its default SKU */
         put: operations["masterdata.product.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/daily-close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Retail daily close by payment method (data-scoped) */
+        get: operations["retail.daily-close"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -630,6 +995,162 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/work-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List work orders */
+        get: operations["manufacturing.work_orders.list"];
+        put?: never;
+        /** Create a work order */
+        post: operations["manufacturing.work_orders.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-orders/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a work order */
+        get: operations["manufacturing.work_orders.get"];
+        /** Update a draft work order */
+        put: operations["manufacturing.work_orders.update"];
+        post?: never;
+        /** Delete a draft work order */
+        delete: operations["manufacturing.work_orders.delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-orders/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** manufacturing.work_orders.close */
+        post: operations["manufacturing.work_orders.close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-orders/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post finished goods */
+        post: operations["manufacturing.work_orders.complete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-orders/{id}/issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Issue materials to a work order */
+        post: operations["manufacturing.work_orders.issue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-orders/{id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** manufacturing.work_orders.release */
+        post: operations["manufacturing.work_orders.release"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-orders/{id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Report operation progress */
+        post: operations["manufacturing.work_orders.report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-orders/{id}/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Return materials from a work order */
+        post: operations["manufacturing.work_orders.return"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-orders/{id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** manufacturing.work_orders.start */
+        post: operations["manufacturing.work_orders.start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -658,6 +1179,10 @@ export interface components {
             id: string;
             initial_amount: string;
             name: string;
+        };
+        ActivateRequest: {
+            /** Format: int64 */
+            version_no?: number;
         };
         AgingBucketsDTO: {
             bucket_0_30: string;
@@ -688,6 +1213,147 @@ export interface components {
             bill_total: string;
             id: string;
         };
+        BOMDTO: {
+            base_qty: string;
+            can_edit: boolean;
+            effective_from: string | null;
+            effective_to: string | null;
+            id: string;
+            /** Format: int64 */
+            line_count: number;
+            lines: components["schemas"]["BOMLineDTO"][] | null;
+            name: string;
+            /** Format: int64 */
+            operation_count: number;
+            operations: components["schemas"]["BOMOperationDTO"][] | null;
+            product_code: string;
+            product_id: string;
+            product_name: string;
+            product_type: string;
+            remark: string;
+            status: string;
+            updated_at: string;
+            version: string;
+            /** Format: int64 */
+            version_no: number;
+        };
+        BOMExplosionDTO: {
+            base_qty: string;
+            bom_id: string;
+            /** Format: int64 */
+            max_depth: number;
+            product_id: string;
+            quantity: string;
+            requirements: components["schemas"]["BOMRequirementDTO"][] | null;
+            total_material_cost?: string;
+            tree: components["schemas"]["BOMNodeDTO"][] | null;
+            version: string;
+            warnings?: string[] | null;
+        };
+        BOMLineDTO: {
+            id: string;
+            is_optional: boolean;
+            /** Format: int64 */
+            line_no: number;
+            product_code: string;
+            product_id: string;
+            product_name: string;
+            qty_per: string;
+            remark: string;
+            scrap_rate: string;
+            sku_id: string;
+            spec: string | null;
+            substitute_group?: string;
+            unit_id: string;
+            unit_name: string;
+        };
+        BOMNodeDTO: {
+            bom_id: string | null;
+            bom_version?: string;
+            has_bom: boolean;
+            /** Format: int64 */
+            level: number;
+            parent_code: string;
+            product_code: string;
+            product_id: string;
+            product_name: string;
+            qty_per: string;
+            required_qty: string;
+            scrap_rate: string;
+            sku_id: string;
+            spec: string | null;
+            unit_name: string;
+        };
+        BOMOperationDTO: {
+            cost_mode: string;
+            cost_rate: string;
+            id: string;
+            name: string;
+            operation_type: string;
+            remark: string;
+            run_minutes: string;
+            /** Format: int64 */
+            seq_no: number;
+            setup_minutes: string;
+            work_center: string;
+        };
+        BOMRequirementDTO: {
+            amount?: string;
+            product_code: string;
+            product_id: string;
+            product_name: string;
+            required_qty: string;
+            sku_id: string;
+            spec: string | null;
+            unit_cost?: string;
+            unit_name: string;
+        };
+        BOMSummaryDTO: {
+            base_qty: string;
+            effective_from: string | null;
+            effective_to: string | null;
+            id: string;
+            /** Format: int64 */
+            line_count: number;
+            name: string;
+            /** Format: int64 */
+            operation_count: number;
+            product_code: string;
+            product_id: string;
+            product_name: string;
+            product_type: string;
+            status: string;
+            updated_at: string;
+            version: string;
+            /** Format: int64 */
+            version_no: number;
+        };
+        BatchRenderDTO: {
+            content_type: string;
+            /** Format: int64 */
+            copies: number;
+            /** Format: int64 */
+            doc_count: number;
+            file_name: string;
+            /** Format: int64 */
+            page_count: number | null;
+            pdf_base64: string;
+            sha256: string;
+            /** Format: int64 */
+            size_bytes: number;
+        };
+        BatchRenderRequestBody: {
+            /**
+             * Format: int64
+             * @description 1-99 copies of each document, default 1
+             */
+            copies?: number;
+            /** @description 1-50 document ids, merged in order */
+            doc_ids: string[] | null;
+            doc_type: string;
+            /** @description Optional template applied to every document */
+            template_id?: string;
+        };
         BillDTO: {
             doc_date: string;
             doc_no: string;
@@ -699,6 +1365,95 @@ export interface components {
             partner: components["schemas"]["FinancePartnerRef"];
             status: string;
             total_amount: string;
+        };
+        BindingDTO: {
+            doc_type: string;
+            id: string;
+            is_default: boolean;
+            partner_id: string | null;
+            partner_type: string | null;
+            /** Format: int64 */
+            priority: number;
+            template_code: string;
+            template_id: string;
+            template_name: string;
+        };
+        BindingInput: {
+            doc_type: string;
+            is_default?: boolean;
+            partner_id?: string;
+            partner_type?: string;
+            /** Format: int64 */
+            priority?: number;
+            template_id: string;
+        };
+        Block: {
+            align?: string;
+            /** Format: double */
+            angle?: number;
+            blocks?: components["schemas"]["Block"][] | null;
+            color?: string;
+            columns?: components["schemas"]["Column"][] | null;
+            content?: string;
+            fit?: string;
+            format?: string;
+            /** Format: double */
+            gap?: number;
+            header_repeat?: boolean;
+            /** Format: double */
+            height?: number;
+            left?: components["schemas"]["SignatureSlot"];
+            /** Format: double */
+            opacity?: number;
+            right?: components["schemas"]["SignatureSlot"];
+            /** Format: double */
+            row_height?: number;
+            source?: string;
+            style?: components["schemas"]["TextStyle"];
+            text?: string;
+            /** Format: double */
+            thickness?: number;
+            type: string;
+            /** Format: double */
+            width?: number;
+        };
+        BomBody: {
+            base_qty?: string;
+            effective_from?: string;
+            effective_to?: string;
+            lines: components["schemas"]["BomLineBody"][] | null;
+            name: string;
+            operations?: components["schemas"]["BomOperationBody"][] | null;
+            product_id: string;
+            remark?: string;
+            status?: string;
+            version?: string;
+            /** Format: int64 */
+            version_no?: number;
+        };
+        BomLineBody: {
+            is_optional?: boolean;
+            product_id: string;
+            qty_per: string;
+            remark?: string;
+            /** @description 0.02 = 2% */
+            scrap_rate?: string;
+            sku_id?: string;
+            substitute_group?: string;
+            unit_id?: string;
+        };
+        BomOperationBody: {
+            /** @description TIME / PIECE / FIXED */
+            cost_mode?: string;
+            cost_rate?: string;
+            name: string;
+            operation_type: string;
+            remark?: string;
+            run_minutes?: string;
+            /** Format: int64 */
+            seq_no?: number;
+            setup_minutes?: string;
+            work_center?: string;
         };
         CapabilitiesDTO: {
             data_scopes: {
@@ -730,11 +1485,64 @@ export interface components {
             /** Format: int64 */
             sort_no: number;
         };
+        Column: {
+            align?: string;
+            blocks?: components["schemas"]["Block"][] | null;
+            field?: string;
+            format?: string;
+            title?: string;
+            width?: string;
+        };
+        CompletionBody: {
+            batch_no?: string;
+            occurred_at?: string;
+            quantity: string;
+            remark?: string;
+            warehouse_id: string;
+        };
+        CostLineDTO: {
+            amount: string;
+            code?: string;
+            cost_mode?: string;
+            kind: string;
+            name: string;
+            quantity: string;
+            run_minutes?: string;
+            scrap_rate?: string;
+            setup_minutes?: string;
+            unit_cost: string;
+        };
+        CostSimulationDTO: {
+            base_qty: string;
+            basis: string;
+            bom_id: string;
+            lines: components["schemas"]["CostLineDTO"][] | null;
+            material_cost: string;
+            operation_cost: string;
+            product_id: string;
+            quantity: string;
+            total_cost: string;
+            unit_cost: string;
+            version: string;
+            warnings?: string[] | null;
+        };
         CreateCategoryRequestBody: {
             name: string;
             parent_id?: string;
             /** Format: int64 */
             sort_no?: number;
+        };
+        CreateJobRequestBody: {
+            /**
+             * Format: int64
+             * @description 1-99, default 1
+             */
+            copies?: number;
+            doc_id: string;
+            doc_type: string;
+            /** @description Optional printer name understood by the dispatch command */
+            printer_name?: string;
+            template_id?: string;
         };
         CreateUnitRequestBody: {
             /**
@@ -754,6 +1562,10 @@ export interface components {
             user_id?: string;
             warehouse_ids?: string[] | null;
         };
+        DeactivateRequest: {
+            /** Format: int64 */
+            version_no?: number;
+        };
         DocumentBody: {
             /** @description YYYY-MM-DD */
             doc_date: string;
@@ -761,6 +1573,8 @@ export interface components {
             doc_type?: string;
             lines: components["schemas"]["DocumentLineBody"][] | null;
             partner_id?: string;
+            /** @description CASH / WECHAT / ALIPAY / BANK (retail documents only) */
+            payment_method?: string;
             remark?: string;
             source_doc_id?: string;
             /**
@@ -782,7 +1596,9 @@ export interface components {
             fulfillment_status: string;
             id: string;
             lines: components["schemas"]["LineDTO"][] | null;
+            paid_amount: string;
             partner: components["schemas"]["PartnerRef"];
+            payment_method?: string;
             remark: string;
             source_doc_id?: string;
             source_doc_no?: string;
@@ -820,7 +1636,9 @@ export interface components {
             doc_type: string;
             fulfillment_status: string;
             id: string;
+            paid_amount: string;
             partner: components["schemas"]["PartnerRef"];
+            payment_method?: string;
             remark: string;
             source_doc_id?: string;
             source_doc_no?: string;
@@ -854,12 +1672,32 @@ export interface components {
         Empty: {
             ok: boolean;
         };
+        EnvelopeBOMDTO: {
+            data: components["schemas"]["BOMDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeBOMExplosionDTO: {
+            data: components["schemas"]["BOMExplosionDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeBatchRenderDTO: {
+            data: components["schemas"]["BatchRenderDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeBindingDTO: {
+            data: components["schemas"]["BindingDTO"];
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeCapabilitiesDTO: {
             data: components["schemas"]["CapabilitiesDTO"];
             meta: components["schemas"]["Meta"];
         };
         EnvelopeCategoryDTO: {
             data: components["schemas"]["CategoryDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeCostSimulationDTO: {
+            data: components["schemas"]["CostSimulationDTO"];
             meta: components["schemas"]["Meta"];
         };
         EnvelopeDocumentType: {
@@ -874,12 +1712,32 @@ export interface components {
             data: components["schemas"]["Info"];
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeJobDTO: {
+            data: components["schemas"]["JobDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeListBOMSummaryDTO: {
+            data: components["schemas"]["BOMSummaryDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeListBindingDTO: {
+            data: components["schemas"]["BindingDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeListCategoryDTO: {
             data: components["schemas"]["CategoryDTO"][] | null;
             meta: components["schemas"]["Meta"];
         };
         EnvelopeListDocumentType: {
             data: components["schemas"]["DocumentType"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeListJobDTO: {
+            data: components["schemas"]["JobDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeListLogDTO: {
+            data: components["schemas"]["LogDTO"][] | null;
             meta: components["schemas"]["Meta"];
         };
         EnvelopeListPartnerDTO: {
@@ -914,6 +1772,18 @@ export interface components {
             data: components["schemas"]["StockDTO"][] | null;
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeListReverseUsageDTO: {
+            data: components["schemas"]["ReverseUsageDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeListShortageRowDTO: {
+            data: components["schemas"]["ShortageRowDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeListTemplateDTO: {
+            data: components["schemas"]["TemplateDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeListUnitDTO: {
             data: components["schemas"]["UnitDTO"][] | null;
             meta: components["schemas"]["Meta"];
@@ -922,12 +1792,26 @@ export interface components {
             data: components["schemas"]["WarehouseDTO"][] | null;
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeListWorkOrderSummaryDTO: {
+            data: components["schemas"]["WorkOrderSummaryDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeLoginResult: {
             data: components["schemas"]["LoginResult"];
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeMapStringString: {
+            data: {
+                [key: string]: string;
+            };
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopePartnerDTO: {
             data: components["schemas"]["PartnerDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopePreviewDTO: {
+            data: components["schemas"]["PreviewDTO"];
             meta: components["schemas"]["Meta"];
         };
         EnvelopeProjectedARAPPageDTO: {
@@ -954,6 +1838,18 @@ export interface components {
             data: components["schemas"]["ProductDTO"];
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeRenderDTO: {
+            data: components["schemas"]["RenderDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeRetailDailyCloseDTO: {
+            data: components["schemas"]["RetailDailyCloseDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeTemplateDTO: {
+            data: components["schemas"]["TemplateDTO"];
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeUnitDTO: {
             data: components["schemas"]["UnitDTO"];
             meta: components["schemas"]["Meta"];
@@ -964,6 +1860,10 @@ export interface components {
         };
         EnvelopeWarehouseDTO: {
             data: components["schemas"]["WarehouseDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeWorkOrderDTO: {
+            data: components["schemas"]["WorkOrderDTO"];
             meta: components["schemas"]["Meta"];
         };
         ErrorBody: {
@@ -985,6 +1885,7 @@ export interface components {
             /** Format: int64 */
             max_length?: number;
             min?: string;
+            options?: components["schemas"]["OptionDef"][] | null;
             partner_type?: string;
             required?: boolean;
             type: string;
@@ -1011,6 +1912,27 @@ export interface components {
             /** Format: int64 */
             schema_version: number;
             server_version: string;
+        };
+        JobDTO: {
+            /** Format: int64 */
+            attempts: number;
+            /** Format: int64 */
+            copies: number;
+            created_at: string;
+            device?: string;
+            doc_id: string;
+            doc_no: string;
+            doc_type: string;
+            error_message?: string;
+            finished_at?: string;
+            id: string;
+            printer_name?: string;
+            sha256: string;
+            /** Format: int64 */
+            size_bytes: number;
+            started_at?: string;
+            status: string;
+            template_id: string | null;
         };
         LedgerDTO: {
             amount: string;
@@ -1068,6 +1990,27 @@ export interface components {
             unit_price: string;
             warehouse_id: string;
         };
+        LogDTO: {
+            /** Format: int64 */
+            copies: number;
+            created_at: string;
+            device?: string;
+            doc_id: string;
+            doc_no: string;
+            doc_type: string;
+            error_message?: string;
+            id: string;
+            ip?: string;
+            /** Format: int64 */
+            page_count: number | null;
+            result: string;
+            template_id: string;
+            template_name: string;
+            /** Format: int64 */
+            template_version: number;
+            user_id: string;
+            user_name: string;
+        };
         LoginRequestBody: {
             /** @description Stable device id */
             device_id?: string;
@@ -1089,6 +2032,27 @@ export interface components {
             token_type: string;
             user: components["schemas"]["UserSummary"];
         };
+        Margin: {
+            /** Format: double */
+            bottom: number;
+            /** Format: double */
+            left: number;
+            /** Format: double */
+            right: number;
+            /** Format: double */
+            top: number;
+        };
+        MaterialLineBody: {
+            batch_no?: string;
+            material_id: string;
+            quantity: string;
+        };
+        MaterialMovementBody: {
+            lines: components["schemas"]["MaterialLineBody"][] | null;
+            occurred_at?: string;
+            remark?: string;
+            warehouse_id?: string;
+        };
         Meta: {
             /** Format: int64 */
             page?: number;
@@ -1097,6 +2061,19 @@ export interface components {
             /** Format: int64 */
             total?: number;
             trace_id?: string;
+        };
+        OptionDef: {
+            label: string;
+            value: string;
+        };
+        PageSpec: {
+            /** Format: double */
+            footer_height?: number;
+            /** Format: double */
+            header_height?: number;
+            margin: components["schemas"]["Margin"];
+            orientation: string;
+            size: string;
         };
         PartnerAgingDTO: {
             buckets: components["schemas"]["AgingBucketsDTO"];
@@ -1179,6 +2156,16 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        PaymentMethodTotalDTO: {
+            net_amount: string;
+            payment_method: string;
+            return_amount: string;
+            /** Format: int64 */
+            return_count: number;
+            /** Format: int64 */
+            sale_count: number;
+            sales_amount: string;
+        };
         PaymentSummaryDTO: {
             account: components["schemas"]["FinanceAccountRef"];
             amount: string;
@@ -1196,6 +2183,23 @@ export interface components {
             target_account: components["schemas"]["FinanceAccountRef"];
             /** Format: int64 */
             version: number;
+        };
+        PreviewDTO: {
+            content_type: string;
+            file_name: string;
+            html?: string;
+            pdf_base64?: string;
+            sha256?: string;
+            /** Format: int64 */
+            size_bytes?: number;
+            template_id: string;
+            /** Format: int64 */
+            template_version: number;
+        };
+        PreviewTemplateRequestBody: {
+            doc_id?: string;
+            /** @description html (default) or pdf */
+            format?: string;
         };
         PrintInfo: {
             template_doc_type: string;
@@ -1253,11 +2257,100 @@ export interface components {
             unit_conversions?: components["schemas"]["UnitConversionBody"][] | null;
             wholesale_price?: string;
         };
+        ProductionDocDTO: {
+            doc_date: string;
+            doc_no: string;
+            doc_type: string;
+            doc_type_name: string;
+            id: string;
+            total_qty: string;
+        };
         RefreshRequestBody: {
             device_id?: string;
             device_name?: string;
             /** @description Refresh token */
             refresh_token: string;
+        };
+        RenderDTO: {
+            cached: boolean;
+            content_type: string;
+            file_name: string;
+            /** Format: int64 */
+            page_count: number | null;
+            pdf_base64: string;
+            sha256: string;
+            /** Format: int64 */
+            size_bytes: number;
+            template_id: string;
+            /** Format: int64 */
+            template_version: number;
+        };
+        RenderRequestBody: {
+            /**
+             * Format: int64
+             * @description 1-99, default 1
+             */
+            copies?: number;
+            doc_id: string;
+            doc_type: string;
+            template_id?: string;
+        };
+        ReportBody: {
+            custom_fields?: {
+                [key: string]: unknown;
+            };
+            finished_at?: string;
+            good_qty?: string;
+            operation_id: string;
+            operator_id?: string;
+            remark?: string;
+            scrap_qty?: string;
+            started_at?: string;
+        };
+        RetailDailyCloseDTO: {
+            date: string;
+            methods: components["schemas"]["PaymentMethodTotalDTO"][] | null;
+            totals: components["schemas"]["RetailDailyCloseTotalsDTO"];
+            warehouse_id?: string;
+        };
+        RetailDailyCloseTotalsDTO: {
+            cash_expected: string;
+            net_amount: string;
+            return_amount: string;
+            /** Format: int64 */
+            return_count: number;
+            /** Format: int64 */
+            sale_count: number;
+            sales_amount: string;
+        };
+        ReverseUsageDTO: {
+            base_qty: string;
+            bom_id: string;
+            product_code: string;
+            product_id: string;
+            product_name: string;
+            qty_per: string;
+            scrap_rate: string;
+            version: string;
+        };
+        ShortageRowDTO: {
+            available_qty: string;
+            issued_qty: string;
+            product_code: string;
+            product_id: string;
+            product_name: string;
+            required_qty: string;
+            shortage_qty: string;
+            sku_id: string;
+            spec: string | null;
+            warehouse_id: string;
+            warehouse_name: string;
+            /** Format: int64 */
+            work_order_count: number;
+        };
+        SignatureSlot: {
+            image?: string;
+            label?: string;
         };
         StockDTO: {
             avg_cost: string;
@@ -1275,6 +2368,64 @@ export interface components {
             warehouse_code: string;
             warehouse_id: string;
             warehouse_name: string;
+        };
+        TemplateDTO: {
+            code: string;
+            created_at: string;
+            created_by: string;
+            /** Format: int64 */
+            current_version: number;
+            doc_type: string;
+            engine: string;
+            id: string;
+            is_default: boolean;
+            model: components["schemas"]["TemplateModel"];
+            name: string;
+            orientation: string;
+            page_size: string;
+            status: string;
+            updated_at: string;
+        };
+        TemplateInput: {
+            change_note?: string;
+            code: string;
+            doc_type: string;
+            engine?: string;
+            is_default?: boolean;
+            model: components["schemas"]["TemplateModel"];
+            name: string;
+            status?: string;
+        };
+        TemplateModel: {
+            blocks: components["schemas"]["Block"][] | null;
+            page: components["schemas"]["PageSpec"];
+            /** Format: int64 */
+            schema_version: number;
+            theme: components["schemas"]["ThemeSpec"];
+        };
+        TemplateUpdate: {
+            change_note?: string;
+            is_default?: boolean;
+            model?: components["schemas"]["TemplateModel"];
+            name?: string;
+            status?: string;
+        };
+        TextStyle: {
+            align?: string;
+            bold?: boolean;
+            color?: string;
+            /** Format: double */
+            font_size?: number;
+            italic?: boolean;
+        };
+        ThemeSpec: {
+            accent_color: string;
+            color: string;
+            font_family: string;
+            /** Format: double */
+            font_size: number;
+            /** Format: double */
+            line_height: number;
         };
         UnitConversionBody: {
             ratio_to_base: string;
@@ -1316,6 +2467,137 @@ export interface components {
             enabled?: boolean;
             is_default?: boolean;
             name: string;
+        };
+        WorkOrderBody: {
+            bom_id?: string;
+            custom_fields?: {
+                [key: string]: unknown;
+            };
+            partner_id?: string;
+            planned_end?: string;
+            planned_qty: string;
+            planned_start?: string;
+            product_id?: string;
+            remark?: string;
+            source_doc_id?: string;
+            warehouse_id?: string;
+        };
+        WorkOrderCostDTO: {
+            completed_qty: string;
+            material_cost: string;
+            operation_cost: string;
+            planned_qty: string;
+            total_cost: string;
+            unit_cost: string;
+        };
+        WorkOrderDTO: {
+            actual_end: string | null;
+            actual_start: string | null;
+            bom_id: string | null;
+            bom_version?: string;
+            completed_qty: string;
+            cost: components["schemas"]["WorkOrderCostDTO"];
+            custom_fields?: {
+                [key: string]: unknown;
+            };
+            doc_no: string;
+            id: string;
+            issue_doc_id?: string;
+            materials: components["schemas"]["WorkOrderMaterialDTO"][] | null;
+            operations: components["schemas"]["WorkOrderOperationDTO"][] | null;
+            partner_id?: string;
+            partner_name?: string;
+            planned_end: string | null;
+            planned_qty: string;
+            planned_start: string | null;
+            product_code: string;
+            product_id: string;
+            product_name: string;
+            production_docs: components["schemas"]["ProductionDocDTO"][] | null;
+            receipt_doc_id?: string;
+            remark: string;
+            return_doc_id?: string;
+            source_doc_id?: string;
+            source_doc_no?: string;
+            spec: string | null;
+            status: string;
+            updated_at: string;
+            /** Format: int64 */
+            version: number;
+        };
+        WorkOrderMaterialDTO: {
+            id: string;
+            issued_amount: string;
+            issued_qty: string;
+            /** Format: int64 */
+            line_no: number;
+            product_code: string;
+            product_id: string;
+            product_name: string;
+            remaining_qty: string;
+            remark: string;
+            required_qty: string;
+            sku_id: string;
+            spec: string | null;
+            unit_id: string;
+            unit_name: string;
+            warehouse_id: string;
+        };
+        WorkOrderOperationDTO: {
+            cost: string;
+            cost_mode: string;
+            cost_rate: string;
+            custom_fields?: unknown;
+            finished_at?: string;
+            good_qty: string;
+            id: string;
+            name: string;
+            operation_type: string;
+            operator_id?: string;
+            remark: string;
+            run_minutes: string;
+            scrap_qty: string;
+            /** Format: int64 */
+            seq_no: number;
+            setup_minutes: string;
+            started_at?: string;
+            status: string;
+            work_center: string;
+        };
+        WorkOrderSummaryDTO: {
+            actual_end: string | null;
+            actual_start: string | null;
+            bom_id: string | null;
+            bom_version?: string;
+            completed_qty: string;
+            doc_no: string;
+            id: string;
+            partner_id?: string;
+            partner_name?: string;
+            planned_end: string | null;
+            planned_qty: string;
+            planned_start: string | null;
+            product_code: string;
+            product_id: string;
+            product_name: string;
+            source_doc_id?: string;
+            source_doc_no?: string;
+            spec: string | null;
+            status: string;
+            updated_at: string;
+            /** Format: int64 */
+            version: number;
+        };
+        WorkOrderUpdateBody: {
+            custom_fields?: {
+                [key: string]: unknown;
+            };
+            planned_end?: string;
+            planned_qty?: string;
+            planned_start?: string;
+            remark?: string;
+            /** Format: int64 */
+            version?: number;
         };
     };
     responses: never;
@@ -1665,6 +2947,309 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeLoginResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "manufacturing.bom.list": {
+        parameters: {
+            query?: {
+                product_id?: string;
+                status?: string;
+                q?: string;
+                component_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListBOMSummaryDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "manufacturing.bom.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BomBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeBOMDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "manufacturing.bom.usage": {
+        parameters: {
+            query: {
+                component_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListReverseUsageDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "manufacturing.bom.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeBOMDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "manufacturing.bom.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BomBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeBOMDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "manufacturing.bom.activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActivateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeBOMDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "manufacturing.bom.cost": {
+        parameters: {
+            query?: {
+                quantity?: string;
+                basis?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeCostSimulationDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "manufacturing.bom.deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeactivateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeBOMDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "manufacturing.bom.explode": {
+        parameters: {
+            query?: {
+                quantity?: string;
+                /** @description 1-5, default 5 */
+                max_depth?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeBOMExplosionDTO"];
                 };
             };
             /** @description Error */
@@ -2072,6 +3657,106 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeListProjectedStockDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "manufacturing.documents.list": {
+        parameters: {
+            query?: {
+                doc_type?: string;
+                status?: string;
+                warehouse_id?: string;
+                from?: string;
+                to?: string;
+                q?: string;
+                page?: string;
+                page_size?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListProjectedDocumentSummaryDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "manufacturing.documents.get": {
+        parameters: {
+            query: {
+                doc_type: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeProjectedDocumentDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "manufacturing.shortage.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListShortageRowDTO"];
                 };
             };
             /** @description Error */
@@ -2601,6 +4286,537 @@ export interface operations {
             };
         };
     };
+    "print.bindings.list": {
+        parameters: {
+            query?: {
+                doc_type?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListBindingDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "print.bindings.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BindingInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeBindingDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "print.bindings.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BindingInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeBindingDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "print.bindings.delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEmpty"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "print.jobs.list": {
+        parameters: {
+            query?: {
+                status?: string;
+                limit?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListJobDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "print.jobs.create": {
+        parameters: {
+            query?: never;
+            header?: {
+                "User-Agent"?: string;
+                "X-Device-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateJobRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeJobDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "print.jobs.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeJobDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "print.logs.list": {
+        parameters: {
+            query?: {
+                doc_type?: string;
+                doc_id?: string;
+                page?: string;
+                page_size?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListLogDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "print.render": {
+        parameters: {
+            query?: never;
+            header?: {
+                "User-Agent"?: string;
+                "X-Device-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenderRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeRenderDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "print.render_batch": {
+        parameters: {
+            query?: never;
+            header?: {
+                "User-Agent"?: string;
+                "X-Device-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchRenderRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeBatchRenderDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "print.templates.list": {
+        parameters: {
+            query?: {
+                doc_type?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListTemplateDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "print.templates.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TemplateInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeTemplateDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "print.templates.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeTemplateDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "print.templates.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TemplateUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeTemplateDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "print.templates.delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEmpty"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "print.templates.preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewTemplateRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopePreviewDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
     "masterdata.product.list": {
         parameters: {
             query?: {
@@ -2755,6 +4971,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeProjectedProductDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "retail.daily-close": {
+        parameters: {
+            query: {
+                /** @description Business date YYYY-MM-DD */
+                date: string;
+                /** @description Optional warehouse filter */
+                warehouse_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeRetailDailyCloseDTO"];
                 };
             };
             /** @description Error */
@@ -2924,6 +5174,405 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeWarehouseDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "manufacturing.work_orders.list": {
+        parameters: {
+            query?: {
+                status?: string;
+                product_id?: string;
+                source_doc_id?: string;
+                q?: string;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListWorkOrderSummaryDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "manufacturing.work_orders.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkOrderBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeWorkOrderDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "manufacturing.work_orders.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeWorkOrderDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "manufacturing.work_orders.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkOrderUpdateBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeWorkOrderDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "manufacturing.work_orders.delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeMapStringString"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "manufacturing.work_orders.close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeWorkOrderDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "manufacturing.work_orders.complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompletionBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeWorkOrderDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "manufacturing.work_orders.issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MaterialMovementBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeWorkOrderDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "manufacturing.work_orders.release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeWorkOrderDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "manufacturing.work_orders.report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeWorkOrderDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "manufacturing.work_orders.return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MaterialMovementBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeWorkOrderDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "manufacturing.work_orders.start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeWorkOrderDTO"];
                 };
             };
             /** @description Error */

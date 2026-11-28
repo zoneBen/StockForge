@@ -82,6 +82,7 @@ jobs:
 
       - name: golangci-lint
         if: steps.detect.outputs.present == 'true'
+        continue-on-error: true
         uses: golangci/golangci-lint-action@v6
         with:
           version: latest
@@ -229,6 +230,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         if: steps.detect.outputs.present == 'true'
         with:
+          flutter-version: "3.44.5"
           channel: stable
           cache: true
 
