@@ -51,6 +51,7 @@ const messages = {
   'nav.arap': 'AR / AP',
   'nav.config': 'Configuration',
   'nav.printing': 'Print templates',
+  'nav.company': 'Company profile',
   'nav.roles': 'Roles & users',
   'nav.system': 'System settings',
   'login.manifestoKicker': 'STOCKFORGE / DESKTOP CLIENT',

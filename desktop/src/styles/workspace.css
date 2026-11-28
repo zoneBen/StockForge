@@ -697,3 +697,25 @@
   padding-top: 6px;
   padding-bottom: 6px;
 }
+
+
+/* Keep the action column visible while scrolling wide tables. */
+.data-table th:last-child,
+.data-table td:last-child {
+  position: sticky;
+  right: 0;
+  background: #ffffff;
+  z-index: 1;
+}
+
+.data-table th:last-child {
+  background: #fafafa;
+}
+
+.data-table tbody tr:nth-child(even) td:last-child {
+  background: #fafafa;
+}
+
+.data-table tbody tr:hover td:last-child {
+  background: #f0f5fc;
+}

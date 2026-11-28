@@ -66,8 +66,12 @@ jobs:
 
 
   # ---------------------------------------------------------------------------
-  # Windows 单机安装包：桌面端 + Go 服务端 + 内嵌 MySQL 8.4 + NSSM 服务
-  # 产物：StockForge-<version>-windows-x64.exe（无需单独安装 MySQL）
+  # Windows 安装包
+  #   - 服务端一体版：桌面端 + Go 服务端 + 内嵌 MySQL 8.4 + NSSM 服务
+  #     产物 StockForge-<version>-windows-x64.exe（无需单独安装 MySQL）
+  #   - 单客户端版：仅桌面端 exe + dll，连接局域网内已有服务端
+  #     产物 StockForge-Client-<version>-windows-x64.exe
+  #   - 绿色版：StockForge-<version>-windows-x64-portable.zip
   # ---------------------------------------------------------------------------
   windows-installer:
     name: windows installer (embedded MySQL)
@@ -203,6 +207,28 @@ jobs:
           if (-not (Test-Path $portableZip)) { throw 'portable zip was not created' }
           Get-Item $portableZip | Select-Object Name, Length
 
+      # 单客户端安装包：仅桌面端 exe + dll，不内嵌 MySQL/服务端/服务/防火墙，
+      # 用于连接局域网内已有的 StockForge 服务端，避免多台机器各起一套服务。
+      - name: Stage Windows client payload
+        shell: pwsh
+        run: |
+          trap { Write-Host "::error::$($_.Exception.Message)"; exit 1 }
+          $clientRoot = Join-Path $env:GITHUB_WORKSPACE 'dist/windows-client'
+          Remove-Item $clientRoot -Recurse -Force -ErrorAction SilentlyContinue
+          $stage = Join-Path $clientRoot 'bin'
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          $releaseDir = 'desktop/src-tauri/target/release'
+          $desktopExe = Get-ChildItem $releaseDir -Filter '*.exe' -File |
+            Where-Object { $_.BaseName -ieq 'stockforge' } | Select-Object -First 1
+          if (-not $desktopExe) {
+            Get-ChildItem $releaseDir -Filter '*.exe' -File | Select-Object Name
+            throw "desktop executable not found under $releaseDir"
+          }
+          Copy-Item $desktopExe.FullName (Join-Path $stage 'StockForge.exe') -Force
+          Get-ChildItem $releaseDir -Filter '*.dll' -File |
+            Copy-Item -Destination $stage -Force
+          Get-ChildItem $stage | Select-Object Name, Length
+
       - name: Install Inno Setup
         shell: pwsh
         run: |
@@ -221,6 +247,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
           Get-ChildItem 'dist/windows/installer' | Select-Object Name, Length
 
+      - name: Build client installer
+        shell: pwsh
+        run: |
+          trap { Write-Host "::error::$($_.Exception.Message)"; exit 1 }
+          & 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' `
+            "/DSTOCKFORGE_VERSION=$env:VERSION" `
+            'deploy/windows/StockForgeClient.iss'
+          if ($LASTEXITCODE -ne 0) { throw "ISCC (client) failed with exit code $LASTEXITCODE" }
+          Get-ChildItem 'dist/windows-client/installer' | Select-Object Name, Length
+
       - name: Attach installer to release
         uses: softprops/action-gh-release@v2
         with:
@@ -230,6 +266,7 @@ jobs:
           prerelease: false
           files: |
             dist/windows/installer/*.exe
+            dist/windows-client/installer/*.exe
             dist/StockForge-*-windows-x64-portable.zip
           fail_on_unmatched_files: true
         env:
@@ -318,7 +355,7 @@ jobs:
             desktop/src-tauri/target/release/bundle/**/*.tar.gz
 
   # ---------------------------------------------------------------------------
-  # 移动端：Android APK（分 ABI）与 AAB
+  # 移动端：Android APK（分 ABI）与 AAB，构建后附加到 GitHub Release
   #
   # TODO(签名)：
   #   - android/key.properties + keystore 通过 secrets 还原：
@@ -330,6 +367,11 @@ jobs:
   mobile-release:
     name: mobile (Android)
     runs-on: ubuntu-latest
+    # server-release 先创建 GitHub Release（GoReleaser），避免移动端抢先创建
+    # Release 导致 GoReleaser 因 already_exists 失败；always() 保证即使服务端
+    # 发布失败，APK 构建与 artifact 上传仍会执行。
+    needs: server-release
+    if: always()
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
@@ -361,3 +403,15 @@ jobs:
           path: |
             mobile/build/app/outputs/flutter-apk/*.apk
             mobile/build/app/outputs/bundle/release/*.aab
+
+      - name: Attach Android packages to release
+        uses: softprops/action-gh-release@v2
+        with:
+          # push tag 用 github.ref_name，workflow_dispatch 用手工输入的 tag。
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          files: |
+            mobile/build/app/outputs/flutter-apk/*.apk
+            mobile/build/app/outputs/bundle/release/*.aab
+          fail_on_unmatched_files: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

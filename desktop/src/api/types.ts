@@ -1393,3 +1393,33 @@ export interface PartnerPriceResolution {
   valid_to: string | null;
   source: string;
 }
+
+/* Company profile (system settings / print templates) ------------------- */
+
+export interface CompanyProfile {
+  name: string;
+  short_name: string | null;
+  logo_file_id: string | null;
+  seal_file_id: string | null;
+  signature_file_id: string | null;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+  tax_no: string | null;
+  bank_name: string | null;
+  bank_account: string | null;
+  website: string | null;
+  updated_at: string | null;
+}
+
+export interface CompanyProfileInput {
+  name: string;
+  short_name?: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  tax_no?: string;
+  bank_name?: string;
+  bank_account?: string;
+  website?: string;
+}

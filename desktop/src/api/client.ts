@@ -21,6 +21,8 @@ import type {
   AuthStatus,
   Capabilities,
   Category,
+  CompanyProfile,
+  CompanyProfileInput,
   CreateCategoryInput,
   DashboardSummary,
   DashboardTodos,
@@ -804,6 +806,27 @@ export function idempotencyKey(prefix: string): string {
       ? crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
   return `${prefix}-${random}`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Company profile                                                    */
+/* ------------------------------------------------------------------ */
+
+export async function getCompany(): Promise<CompanyProfile> {
+  return requestData<CompanyProfile>({
+    method: 'GET',
+    path: `${API_PREFIX}/company`,
+  });
+}
+
+export async function updateCompany(
+  input: CompanyProfileInput,
+): Promise<CompanyProfile> {
+  return requestData<CompanyProfile>({
+    method: 'PUT',
+    path: `${API_PREFIX}/company`,
+    body: input,
+  });
 }
 
 export async function getSystemInfo(): Promise<SystemInfo> {

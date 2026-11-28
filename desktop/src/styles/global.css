@@ -317,3 +317,8 @@ p {
 .kpi__code {
   display: none !important;
 }
+
+
+button:not(:disabled):active {
+  transform: translateY(1px);
+}

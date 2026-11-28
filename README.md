@@ -15,8 +15,10 @@ StockForge 是面向 30 人以下中小企业（3–20 个日常用户）的轻�
 | deb | amd64 / arm64 / armv7 | Ubuntu 18+，安装到 `/opt/apps/stockforge`，systemd 默认开机自启 |
 | rpm | amd64 / arm64 | CentOS 7+，同样目录与 systemd 服务 |
 | tar.gz | amd64 / arm64 | 含 `install.sh` / `uninstall.sh`，安装后启用 `stockforge-server.service` |
-| Windows exe | x64 | 内嵌 MySQL 8.4 + NSSM，自定义端口 3307，自动安装 `StockForgeMySQL`/`StockForgeServer` 服务并设为开机自启；桌面端与 API 一并安装 |
+| Windows exe | x64 | 服务端一体安装版：内嵌 MySQL 8.4 + NSSM，自定义端口 3307，自动安装 `StockForgeMySQL`/`StockForgeServer` 服务并设为开机自启；桌面端与 API 一并安装 |
 | Windows 绿色版 zip | x64 | 解压即用：`bin/` + 内嵌 MySQL + `start-stockforge.bat` / `stop-stockforge.bat`；配置、数据、日志全部位于解压目录，不安装服务、不写注册表 |
+| Windows 单客户端安装版 | x64 | 仅安装 `StockForge.exe` + 运行库到 `C:\Program Files\StockForge Client\bin`；不含 MySQL/服务端/服务/防火墙规则，连接局域网内已有服务端（登录页扫描局域网或手动填写 `http://<服务器IP>:8080`） |
+| Android APK | arm64-v8a / armeabi-v7a / x86_64 | 每次 Release 附带的 Flutter 分 ABI APK（`.apk`，另附可选 `.aab`）；未配置签名时使用调试签名，仅用于内部测试 |
 
 局域网客户端可在登录页点击“扫描局域网”自动填写服务器地址（UDP 47777 广播探测，服务端单播应答）；外网映射、端口转发或反向代理用户仍可手动填写地址。启用发现需放行 UDP 47777，桌面/移动客户端还需能访问 TCP 8080；Windows 安装版会自动添加域/专用网络防火墙规则，绿色版首次运行如弹出防火墙提示请允许专用网络。
 
@@ -159,7 +161,7 @@ cp deploy/env/.env.example deploy/env/.env
 docker compose --env-file deploy/env/.env -f deploy/docker-compose.yml up -d --build
 ```
 
-服务端产物：deb（amd64/arm64/armv7）、rpm（amd64/arm64）、tar.gz（含 `install.sh`/`uninstall.sh`）、Windows 安装版 exe 与 Windows 绿色版 zip。Linux 安装布局固定为 `/opt/apps/stockforge/`，systemd 开机自启。详见 [docs/打包规范.txt](docs/打包规范.txt)、[deploy/windows/README.md](deploy/windows/README.md) 与 [docs/08-多端工程架构.md](docs/08-多端工程架构.md) §12。
+服务端产物：deb（amd64/arm64/armv7）、rpm（amd64/arm64）、tar.gz（含 `install.sh`/`uninstall.sh`）、Windows 服务端一体安装版 exe、Windows 绿色版 zip 与 Windows 单客户端安装版 exe；Android APK/AAB 随 Release 一并上传。Linux 安装布局固定为 `/opt/apps/stockforge/`，systemd 开机自启。详见 [docs/打包规范.txt](docs/打包规范.txt)、[deploy/windows/README.md](deploy/windows/README.md) 与 [docs/08-多端工程架构.md](docs/08-多端工程架构.md) §12。
 
 > Docker 镜像未在当前环境构建（本机无 Docker）；脚本与编排已通过语法/配置校验。字体（Noto Sans CJK）未随仓库分发，生产环境需放入 `deploy/fonts/`，否则中文 PDF 可能缺字。
 

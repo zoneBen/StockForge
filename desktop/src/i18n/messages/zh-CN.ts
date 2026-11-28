@@ -49,6 +49,7 @@ const messages = {
   'nav.arap': '应收应付',
   'nav.config': '配置',
   'nav.printing': '打印模板',
+  'nav.company': '公司信息',
   'nav.roles': '角色与用户',
   'nav.system': '系统设置',
   'login.manifestoKicker': 'STOCKFORGE / DESKTOP CLIENT',

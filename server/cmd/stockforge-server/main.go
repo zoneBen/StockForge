@@ -23,6 +23,7 @@ import (
 	"stockforge/server/internal/core/logging"
 	"stockforge/server/internal/demo"
 	"stockforge/server/internal/meta"
+	"stockforge/server/internal/modules/company"
 	"stockforge/server/internal/modules/dashboard"
 	"stockforge/server/internal/modules/finance"
 	"stockforge/server/internal/modules/identity"
@@ -150,6 +151,7 @@ func run(args []string) error {
 	})
 
 	masterDataService := masterdata.NewService(masterdata.NewStore(db, ids, clock.System{}))
+	companyService := company.NewService(company.NewStore(db, ids, clock.System{}))
 	inventoryStore := inventory.NewStore(db)
 	inventoryPosting := inventory.NewPostingService(db, ids, clock.System{})
 	inventoryService := inventory.NewService(inventoryStore)
@@ -230,6 +232,7 @@ func run(args []string) error {
 		JWT:               jwt,
 		CapabilityLoader:  identityService,
 		Identity:          identityService,
+		Company:           companyService,
 		Dashboard:         dashboard.NewService(dashboard.NewStore(db)),
 		MasterData:        masterDataService,
 		Inventory:         inventoryService,

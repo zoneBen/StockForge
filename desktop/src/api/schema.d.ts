@@ -283,6 +283,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/company": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the tenant company profile */
+        get: operations["system.company.get"];
+        /** Update the tenant company profile */
+        put: operations["system.company.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboard/summary": {
         parameters: {
             query?: never;
@@ -1798,6 +1816,21 @@ export interface components {
             title?: string;
             width?: string;
         };
+        CompanyProfileDTO: {
+            address: string | null;
+            bank_account: string | null;
+            bank_name: string | null;
+            email: string | null;
+            logo_file_id: string | null;
+            name: string;
+            phone: string | null;
+            seal_file_id: string | null;
+            short_name: string | null;
+            signature_file_id: string | null;
+            tax_no: string | null;
+            updated_at: string | null;
+            website: string | null;
+        };
         CompletionBody: {
             batch_no?: string;
             occurred_at?: string;
@@ -2011,6 +2044,10 @@ export interface components {
         };
         EnvelopeCategoryDTO: {
             data: components["schemas"]["CategoryDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeCompanyProfileDTO: {
+            data: components["schemas"]["CompanyProfileDTO"];
             meta: components["schemas"]["Meta"];
         };
         EnvelopeCostSimulationDTO: {
@@ -2999,6 +3036,26 @@ export interface components {
             id: string;
             name: string;
         };
+        UpdateCompanyRequestBody: {
+            /** @description Address (<=255 chars) */
+            address?: string;
+            /** @description Bank account (<=64 chars) */
+            bank_account?: string;
+            /** @description Bank name (<=128 chars) */
+            bank_name?: string;
+            /** @description Email (<=128 chars) */
+            email?: string;
+            /** @description Company name (<=128 chars) */
+            name: string;
+            /** @description Phone (<=32 chars) */
+            phone?: string;
+            /** @description Short name (<=64 chars) */
+            short_name?: string;
+            /** @description Tax number (<=64 chars) */
+            tax_no?: string;
+            /** @description Website (<=128 chars) */
+            website?: string;
+        };
         UpdateRequest: {
             display_name: string;
             /** Format: int64 */
@@ -3890,6 +3947,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeCategoryDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "system.company.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeCompanyProfileDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "system.company.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCompanyRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeCompanyProfileDTO"];
                 };
             };
             /** @description Error */

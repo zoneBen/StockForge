@@ -1402,6 +1402,102 @@
         },
         "type": "object"
       },
+      "CompanyProfileDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bank_account": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bank_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "logo_file_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "seal_file_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "short_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "signature_file_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tax_no": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "website": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "short_name",
+          "logo_file_id",
+          "seal_file_id",
+          "signature_file_id",
+          "address",
+          "phone",
+          "email",
+          "tax_no",
+          "bank_name",
+          "bank_account",
+          "website",
+          "updated_at"
+        ],
+        "type": "object"
+      },
       "CompletionBody": {
         "additionalProperties": false,
         "properties": {
@@ -2201,6 +2297,22 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/CategoryDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeCompanyProfileDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CompanyProfileDTO"
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
@@ -6123,6 +6235,51 @@
         ],
         "type": "object"
       },
+      "UpdateCompanyRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "Address (\u003c=255 chars)",
+            "type": "string"
+          },
+          "bank_account": {
+            "description": "Bank account (\u003c=64 chars)",
+            "type": "string"
+          },
+          "bank_name": {
+            "description": "Bank name (\u003c=128 chars)",
+            "type": "string"
+          },
+          "email": {
+            "description": "Email (\u003c=128 chars)",
+            "type": "string"
+          },
+          "name": {
+            "description": "Company name (\u003c=128 chars)",
+            "type": "string"
+          },
+          "phone": {
+            "description": "Phone (\u003c=32 chars)",
+            "type": "string"
+          },
+          "short_name": {
+            "description": "Short name (\u003c=64 chars)",
+            "type": "string"
+          },
+          "tax_no": {
+            "description": "Tax number (\u003c=64 chars)",
+            "type": "string"
+          },
+          "website": {
+            "description": "Website (\u003c=128 chars)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "UpdateRequest": {
         "additionalProperties": false,
         "properties": {
@@ -8039,6 +8196,86 @@
         "summary": "Create a product category",
         "tags": [
           "masterdata"
+        ]
+      }
+    },
+    "/api/v1/company": {
+      "get": {
+        "operationId": "system.company.get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeCompanyProfileDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get the tenant company profile",
+        "tags": [
+          "system"
+        ]
+      },
+      "put": {
+        "operationId": "system.company.update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCompanyRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeCompanyProfileDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Update the tenant company profile",
+        "tags": [
+          "system"
         ]
       }
     },

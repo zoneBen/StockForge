@@ -72,6 +72,10 @@ abstract final class Perm {
 
   static const String metaDocumentTypeView = 'meta.document_type.view';
 
+  // System company profile.
+  static const String companyView = 'system.company.view';
+  static const String companyManage = 'system.company.manage';
+
   // M2-C printing (docs/05 打印, docs/08 §8).
   static const String printingTemplateView = 'printing.template.view';
   static const String printingTemplateEdit = 'printing.template.edit';

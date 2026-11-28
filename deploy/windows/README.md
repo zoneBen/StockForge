@@ -7,10 +7,13 @@
 3. 从官方 CDN 下载并校验 `mysql-8.4.13.1-winx64.zip`（约 281 MB，SHA-256 固定），
    解压到 `dist/windows/mysql`。该二进制不进入 git 仓库。
 4. 下载 NSSM 2.24 作为 Windows 服务包装器。
-5. 用 Inno Setup 生成 `StockForge-<version>-windows-x64.exe`。
+5. 用 Inno Setup 生成服务端一体安装版 `StockForge-<version>-windows-x64.exe`。
 6. 另生成绿色版 `StockForge-<version>-windows-x64-portable.zip`（bin/ + mysql/ +
    启动脚本，配置与数据均在解压目录内，不安装服务）。
-7. 两个 Windows 产物都附加到 GitHub Release。
+7. 用同一份桌面端构建产物生成单客户端安装版
+   `StockForge-Client-<version>-windows-x64.exe`（仅客户端，连接局域网服务端）。
+8. 三个 Windows 产物都附加到 GitHub Release；每次 Release 还会附带 Android
+   分 ABI APK（`app-*-release.apk`，可选 AAB）。
 
 安装布局（默认）：
 
@@ -63,6 +66,34 @@ VERSION
 ```
 
 双击 `start-stockforge.bat`：首次运行初始化 MySQL、生成随机账号与 JWT、启动 API 并打开桌面端；关闭桌面端后自动停止本次启动的进程。所有配置、数据、日志都在解压目录内，不安装服务、不写注册表；整个目录可移动（启动时按新路径重写 `my.ini`）。
+
+## Windows 单客户端安装版
+
+产物：`StockForge-Client-<version>-windows-x64.exe`（Inno Setup 脚本
+`deploy/windows/StockForgeClient.iss`，AppId 与服务端一体安装版不同）。
+
+用途：局域网内已有一台机器运行 StockForge 服务端（Windows 一体安装版/绿色版
+或 Linux 服务端）时，其余电脑只安装客户端，避免每台机器各起一套 MySQL/API
+造成“多主”与数据分裂。
+
+安装布局（默认）：
+
+```text
+C:\Program Files\StockForge Client\
+├── bin\StockForge.exe     # 桌面客户端
+├── bin\*.dll              # Tauri 运行库（如有）
+└── README.txt             # 服务器地址与连接说明
+```
+
+特性与限制：
+
+- 只安装桌面端 `StockForge.exe` 与随附 DLL；**不包含** MySQL、服务端、
+  NSSM、Windows 服务或防火墙规则，卸载时也不会改动服务器。
+- 服务器地址不写入安装包：登录页可“扫描局域网”（服务端需启用 UDP 47777
+  发现）或手动填写，例如 `http://192.168.1.10:8080`。
+- 需要 Windows 10/11 x64；若系统缺少 Microsoft Edge WebView2 Runtime，
+  客户端无法启动，请先安装 Evergreen WebView2 Runtime。
+- 安装包未签名，首次运行 SmartScreen 可能提示。
 
 首次安装会：
 

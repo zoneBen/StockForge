@@ -233,6 +233,12 @@ const navSections: NavSection[] = [
         permission: 'printing.template.view',
       },
       {
+        labelKey: 'nav.company',
+        path: '/system/company',
+        code: '29',
+        permission: 'system.company.view',
+      },
+      {
         labelKey: 'nav.roles',
         path: '/system/roles',
         code: '18',

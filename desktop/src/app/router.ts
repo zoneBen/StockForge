@@ -131,6 +131,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '打印模板', permission: 'printing.template.view' },
       },
       {
+        path: 'system/company',
+        name: 'system-company',
+        component: () => import('@/features/system/CompanySettingsPage.vue'),
+        meta: { title: '公司信息', permission: 'system.company.view' },
+      },
+      {
         path: 'system/roles',
         name: 'system-roles',
         component: () => import('@/features/system/RoleAdminPage.vue'),

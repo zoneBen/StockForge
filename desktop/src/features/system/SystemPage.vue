@@ -33,7 +33,7 @@ const items = [
     :items="items"
   >
     <div class="system-note">
-      <span class="status-pill status-pill--info">SERVER AUTHORITATIVE</span>
+      <span class="status-pill status-pill--info">服务端为准</span>
       <p>
         前端能力集仅用于界面呈现。任何权限判断、字段裁剪和状态迁移都以服务端为最终权威；
         客户端缓存不保存原始成本或价格。

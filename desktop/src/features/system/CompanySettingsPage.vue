@@ -1,0 +1,264 @@
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref } from 'vue';
+import PageHeader from '@/components/PageHeader.vue';
+import { getCompany, updateCompany } from '@/api/client';
+import { useCapabilitiesStore } from '@/stores/capabilities';
+import { describeError } from '@/utils/errors';
+import type { CompanyProfile, CompanyProfileInput } from '@/api/types';
+
+const capabilities = useCapabilitiesStore();
+const canManage = computed(() => capabilities.can('system.company.manage'));
+
+interface CompanyForm {
+  name: string;
+  short_name: string;
+  address: string;
+  phone: string;
+  email: string;
+  tax_no: string;
+  bank_name: string;
+  bank_account: string;
+  website: string;
+}
+
+const form = reactive<CompanyForm>(blankForm());
+const loading = ref(false);
+const saving = ref(false);
+const loadError = ref<string | null>(null);
+const saveError = ref<string | null>(null);
+const updatedAt = ref<string | null>(null);
+
+onMounted(load);
+
+async function load(): Promise<void> {
+  loading.value = true;
+  loadError.value = null;
+  try {
+    assign(await getCompany());
+  } catch (error: unknown) {
+    loadError.value = describeError(error).message;
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function save(): Promise<void> {
+  if (saving.value || !canManage.value) {
+    return;
+  }
+  saveError.value = null;
+  if (!form.name.trim()) {
+    saveError.value = '公司名称必填';
+    return;
+  }
+  saving.value = true;
+  try {
+    assign(await updateCompany(toInput()));
+  } catch (error: unknown) {
+    saveError.value = describeError(error).message;
+  } finally {
+    saving.value = false;
+  }
+}
+
+function assign(profile: CompanyProfile): void {
+  form.name = profile.name ?? '';
+  form.short_name = profile.short_name ?? '';
+  form.address = profile.address ?? '';
+  form.phone = profile.phone ?? '';
+  form.email = profile.email ?? '';
+  form.tax_no = profile.tax_no ?? '';
+  form.bank_name = profile.bank_name ?? '';
+  form.bank_account = profile.bank_account ?? '';
+  form.website = profile.website ?? '';
+  updatedAt.value = profile.updated_at;
+}
+
+function toInput(): CompanyProfileInput {
+  return {
+    name: form.name.trim(),
+    short_name: form.short_name.trim(),
+    address: form.address.trim(),
+    phone: form.phone.trim(),
+    email: form.email.trim(),
+    tax_no: form.tax_no.trim(),
+    bank_name: form.bank_name.trim(),
+    bank_account: form.bank_account.trim(),
+    website: form.website.trim(),
+  };
+}
+
+function blankForm(): CompanyForm {
+  return {
+    name: '',
+    short_name: '',
+    address: '',
+    phone: '',
+    email: '',
+    tax_no: '',
+    bank_name: '',
+    bank_account: '',
+    website: '',
+  };
+}
+
+function formatUpdatedAt(value: string | null): string {
+  if (!value) {
+    return '';
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('zh-CN');
+}
+</script>
+
+<template>
+  <section class="workspace-page">
+    <PageHeader eyebrow="" title="公司信息" />
+
+    <div v-if="loadError" class="notice-banner notice-banner--error" role="alert">
+      <div>
+        <strong>公司信息加载失败</strong>
+        <span>{{ loadError }}</span>
+      </div>
+      <button type="button" @click="load">重新加载</button>
+    </div>
+
+    <section class="data-panel company-card">
+      <div class="data-head">
+        <div>
+          <h2>基本资料</h2>
+        </div>
+        <span v-if="updatedAt" class="data-count">
+          更新于 {{ formatUpdatedAt(updatedAt) }}
+        </span>
+      </div>
+
+      <form class="company-form" @submit.prevent="save">
+        <div class="form-grid">
+          <label class="form-field">
+            <span>公司名称 <em>*</em></span>
+            <input
+              v-model="form.name"
+              type="text"
+              maxlength="128"
+              autocomplete="organization"
+              :disabled="!canManage || loading"
+            />
+          </label>
+          <label class="form-field">
+            <span>公司简称</span>
+            <input
+              v-model="form.short_name"
+              type="text"
+              maxlength="64"
+              :disabled="!canManage || loading"
+            />
+          </label>
+          <label class="form-field form-field--full">
+            <span>公司地址</span>
+            <input
+              v-model="form.address"
+              type="text"
+              maxlength="255"
+              autocomplete="street-address"
+              :disabled="!canManage || loading"
+            />
+          </label>
+          <label class="form-field">
+            <span>联系电话</span>
+            <input
+              v-model="form.phone"
+              type="tel"
+              maxlength="32"
+              autocomplete="tel"
+              :disabled="!canManage || loading"
+            />
+          </label>
+          <label class="form-field">
+            <span>电子邮箱</span>
+            <input
+              v-model="form.email"
+              type="email"
+              maxlength="128"
+              autocomplete="email"
+              :disabled="!canManage || loading"
+            />
+          </label>
+          <label class="form-field">
+            <span>税号</span>
+            <input
+              v-model="form.tax_no"
+              type="text"
+              maxlength="64"
+              :disabled="!canManage || loading"
+            />
+          </label>
+          <label class="form-field">
+            <span>开户银行</span>
+            <input
+              v-model="form.bank_name"
+              type="text"
+              maxlength="128"
+              :disabled="!canManage || loading"
+            />
+          </label>
+          <label class="form-field">
+            <span>银行账号</span>
+            <input
+              v-model="form.bank_account"
+              type="text"
+              maxlength="64"
+              :disabled="!canManage || loading"
+            />
+          </label>
+          <label class="form-field">
+            <span>公司网站</span>
+            <input
+              v-model="form.website"
+              type="url"
+              maxlength="128"
+              placeholder="https://"
+              :disabled="!canManage || loading"
+            />
+          </label>
+        </div>
+
+        <div v-if="saveError" class="form-error" role="alert">{{ saveError }}</div>
+
+        <div class="company-actions">
+          <span v-if="!canManage" class="create-hint">
+            当前账号无编辑公司信息权限
+          </span>
+          <span v-else-if="loading" class="create-hint">读取中…</span>
+          <button
+            type="submit"
+            class="primary-button"
+            :disabled="!canManage || saving || loading"
+          >
+            {{ saving ? '保存中…' : '保存公司信息' }}
+          </button>
+        </div>
+      </form>
+    </section>
+  </section>
+</template>
+
+<style scoped>
+.company-card {
+  padding: 20px 22px 22px;
+}
+
+.company-form {
+  margin-top: 8px;
+}
+
+.company-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+</style>

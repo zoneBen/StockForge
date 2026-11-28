@@ -288,7 +288,7 @@ async function preview(): Promise<void> {
 
     <div v-if="isEdit" class="template-preview">
       <div class="form-section-title">
-        <span>SAMPLE PREVIEW</span>
+        <span>示例预览</span>
         <button
           type="button"
           class="ghost-button small-button"

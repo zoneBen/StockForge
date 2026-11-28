@@ -2,7 +2,7 @@ package meta
 
 // CatalogVersion increments whenever permission codes change; it is exposed
 // to clients so they can detect a stale capability cache.
-const CatalogVersion = 10
+const CatalogVersion = 11
 
 // Permission is one row of the permission catalog seeded into sys_permission.
 type Permission struct {
@@ -28,6 +28,8 @@ func Catalog() []Permission {
 		{"system.role.view", "查看角色", "MENU", "", "", 21},
 		{"system.role.manage", "角色管理", "ACTION", "system.role.view", "", 22},
 		{"system.audit.view", "查看审计日志", "MENU", "", "", 23},
+		{"system.company.view", "查看公司信息", "MENU", "", "", 24},
+		{"system.company.manage", "编辑公司信息", "ACTION", "system.company.view", "", 25},
 
 		// Master data.
 		{"masterdata.product.view", "查看商品", "MENU", "", "", 100},
