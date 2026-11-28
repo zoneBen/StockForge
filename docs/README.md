@@ -139,7 +139,7 @@ cd mobile && flutter run
 make server-test && make contracts-check
 ```
 
-默认开发账号：`admin / Admin@12345`（首次启动强制修改）。
+默认账号：`admin / Admin@12345`（安装版与绿色版相同）。当前版本尚无自助改密入口，请在“配置 → 角色与用户 → 用户”中重置 admin 密码，再用新密码登录。
 
 ---
 
