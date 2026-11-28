@@ -689,6 +689,17 @@ func (s *Service) CompleteWorkOrder(ctx context.Context, actor audit.Actor, id i
 	if err != nil {
 		return nil, internal(err)
 	}
+	if len(operations) > 0 {
+		minGood := operations[0].GoodQty
+		for _, op := range operations {
+			if op.GoodQty.LessThan(minGood) {
+				minGood = op.GoodQty
+			}
+		}
+		if w.CompletedQty.Add(in.Quantity).GreaterThan(minGood) {
+			return nil, apperr.Validation("completion quantity exceeds the reported good quantity of an operation; report all operations first")
+		}
+	}
 	hasLaser := false
 	for _, op := range operations {
 		if op.OperationType == OpTypeLaser {

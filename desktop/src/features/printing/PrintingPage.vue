@@ -162,7 +162,7 @@ async function ensurePartners(): Promise<void> {
     return;
   }
   try {
-    const result = await listPartners({ page: 1, pageSize: 500 });
+    const result = await listPartners({ page: 1, pageSize: 200 });
     partners.value = result.items;
   } catch {
     // Partner names are decorative here; the binding table falls back to IDs.

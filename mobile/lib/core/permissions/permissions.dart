@@ -64,6 +64,24 @@ abstract final class Perm {
   static const String printingTemplateEdit = 'printing.template.edit';
   static const String printingPrintExecute = 'printing.print.execute';
 
+  // M3 manufacturing (docs/06).
+  static const String manufacturingBomView = 'manufacturing.bom.view';
+  static const String manufacturingBomViewCost = 'manufacturing.bom.view_cost';
+  static const String manufacturingWorkOrderView =
+      'manufacturing.work_order.view';
+  static const String manufacturingWorkOrderCreate =
+      'manufacturing.work_order.create';
+  static const String manufacturingWorkOrderRelease =
+      'manufacturing.work_order.release';
+  static const String manufacturingWorkOrderIssue =
+      'manufacturing.work_order.issue';
+  static const String manufacturingWorkOrderReport =
+      'manufacturing.work_order.report';
+  static const String manufacturingWorkOrderComplete =
+      'manufacturing.work_order.complete';
+  static const String manufacturingWorkOrderClose =
+      'manufacturing.work_order.close';
+
   // M2-B finance (docs/01 财务管理).
   static const String financeAccountView = 'finance.account.view';
   static const String financeAccountCreate = 'finance.account.create';

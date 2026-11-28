@@ -103,6 +103,23 @@ const navSections: NavSection[] = [
     ],
   },
   {
+    label: '生产',
+    items: [
+      {
+        label: 'BOM 与配方',
+        path: '/manufacturing/bom',
+        code: '20',
+        permission: 'manufacturing.bom.view',
+      },
+      {
+        label: '工作单',
+        path: '/manufacturing/work-orders',
+        code: '21',
+        permission: 'manufacturing.work_order.view',
+      },
+    ],
+  },
+  {
     label: '主数据',
     items: [
       {
@@ -306,7 +323,7 @@ function isActive(item: NavItem): boolean {
           <dd>{{ capabilities.permissionCount }} / {{ capabilityLabel }}</dd>
         </div>
       </dl>
-      <span class="version">M2-D · v0.1.0</span>
+      <span class="version">M3-A · v0.1.0</span>
     </footer>
   </aside>
 </template>

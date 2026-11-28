@@ -15,6 +15,8 @@ import '../features/finance/finance_hub_page.dart';
 import '../features/finance/payments/payment_editor_page.dart';
 import '../features/finance/payments/payments_page.dart';
 import '../features/inventory/inventory_page.dart';
+import '../features/manufacturing/work_order_page.dart';
+import '../features/manufacturing/work_orders_page.dart';
 import '../features/masterdata/master_data_page.dart';
 import '../features/system/settings_page.dart';
 import '../shared/widgets/app_scaffold.dart';
@@ -78,6 +80,17 @@ final routerProvider = Provider<GoRouter>((ref) {
               docType: state.pathParameters['docType'] ?? '',
               documentId: state.pathParameters['id'] ?? '',
             ),
+          ),
+          GoRoute(
+            path: '/manufacturing/work-orders',
+            name: 'manufacturingWorkOrders',
+            builder: (context, state) => const WorkOrdersPage(),
+          ),
+          GoRoute(
+            path: '/manufacturing/work-orders/:id',
+            name: 'manufacturingWorkOrder',
+            builder: (context, state) =>
+                WorkOrderPage(workOrderId: state.pathParameters['id'] ?? ''),
           ),
           GoRoute(
             path: '/masterdata',

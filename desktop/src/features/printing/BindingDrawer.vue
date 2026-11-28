@@ -96,7 +96,7 @@ async function loadPartners(): Promise<void> {
   }
   partnersError.value = null;
   try {
-    const result = await listPartners({ page: 1, pageSize: 500 });
+    const result = await listPartners({ page: 1, pageSize: 200 });
     partners.value = result.items;
   } catch (error: unknown) {
     partnersError.value = errorMessage(error);

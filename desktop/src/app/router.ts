@@ -53,6 +53,18 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '库存查询', permission: 'inventory.stock.view' },
       },
       {
+        path: 'manufacturing/bom',
+        name: 'manufacturing-bom',
+        component: () => import('@/features/manufacturing/BomPage.vue'),
+        meta: { title: 'BOM 与配方', permission: 'manufacturing.bom.view' },
+      },
+      {
+        path: 'manufacturing/work-orders',
+        name: 'manufacturing-work-orders',
+        component: () => import('@/features/manufacturing/WorkOrdersPage.vue'),
+        meta: { title: '工作单', permission: 'manufacturing.work_order.view' },
+      },
+      {
         path: 'masterdata',
         name: 'masterdata',
         component: () => import('@/features/masterdata/MasterDataPage.vue'),

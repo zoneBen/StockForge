@@ -783,6 +783,303 @@ export interface PrintLogParams {
   pageSize?: number;
 }
 
+/* ------------------------------------------------------------------ */
+/* Manufacturing (M3-A)                                               */
+/* ------------------------------------------------------------------ */
+
+export interface BomSummary {
+  id: string;
+  product_id: string;
+  product_code: string;
+  product_name: string;
+  product_type: string;
+  version: string;
+  name: string;
+  base_qty: string;
+  status: string;
+  effective_from: string | null;
+  effective_to: string | null;
+  line_count: number;
+  operation_count: number;
+  updated_at: string;
+  version_no: number;
+}
+
+export interface BomLine {
+  id: string;
+  line_no: number;
+  product_id: string;
+  product_code: string;
+  product_name: string;
+  spec: string | null;
+  sku_id: string;
+  unit_id: string;
+  unit_name: string;
+  qty_per: string;
+  scrap_rate: string;
+  is_optional: boolean;
+  substitute_group?: string;
+  remark: string;
+}
+
+export interface BomOperation {
+  id: string;
+  seq_no: number;
+  operation_type: string;
+  name: string;
+  work_center: string;
+  setup_minutes: string;
+  run_minutes: string;
+  cost_mode: string;
+  cost_rate: string;
+  remark: string;
+}
+
+export interface BomDetail extends BomSummary {
+  remark: string;
+  lines: BomLine[];
+  operations: BomOperation[];
+  can_edit: boolean;
+}
+
+export interface BomLineInput {
+  product_id: string;
+  sku_id?: string;
+  unit_id?: string;
+  qty_per: string;
+  scrap_rate?: string;
+  is_optional?: boolean;
+  substitute_group?: string;
+  remark?: string;
+}
+
+export interface BomOperationInput {
+  seq_no?: number;
+  operation_type: string;
+  name: string;
+  work_center?: string;
+  setup_minutes?: string;
+  run_minutes?: string;
+  cost_mode?: string;
+  cost_rate?: string;
+  remark?: string;
+}
+
+export interface BomInput {
+  product_id: string;
+  version?: string;
+  name: string;
+  base_qty?: string;
+  status?: string;
+  effective_from?: string;
+  effective_to?: string;
+  remark?: string;
+  version_no?: number;
+  lines: BomLineInput[];
+  operations: BomOperationInput[];
+}
+
+export interface BomCostLine {
+  kind: 'MATERIAL' | 'OPERATION' | string;
+  name: string;
+  code?: string;
+  quantity: string;
+  unit_cost: string;
+  scrap_rate?: string;
+  amount: string;
+  cost_mode?: string;
+  setup_minutes?: string;
+  run_minutes?: string;
+}
+
+export interface BomCost {
+  bom_id: string;
+  product_id: string;
+  version: string;
+  quantity: string;
+  base_qty: string;
+  basis: string;
+  material_cost: string;
+  operation_cost: string;
+  total_cost: string;
+  unit_cost: string;
+  lines: BomCostLine[];
+  warnings?: string[];
+}
+
+export interface BomUsage {
+  bom_id: string;
+  product_id: string;
+  product_code: string;
+  product_name: string;
+  version: string;
+  qty_per: string;
+  scrap_rate: string;
+  base_qty: string;
+}
+
+export interface WorkOrderSummary {
+  id: string;
+  doc_no: string;
+  product_id: string;
+  product_code: string;
+  product_name: string;
+  spec: string | null;
+  bom_id: string | null;
+  bom_version: string;
+  source_doc_id: string | null;
+  source_doc_no: string;
+  partner_id: string | null;
+  partner_name: string;
+  planned_qty: string;
+  completed_qty: string;
+  status: string;
+  planned_start: string | null;
+  planned_end: string | null;
+  actual_start: string | null;
+  actual_end: string | null;
+  updated_at: string;
+  version: number;
+}
+
+export interface WorkOrderMaterial {
+  id: string;
+  line_no: number;
+  product_id: string;
+  product_code: string;
+  product_name: string;
+  spec: string | null;
+  sku_id: string;
+  unit_id: string;
+  unit_name: string;
+  required_qty: string;
+  issued_qty: string;
+  remaining_qty: string;
+  issued_amount: string;
+  warehouse_id: string;
+  remark: string;
+}
+
+export interface WorkOrderOperation {
+  id: string;
+  seq_no: number;
+  operation_type: string;
+  name: string;
+  work_center: string;
+  status: string;
+  operator_id?: string | null;
+  started_at?: string | null;
+  finished_at?: string | null;
+  good_qty: string;
+  scrap_qty: string;
+  setup_minutes: string;
+  run_minutes: string;
+  cost_mode: string;
+  cost_rate: string;
+  cost: string;
+  custom_fields?: Record<string, unknown>;
+  remark: string;
+}
+
+export interface WorkOrderCost {
+  material_cost: string;
+  operation_cost: string;
+  total_cost: string;
+  completed_qty: string;
+  planned_qty: string;
+  unit_cost: string;
+}
+
+export interface ProductionDocRef {
+  id: string;
+  doc_type: string;
+  doc_type_name: string;
+  doc_no: string;
+  doc_date: string;
+  total_qty: string;
+}
+
+export interface WorkOrderDetail extends WorkOrderSummary {
+  custom_fields?: Record<string, unknown>;
+  remark: string;
+  materials: WorkOrderMaterial[];
+  operations: WorkOrderOperation[];
+  cost: WorkOrderCost;
+  production_docs: ProductionDocRef[];
+  issue_doc_id?: string | null;
+  return_doc_id?: string | null;
+  receipt_doc_id?: string | null;
+}
+
+export interface WorkOrderInput {
+  product_id?: string;
+  bom_id?: string;
+  warehouse_id?: string;
+  partner_id?: string;
+  source_doc_id?: string;
+  planned_qty: string;
+  planned_start?: string;
+  planned_end?: string;
+  custom_fields?: Record<string, unknown>;
+  remark?: string;
+}
+
+export interface WorkOrderUpdate {
+  planned_qty?: string;
+  planned_start?: string;
+  planned_end?: string;
+  custom_fields?: Record<string, unknown>;
+  remark?: string;
+  version?: number;
+}
+
+export interface MaterialLineInput {
+  material_id: string;
+  quantity: string;
+  batch_no?: string;
+}
+
+export interface MaterialMovementInput {
+  warehouse_id?: string;
+  occurred_at?: string;
+  remark?: string;
+  lines: MaterialLineInput[];
+}
+
+export interface OperationReportInput {
+  operation_id: string;
+  good_qty?: string;
+  scrap_qty?: string;
+  operator_id?: string;
+  started_at?: string;
+  finished_at?: string;
+  custom_fields?: Record<string, unknown>;
+  remark?: string;
+}
+
+export interface CompletionInput {
+  quantity: string;
+  warehouse_id: string;
+  batch_no?: string;
+  occurred_at?: string;
+  remark?: string;
+}
+
+export interface ShortageRow {
+  product_id: string;
+  product_code: string;
+  product_name: string;
+  spec: string | null;
+  sku_id: string;
+  warehouse_id: string;
+  warehouse_name: string;
+  required_qty: string;
+  issued_qty: string;
+  available_qty: string;
+  shortage_qty: string;
+  work_order_count: number;
+}
+
 export interface PaginatedResult<T> {
   items: T[];
   total: number;

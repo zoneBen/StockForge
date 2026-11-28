@@ -45,6 +45,13 @@ class AppScaffold extends ConsumerWidget {
       anyPermission: Perm.financeView,
     ),
     _NavItem(
+      path: '/manufacturing/work-orders',
+      label: '生产',
+      icon: Icons.precision_manufacturing_outlined,
+      selectedIcon: Icons.precision_manufacturing,
+      anyPermission: <String>[Perm.manufacturingWorkOrderView],
+    ),
+    _NavItem(
       path: '/masterdata',
       label: '主数据',
       icon: Icons.dataset_outlined,
@@ -85,11 +92,14 @@ class AppScaffold extends ConsumerWidget {
         ? '?'
         : String.fromCharCodes(session.displayName.runes.take(1));
     final showBack =
-        location.startsWith('/documents/') || _isFinanceDetail(location);
+        location.startsWith('/documents/') ||
+        _isFinanceDetail(location) ||
+        _isManufacturingDetail(location);
     final documentCode = _documentCodeFor(location);
     final documentSpec = DocumentTypes.tryOf(documentCode);
     final title =
         documentSpec?.label ??
+        _manufacturingTitleFor(location) ??
         _financeTitleFor(location) ??
         (items.isEmpty ? 'StockForge' : items[index].label);
 
@@ -105,6 +115,8 @@ class AppScaffold extends ConsumerWidget {
                     context.go('/finance/accounts');
                   } else if (location.startsWith('/finance/payments')) {
                     context.go('/finance/payments');
+                  } else if (location.startsWith('/manufacturing/')) {
+                    context.go('/manufacturing/work-orders');
                   } else {
                     context.go('/documents');
                   }
@@ -182,6 +194,16 @@ String? _documentCodeFor(String location) {
   if (parts.length >= 2 && parts.first == 'documents') {
     return parts[1].toUpperCase();
   }
+  return null;
+}
+
+bool _isManufacturingDetail(String location) {
+  return RegExp(r'^/manufacturing/work-orders/[^/]+$').hasMatch(location);
+}
+
+String? _manufacturingTitleFor(String location) {
+  if (location.startsWith('/manufacturing/work-orders/')) return '工作单详情';
+  if (location.startsWith('/manufacturing/work-orders')) return '工作单';
   return null;
 }
 
