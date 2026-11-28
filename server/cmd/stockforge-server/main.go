@@ -26,6 +26,7 @@ import (
 	"stockforge/server/internal/modules/identity"
 	"stockforge/server/internal/modules/inventory"
 	"stockforge/server/internal/modules/masterdata"
+	"stockforge/server/internal/modules/printing"
 	"stockforge/server/internal/modules/purchasing"
 )
 
@@ -155,6 +156,30 @@ func run(args []string) error {
 		clock.System{},
 	)
 
+	if err := printing.Seed(rootCtx, db, ids, logger); err != nil {
+		return err
+	}
+	printRenderer := printing.NewChromeRenderer(printing.RendererConfig{
+		BrowserPath: cfg.Print.BrowserPath,
+		CacheDir:    cfg.Print.CacheDir,
+		Timeout:     time.Duration(cfg.Print.TimeoutSeconds) * time.Second,
+		Enabled:     cfg.Print.Enabled,
+	}, logger)
+	if printRenderer.Available() {
+		logger.Info("pdf renderer ready", "browser", printRenderer.BrowserPath(), "cache_dir", cfg.Print.CacheDir)
+	} else {
+		logger.Warn("pdf renderer unavailable; printing will return 503",
+			"enabled", cfg.Print.Enabled, "browser_path", cfg.Print.BrowserPath)
+	}
+	printingService := printing.NewService(
+		printing.NewStore(db, ids, clock.System{}),
+		purchasingService,
+		masterDataService,
+		printRenderer,
+		clock.System{},
+		logger,
+	)
+
 	a := app.Build(app.Options{
 		Config:            cfg,
 		Logger:            logger,
@@ -166,6 +191,7 @@ func run(args []string) error {
 		Inventory:         inventoryService,
 		Purchasing:        purchasingService,
 		Finance:           financeService,
+		Printing:          printingService,
 		ServerVersion:     cfg.App.ServerVersion,
 		MinClientVersions: cfg.App.MinClientVersions,
 	})

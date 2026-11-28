@@ -1,0 +1,282 @@
+package printing
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"stockforge/server/internal/core/authx"
+	"stockforge/server/internal/modules/masterdata"
+	"stockforge/server/internal/modules/purchasing"
+)
+
+func baseModel(blocks ...Block) TemplateModel {
+	return TemplateModel{
+		SchemaVersion: SchemaVersion,
+		Page: PageSpec{
+			Size: "A4", Orientation: "PORTRAIT",
+			Margin: Margin{Top: 18, Right: 15, Bottom: 18, Left: 15},
+		},
+		Theme: ThemeSpec{
+			FontFamily: `"Noto Sans CJK SC", sans-serif`,
+			FontSize:   10.5, LineHeight: 1.5, Color: "#1f2328", AccentColor: "#1a5fb4",
+		},
+		Blocks: blocks,
+	}
+}
+
+func TestRenderEscapesLiteralAndVariableHTML(t *testing.T) {
+	model := baseModel(Block{
+		Type:    BlockText,
+		Content: `<script>alert(1)</script> {{partner.name}}`,
+	})
+	out, err := RenderHTML(&model, map[string]any{
+		"partner": map[string]any{"name": `<b>Alice</b>`},
+	})
+	if err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	if strings.Contains(out, "<script>") {
+		t.Fatalf("literal script tag was not escaped:\n%s", out)
+	}
+	if strings.Contains(out, "<b>Alice</b>") {
+		t.Fatalf("variable HTML was not escaped:\n%s", out)
+	}
+	if !strings.Contains(out, "&lt;script&gt;") || !strings.Contains(out, "&lt;b&gt;Alice&lt;/b&gt;") {
+		t.Fatalf("expected escaped text, got:\n%s", out)
+	}
+}
+
+func TestRenderRejectsMissingVariable(t *testing.T) {
+	model := baseModel(Block{Type: BlockText, Content: "电话：{{partner.phone}}"})
+	if _, err := RenderHTML(&model, map[string]any{"partner": map[string]any{}}); err == nil {
+		t.Fatal("missing variable was accepted")
+	} else if !strings.Contains(err.Error(), "missing") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// A known variable with a default filter is allowed to be absent.
+	model = baseModel(Block{Type: BlockText, Content: "电话：{{partner.phone | default(\"-\")}}"})
+	out, err := RenderHTML(&model, map[string]any{"partner": map[string]any{}})
+	if err != nil {
+		t.Fatalf("default filter render: %v", err)
+	}
+	if !strings.Contains(out, "电话：-") {
+		t.Fatalf("default filter output = %s", out)
+	}
+}
+
+func TestModelValidation(t *testing.T) {
+	tests := []struct {
+		name  string
+		model TemplateModel
+		want  string
+	}{
+		{
+			name: "schema",
+			model: func() TemplateModel {
+				m := baseModel(Block{Type: BlockText, Content: "x"})
+				m.SchemaVersion = 2
+				return m
+			}(),
+			want: "schema_version",
+		},
+		{
+			name:  "unknown block",
+			model: baseModel(Block{Type: "iframe"}),
+			want:  "unsupported block type",
+		},
+		{
+			name:  "unknown variable",
+			model: baseModel(Block{Type: BlockText, Content: "{{partner.nope}}"}),
+			want:  "unknown template variable",
+		},
+		{
+			name:  "unknown filter",
+			model: baseModel(Block{Type: BlockText, Content: "{{document.no | raw}}"}),
+			want:  "unknown template filter",
+		},
+		{
+			name:  "arbitrary image path",
+			model: baseModel(Block{Type: BlockImage, Source: "/etc/passwd"}),
+			want:  "image source",
+		},
+		{
+			name: "unknown table field",
+			model: baseModel(Block{
+				Type: BlockTable, Source: "document.lines",
+				Columns: []Column{{Field: "cost_price", Title: "成本"}},
+			}),
+			want: "unknown table field",
+		},
+		{
+			name: "bad page size",
+			model: func() TemplateModel {
+				m := baseModel(Block{Type: BlockText, Content: "x"})
+				m.Page.Size = "A9"
+				return m
+			}(),
+			want: "page.size",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.model.Validate()
+			if err == nil {
+				t.Fatalf("expected validation error containing %q", tt.want)
+			}
+			if !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("error = %v, want substring %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestBuiltinTemplatesValidateAndRender(t *testing.T) {
+	company := CompanyProfile{Name: "测试制造有限公司", Address: "测试市", Phone: "010-00000000", TaxNo: "TAX-1"}
+	data := SampleData(company, "张三", purchasing.DocTypeSalesDelivery, time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC))
+	for _, builtin := range builtinTemplates() {
+		model := builtin.model
+		if err := model.Validate(); err != nil {
+			t.Fatalf("%s does not validate: %v", builtin.code, err)
+		}
+		sample := data
+		if builtin.docType == purchasing.DocTypePurchaseReceipt {
+			sample = SampleData(company, "张三", builtin.docType, time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC))
+		}
+		out, err := RenderHTML(&model, sample)
+		if err != nil {
+			t.Fatalf("%s render: %v", builtin.code, err)
+		}
+		if !strings.Contains(out, "金属书签") {
+			t.Fatalf("%s did not render sample lines", builtin.code)
+		}
+	}
+}
+
+func warehouseCaps() *authx.Capabilities {
+	return &authx.Capabilities{
+		UserID: 2, TenantID: 1, DisplayName: "仓库管理员",
+		Permissions: []string{
+			"printing.template.view", "printing.print.execute",
+			"sales.sales_delivery.view",
+		},
+		FieldPolicies: map[string]map[string]string{
+			"sales.sales_delivery": {
+				"unit_price":   "MASKED",
+				"amount":       "MASKED",
+				"total_amount": "MASKED",
+				"debt_amount":  "MASKED",
+			},
+		},
+	}
+}
+
+func maskingDocData(t *testing.T) map[string]any {
+	t.Helper()
+	doc := &purchasing.DocumentDTO{
+		DocumentSummaryDTO: purchasing.DocumentSummaryDTO{
+			ID: "10", DocNo: "XSCK-202611-00001", DocType: purchasing.DocTypeSalesDelivery,
+			DocDate: "2026-11-28", Status: purchasing.StatusApproved,
+			TotalQty: "10.000000", TotalAmount: "150.0000", DebtAmount: "150.0000",
+			Partner:   &purchasing.PartnerRef{ID: "20", Name: "示例客户"},
+			Warehouse: &purchasing.WarehouseRef{ID: "1", Name: "主仓"},
+		},
+		Lines: []purchasing.LineDTO{{
+			LineNo: 1, ProductCode: "FIN-001", ProductName: "金属书签", UnitName: "片",
+			Quantity: "10.000000", UnitPrice: "15.000000", Amount: "150.0000",
+			FulfilledQuantity: "0.000000", ReturnedQuantity: "0.000000",
+		}},
+	}
+	partner := &masterdata.PartnerDTO{Name: "示例客户", Code: "CUS-1", PartnerType: masterdata.PartnerCustomer}
+	return buildPrintData(CompanyProfile{Name: "测试公司"}, partner, doc, "仓库管理员",
+		PageInfo{Current: 1, Total: 1}, time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC))
+}
+
+func TestMaskingRemovesPricesFromHTML(t *testing.T) {
+	model := baseModel(
+		Block{Type: BlockText, Content: "合计：{{document.total_amount | money}}"},
+		Block{Type: BlockText, Content: "大写：{{document.total_amount | amount_cn}}"},
+		Block{
+			Type: BlockTable, Source: "document.lines",
+			Columns: []Column{
+				{Field: "product_name", Title: "商品"},
+				{Field: "unit_price", Title: "单价", Format: "money"},
+				{Field: "amount", Title: "金额", Format: "money"},
+			},
+		},
+	)
+	admin := &authx.Capabilities{UserID: 1, TenantID: 1}
+	adminData := maskingDocData(t)
+	outAdmin, err := RenderHTML(&model, adminData)
+	if err != nil {
+		t.Fatalf("admin render: %v", err)
+	}
+	if !strings.Contains(outAdmin, "150.00") || !strings.Contains(outAdmin, "15.00") {
+		t.Fatalf("admin output should contain prices:\n%s", outAdmin)
+	}
+
+	caps := warehouseCaps()
+	whData := maskingDocData(t)
+	ApplyMasking(whData, caps, "sales.sales_delivery")
+	outWh, err := RenderHTML(&model, whData)
+	if err != nil {
+		t.Fatalf("warehouse render: %v", err)
+	}
+	for _, leak := range []string{"150.00", "15.00", "150.0000", "15.000000", "壹佰伍拾元"} {
+		if strings.Contains(outWh, leak) {
+			t.Fatalf("warehouse output leaked %q:\n%s", leak, outWh)
+		}
+	}
+	if !strings.Contains(outWh, MaskedText) {
+		t.Fatalf("warehouse output should show the mask:\n%s", outWh)
+	}
+	if MaskingFingerprint(caps, "sales.sales_delivery") == MaskingFingerprint(admin, "sales.sales_delivery") {
+		t.Fatal("masking fingerprint must differ between admin and warehouse")
+	}
+}
+
+func TestApplyMaskingSetsSentinels(t *testing.T) {
+	data := maskingDocData(t)
+	ApplyMasking(data, warehouseCaps(), "sales.sales_delivery")
+	doc := data["document"].(map[string]any)
+	if !isMasked(doc["total_amount"]) || !isMasked(doc["debt_amount"]) {
+		t.Fatalf("document amounts not masked: %#v", doc)
+	}
+	lines := doc["lines"].([]map[string]any)
+	if !isMasked(lines[0]["unit_price"]) || !isMasked(lines[0]["amount"]) {
+		t.Fatalf("line amounts not masked: %#v", lines[0])
+	}
+	if isMasked(lines[0]["product_name"]) { // product name is not sensitive
+		t.Fatal("product_name must not be masked")
+	}
+}
+
+func TestTableRenderFormatsAndEscapes(t *testing.T) {
+	model := baseModel(Block{
+		Type: BlockTable, Source: "document.lines", HeaderRepeat: true,
+		Columns: []Column{
+			{Field: "product_name", Title: "商品"},
+			{Field: "quantity", Title: "数量", Align: "right"},
+			{Field: "amount", Title: "金额", Align: "right", Format: "money"},
+		},
+	})
+	data := map[string]any{
+		"document": map[string]any{
+			"lines": []map[string]any{{
+				"product_name": `<b>书签</b>`,
+				"quantity":     "2.000000",
+				"amount":       "31.5000",
+			}},
+		},
+	}
+	out, err := RenderHTML(&model, data)
+	if err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	if strings.Contains(out, "<b>书签</b>") {
+		t.Fatalf("table cell was not escaped:\n%s", out)
+	}
+	if !strings.Contains(out, "31.50") {
+		t.Fatalf("money format missing:\n%s", out)
+	}
+}

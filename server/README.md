@@ -4,8 +4,9 @@ StockForge ERP server: chi + huma v2, MySQL 8, goose migrations, Argon2id +
 JWT auth, the unified response envelope, data scopes, field masking and the
 M1/M2-A/M2-B vertical slice: master data, purchase receipt/return, sales
 order/delivery/return, transfer, stocktake, real inventory posting, finance
-accounts, receipts/payments/fund transfers, AR/AP and aging. The structure
-follows `docs/08` and `docs/09`.
+accounts, receipts/payments/fund transfers, AR/AP and aging, plus the M2-C
+HTML-template -> headless Chromium -> PDF printing pipeline, bindings and print
+log. The structure follows `docs/08` and `docs/09`.
 
 > M1 implemented `masterdata`, `inventory` (posting + queries) and
 > `purchasing` (PURCHASE_RECEIPT). M2-A extends the shared
@@ -13,8 +14,10 @@ follows `docs/08` and `docs/09`.
 > `PURCHASE_RETURN`, `TRANSFER`, `STOCKTAKE_ENTRY`, `STOCKTAKE_ADJUST` (plus
 > the metadata-only `OTHER_IN`/`OTHER_OUT`). M2-B adds the `finance` module:
 > accounts, receipts, payments, fund transfers, allocation to AR/AP bills,
-> account ledger and aging. Manufacturing and printing remain future
-> milestones.
+> account ledger and aging. M2-C adds the `printing` module: the structured
+> `TemplateModel`, built-in sales order / delivery / purchase receipt layouts,
+> field-policy-safe print contexts, Chrome PDF rendering, caching, bindings and
+> `doc_print_log`. Manufacturing and contracts remain future milestones.
 
 ## Requirements
 
@@ -37,10 +40,11 @@ server/
 │   ├── modules/inventory/           posting (moving average, transfer, stocktake) + queries
 │   ├── modules/purchasing/          shared document lifecycle for all M2-A doc types
 │   ├── modules/finance/             accounts, receipts/payments/transfers, AR/AP, aging
+│   ├── modules/printing/            TemplateModel, HTML renderer, Chrome PDF, bindings, logs
 │   ├── demo/                        idempotent demo seed (--seed-demo)
 │   └── app/                        chi + huma wiring and middleware
 ├── db/
-│   ├── migrations/                 embedded goose migrations (00001-00005)
+│   ├── migrations/                 embedded goose migrations (00001-00006)
 │   └── queries/identity/*.sql      sqlc sources (generation not run yet)
 ├── api/openapi.json                generated snapshot (committed)
 ├── sqlc.yaml
@@ -70,6 +74,10 @@ Useful environment overrides:
 | `STOCKFORGE_AUTH_REFRESH_TTL_DAYS` | default 14 |
 | `STOCKFORGE_LOG_LEVEL` | `debug` / `info` / `warn` / `error` |
 | `STOCKFORGE_IDGEN_NODE` | Snowflake node 0-1023, default 1 |
+| `STOCKFORGE_PRINT_BROWSER_PATH` | Chrome/Edge executable; empty auto-detects common Windows/macOS/Linux paths |
+| `STOCKFORGE_PRINT_CACHE_DIR` | PDF cache directory, default `./data/pdf-cache` |
+| `STOCKFORGE_PRINT_TIMEOUT_SECONDS` | per-render Chrome timeout, default 15 |
+| `STOCKFORGE_PRINT_ENABLED` | `false` disables rendering and returns 503 |
 
 `--dump-openapi` only requires `server.bind` and a valid `idgen.node`, so it
 works without a database or JWT secret.
@@ -124,6 +132,14 @@ when users exist). It upserts:
   `wholesale_price`, `min_price`, `avg_cost`, `stock_amount`, `unit_cost`,
   `unit_price`, `amount`, `total_amount`, `discount_amount`, `tax_amount`
   (`gross_profit` is hidden)
+- for `warehouse`: `printing.template.view` + `printing.print.execute` (but
+  **not** `printing.template.edit`), so delivery/receipt documents can be
+  printed with prices masked
+- printing also seeds (idempotently) `BUILTIN_SALES_ORDER`,
+  `BUILTIN_SALES_DELIVERY` and `BUILTIN_PURCHASE_RECEIPT` (A4, company header,
+  partner block, line table, RMB uppercase total, signature, page number),
+  their version 1 snapshots and default bindings. Existing template codes are
+  never overwritten.
 
 `--seed-demo` additionally creates (only when missing):
 
@@ -156,6 +172,10 @@ when users exist). It upserts:
 - `00005_m2b_finance_indexes.sql` adds finance/AR-AP lookup indexes on
   `fin_payment`, `fin_payment_allocation` and `biz_document`. It does not
   change column semantics; rollback is a documented compensating script.
+- `00006_m2c_printing.sql` creates `doc_template`, `doc_template_version`,
+  `doc_template_binding` and `doc_print_log` (docs/05 §8) with doc-type/status,
+  default-template, binding and print-log lookup indexes. Rollback drops the
+  four tables in child-first order (documented in the migration header).
 - Migrations are forward-only. Add a new timestamped file (`00002_...sql`)
   instead of editing an applied migration; ship a compensating script for
   rollbacks.
@@ -215,6 +235,13 @@ Implemented endpoints:
 | POST | `/api/v1/payments/{id}/void` | `finance.payment.void` |
 | GET | `/api/v1/ar-ap?type=AR\|AP&...` | `finance.ar_ap.view` |
 | GET | `/api/v1/ar-ap/aging?type=AR\|AP&as_of=&partner_id=` | `finance.ar_ap.view` |
+| GET, POST | `/api/v1/print/templates?doc_type=` | `printing.template.view` / `.edit` |
+| GET, PUT | `/api/v1/print/templates/{id}` | `printing.template.view` / `.edit` |
+| POST | `/api/v1/print/templates/{id}/preview` | `printing.template.view` (plus the doc-type `.view`) |
+| GET, POST | `/api/v1/print/bindings?doc_type=` | `printing.template.view` / `.edit` |
+| PUT, DELETE | `/api/v1/print/bindings/{id}` | `printing.template.edit` |
+| POST | `/api/v1/print/render` | `printing.print.execute` (plus the doc-type `.view`) |
+| GET | `/api/v1/print/logs?doc_type=&doc_id=&page=&page_size=` | `printing.template.view` |
 
 - Bearer access tokens live 30 minutes; refresh tokens live 14 days and rotate
   on every refresh. Only SHA-256 token hashes are stored.
@@ -303,6 +330,52 @@ Implemented endpoints:
 - The account ledger lists approved payments touching the account, including
   both transfer legs; it does not show the opening `initial_amount` row.
 
+### Printing (M2-C)
+
+Pipeline: load `doc_template_version` model -> build an already-masked print
+context from `purchasing.Service.Get` (data scope enforced) + company profile +
+partner + user -> `TemplateModel` -> escaped HTML -> headless Chrome/Edge ->
+PDF cache -> `doc_print_log`.
+
+- `TemplateModel` (`schema_version: 1`) supports `header`/`body`/`footer`
+  containers and `text`, `image`, `row`, `column`, `spacer`, `divider`,
+  `table`, `signature`, `page_number`, `watermark`, `page_break` blocks.
+  Page size/orientation/margins and theme font/size/colour are validated.
+- Text blocks are split into escaped literal text plus `{{path | filter}}`
+  expressions, then rendered by `html/template`. Filters: `money`, `money4`,
+  `amount_cn`, `date`, `datetime`, `upper`, `default`, `mask`. Unknown
+  variables/filters and missing values without `default`/`mask` fail with a
+  readable error; variables can only come from the server-side registry.
+- Images must be `data:image/{png,jpeg,gif,webp};base64,...` or a registered
+  variable resolving to one; file paths/network URLs/scripts are rejected.
+  Chrome runs with `--headless=new --disable-gpu --no-sandbox
+  --no-pdf-header-footer --disable-javascript --disable-background-networking`
+  and a per-render `--user-data-dir`; paths are passed as argv (no shell).
+- Field policies are applied **before** rendering. MASKED/HIDDEN header
+  amounts (`total_amount`, `discount_amount`, `tax_amount`, `debt_amount`,
+  `paid_amount`) and line prices/costs become `***`; `amount_cn`/`money`
+  receive the masked sentinel and cannot reconstruct a price. The PDF cache key
+  includes `tenant + template id + version + document id + updated_at +
+  masking fingerprint`, so warehouse and administrator PDFs never collide.
+- No browser/disabled renderer -> HTTP 503 `PRINT_RENDERER_UNAVAILABLE`. Other
+  browser failures are logged as `FAILED` in `doc_print_log` and return a 500
+  without a partial PDF. Successful and failed attempts are both logged
+  (user, template/version, doc, copies, result, error, device).
+- `POST /api/v1/print/render` returns the M2 base64 PDF envelope
+  (`file_name`, `content_type`, `sha256`, `size_bytes`, `pdf_base64`,
+  `template_id`, `template_version`, `cached`) with a 25 MiB cap.
+  `POST /api/v1/print/templates/{id}/preview` returns HTML (`format=html`,
+  default) or PDF (`format=pdf`) for sample or current-document data.
+- Built-in templates are seeded for `SALES_ORDER`, `SALES_DELIVERY` and
+  `PURCHASE_RECEIPT`. The sample PDFs used for M2 acceptance live in
+  `output/M2/pdf/{sales-order,delivery-note,purchase-receipt}-SAMPLE.pdf`.
+- Page numbering uses a fixed footer driven by the model's `page_number` block.
+  Chromium CLI has no page-count/header-footer template when
+  `--no-pdf-header-footer` is used, so the footer renders `page.current` only
+  (the total remains `1` in the model context). Enabling Chrome's own
+  header/footer template (which needs the DevTools print API) is a future
+  enhancement.
+
 ## Regenerate OpenAPI
 
 ```bash
@@ -368,7 +441,20 @@ export STOCKFORGE_TEST_DSN='stockforge:stockforge_dev@tcp(127.0.0.1:3307)/stockf
 go test -race ./internal/modules/purchasing -run 'TestPurchaseReceiptLifecycle|TestM2DocumentLifecycle' -v
 go test -race ./internal/modules/finance -run TestFinanceLifecycle -v
 go test -race ./internal/app -run TestWarehouseMetadataAndChineseSearchIntegration -v
+go test -race ./internal/modules/printing -run 'TestPrintPipelineIntegration|TestChromeRendererSmoke' -v
 ```
+
+The printing tests also need Chrome/Edge. They auto-detect it, or use
+`STOCKFORGE_PRINT_BROWSER_PATH`. Set
+`STOCKFORGE_M2C_PDF_DIR=/abs/path/to/output/M2/pdf` to write the three sample
+PDFs while the integration test runs. Without a browser the PDF tests skip with
+a clear message.
+
+`TestPrintPipelineIntegration` seeds the built-ins, creates a purchase receipt /
+sales order / delivery, renders all three (checks `%PDF`, >10 KB and the
+`doc_print_log` rows), verifies the second render is a cache hit, and asserts a
+warehouse-role preview/PDF contains no prices and does not reuse the
+administrator's PDF hash.
 
 `TestM2DocumentLifecycle` applies migrations, creates unique master data and
 runs: purchase receipt 20 @ 10 -> sales order 10 -> delivery 4 (partial) ->
@@ -387,7 +473,7 @@ lists/totals, aging, partner/account data scopes, account ledger and audit
 rows. It also asserts the seeded warehouse role has zero `finance.*`
 permissions.
 
-## Known M2-A/M2-B limitations / next steps
+## Known M2-A/M2-B/M2-C limitations / next steps
 
 - No `COMPLETED` status transition for orders: fulfillment is tracked in
   `fulfillment_status`, the order stays `APPROVED`.
@@ -417,3 +503,18 @@ permissions.
 - Multi-currency, exchange gains/losses, fees, invoices/tax reporting,
   reconciliation statements, prepayment application and bank import are out
   of M2-B scope.
+- M2-C prints only the three built-in document types; transfer/stocktake/
+  return/other templates can be created through the API but no built-in layout
+  is seeded yet.
+- Page total/headers use a fixed HTML footer because the required
+  `--no-pdf-header-footer` Chromium CLI mode exposes no page-count template.
+  `page.total` stays `1`; true `N / M` numbering needs the Chrome DevTools
+  print API.
+- Logo/seal/signature file storage is not implemented, so `company.logo`,
+  `company.seal` and `partner.seal` resolve to empty; the image/signature
+  blocks and data-URI validation are ready for a future file service.
+- Template CRUD and bindings do not write `sys_audit_log` rows; print attempts
+  (including failures) are recorded in `doc_print_log` instead.
+- PDF page count is not parsed back from the generated file (`page_count` is
+  null); batch printing/merging, QR/barcode blocks and the visual designer are
+  out of M2-C scope.

@@ -1,0 +1,208 @@
+package printing
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"log/slog"
+
+	"stockforge/server/internal/core/clock"
+	"stockforge/server/internal/core/idgen"
+	"stockforge/server/internal/modules/identity"
+	"stockforge/server/internal/modules/purchasing"
+)
+
+// Built-in template codes. Seeding is idempotent: an existing code is never
+// overwritten, so user edits survive server restarts.
+const (
+	BuiltinSalesOrderCode      = "BUILTIN_SALES_ORDER"
+	BuiltinSalesDeliveryCode   = "BUILTIN_SALES_DELIVERY"
+	BuiltinPurchaseReceiptCode = "BUILTIN_PURCHASE_RECEIPT"
+)
+
+// Seed installs the three M2-C built-in templates, their version 1 snapshots
+// and a default binding for each document type.
+func Seed(ctx context.Context, db *sql.DB, ids *idgen.Generator, logger *slog.Logger) error {
+	if db == nil || ids == nil {
+		return fmt.Errorf("printing seed: database or id generator is nil")
+	}
+	store := NewStore(db, ids, clock.System{})
+	created := 0
+	for _, builtin := range builtinTemplates() {
+		existing, err := store.GetTemplateByCode(ctx, identity.TenantID, builtin.code)
+		if err == nil {
+			if existing.IsDefault {
+				if _, berr := store.ResolveDefaultBinding(ctx, identity.TenantID, builtin.docType); errors.Is(berr, ErrNotFound) {
+					binding := &Binding{
+						TenantID:   identity.TenantID,
+						TemplateID: existing.ID,
+						DocType:    builtin.docType,
+						Priority:   100,
+						IsDefault:  true,
+					}
+					if err := store.InsertBinding(ctx, binding); err != nil {
+						return fmt.Errorf("printing seed: repair binding %s: %w", builtin.code, err)
+					}
+				}
+			}
+			continue
+		}
+		if !errors.Is(err, ErrNotFound) {
+			return fmt.Errorf("printing seed: load %s: %w", builtin.code, err)
+		}
+
+		isDefault := true
+		if _, derr := store.DefaultTemplate(ctx, identity.TenantID, builtin.docType); derr == nil {
+			isDefault = false
+		} else if !errors.Is(derr, ErrNotFound) {
+			return fmt.Errorf("printing seed: default template %s: %w", builtin.docType, derr)
+		}
+		model := builtin.model
+		if err := model.Validate(); err != nil {
+			return fmt.Errorf("printing seed: builtin %s invalid: %w", builtin.code, err)
+		}
+		t := &Template{
+			ID:             ids.Next(),
+			TenantID:       identity.TenantID,
+			Code:           builtin.code,
+			Name:           builtin.name,
+			DocType:        builtin.docType,
+			Engine:         EngineHTML,
+			Model:          model,
+			PageSize:       model.Page.Size,
+			Orientation:    model.Page.Orientation,
+			Status:         StatusActive,
+			CurrentVersion: 1,
+			IsDefault:      isDefault,
+			CreatedBy:      0,
+		}
+		if err := store.InsertTemplate(ctx, t); err != nil {
+			return fmt.Errorf("printing seed: insert %s: %w", builtin.code, err)
+		}
+		created++
+	}
+	if logger != nil {
+		logger.Info("seeded printing templates",
+			slog.Int("created", created),
+			slog.Int("builtins", len(builtinTemplates())))
+	}
+	return nil
+}
+
+type builtinTemplate struct {
+	code    string
+	name    string
+	docType string
+	model   TemplateModel
+}
+
+func builtinTemplates() []builtinTemplate {
+	return []builtinTemplate{
+		{BuiltinSalesOrderCode, "销售订单（内置）", purchasing.DocTypeSalesOrder, businessModel("销售订单")},
+		{BuiltinSalesDeliveryCode, "送货单（内置）", purchasing.DocTypeSalesDelivery, businessModel("送货单")},
+		{BuiltinPurchaseReceiptCode, "采购入库单（内置）", purchasing.DocTypePurchaseReceipt, businessModel("采购入库单")},
+	}
+}
+
+// businessModel is the shared A4 document layout: company header, partner
+// block, line table, RMB uppercase total, signature and page number.
+func businessModel(title string) TemplateModel {
+	return TemplateModel{
+		SchemaVersion: SchemaVersion,
+		Page: PageSpec{
+			Size:        "A4",
+			Orientation: "PORTRAIT",
+			Margin:      Margin{Top: 18, Right: 15, Bottom: 18, Left: 15},
+		},
+		Theme: ThemeSpec{
+			FontFamily:  `"Noto Sans CJK SC", "Microsoft YaHei", "Source Han Sans SC", sans-serif`,
+			FontSize:    10.5,
+			LineHeight:  1.5,
+			Color:       "#1f2328",
+			AccentColor: "#1a5fb4",
+		},
+		Blocks: []Block{
+			{
+				Type: BlockHeader,
+				Blocks: []Block{
+					{
+						Type: BlockRow,
+						Columns: []Column{
+							{Width: "16%", Blocks: []Block{{
+								Type: BlockImage, Source: "company.logo", Width: 56, Height: 56, Fit: "contain",
+							}}},
+							{Width: "84%", Blocks: []Block{
+								textBlock("{{company.name}}", &TextStyle{FontSize: 16, Bold: true}),
+								textBlock("地址：{{company.address | default(\"-\")}}　电话：{{company.phone | default(\"-\")}}", nil),
+								textBlock("税号：{{company.tax_no | default(\"-\")}}　开户行：{{company.bank_name | default(\"-\")}} {{company.bank_account | default(\"-\")}}", nil),
+							}},
+						},
+					},
+					{Type: BlockDivider, Thickness: 1, Color: "#1f2328"},
+				},
+			},
+			{
+				Type: BlockBody,
+				Blocks: []Block{
+					textBlock(title, &TextStyle{FontSize: 20, Bold: true, Align: "center"}),
+					{Type: BlockSpacer, Height: 2},
+					{
+						Type:  BlockRow,
+						Align: "justify",
+						Columns: []Column{
+							{Width: "55%", Blocks: []Block{textBlock("单据编号：{{document.no}}", nil)}},
+							{Width: "45%", Blocks: []Block{textBlock("单据日期：{{document.doc_date | date}}", &TextStyle{Align: "right"})}},
+						},
+					},
+					textBlock("往来单位：{{partner.name}}　　联系人：{{partner.contact | default(\"-\")}}　　电话：{{partner.phone | default(\"-\")}}", nil),
+					textBlock("地址：{{partner.address | default(\"-\")}}　　仓库：{{document.warehouse_name | default(\"-\")}}", nil),
+					textBlock("源单号：{{document.source_doc_no | default(\"-\")}}　　状态：{{document.status_name}}", nil),
+					{Type: BlockSpacer, Height: 4},
+					{
+						Type:         BlockTable,
+						Source:       "document.lines",
+						HeaderRepeat: true,
+						Columns: []Column{
+							{Field: "line_no", Title: "序号", Width: "6%", Align: "center"},
+							{Field: "product_name", Title: "商品名称", Width: "24%"},
+							{Field: "spec", Title: "规格型号", Width: "18%"},
+							{Field: "quantity", Title: "数量", Width: "10%", Align: "right"},
+							{Field: "unit_name", Title: "单位", Width: "8%", Align: "center"},
+							{Field: "unit_price", Title: "单价", Width: "16%", Align: "right", Format: "money"},
+							{Field: "amount", Title: "金额", Width: "18%", Align: "right", Format: "money"},
+						},
+					},
+					{Type: BlockSpacer, Height: 4},
+					{
+						Type:  BlockRow,
+						Align: "justify",
+						Columns: []Column{
+							{Width: "66%", Blocks: []Block{textBlock("合计金额（大写）：{{document.total_amount | amount_cn}}", nil)}},
+							{Width: "34%", Blocks: []Block{textBlock("￥{{document.total_amount | money}}", &TextStyle{Bold: true, Align: "right"})}},
+						},
+					},
+					{Type: BlockSpacer, Height: 4},
+					textBlock("备注：{{document.remark | default(\"-\")}}", nil),
+					{Type: BlockSpacer, Height: 14},
+					{
+						Type:   BlockSignature,
+						Height: 80,
+						Left:   &SignatureSlot{Label: "客户签收：", Image: "partner.seal"},
+						Right:  &SignatureSlot{Label: "制单：{{user.display_name}}", Image: "company.seal"},
+					},
+				},
+			},
+			{
+				Type: BlockFooter,
+				Blocks: []Block{
+					{Type: BlockPageNumber, Format: "第 {{page.current}} 页"},
+				},
+			},
+		},
+	}
+}
+
+func textBlock(content string, style *TextStyle) Block {
+	return Block{Type: BlockText, Content: content, Style: style}
+}

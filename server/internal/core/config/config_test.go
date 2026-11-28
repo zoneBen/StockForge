@@ -46,6 +46,37 @@ func TestYAMLAndEnvOverrides(t *testing.T) {
 	}
 }
 
+func TestPrintDefaultsAndEnvOverrides(t *testing.T) {
+	cfg := Default()
+	if !cfg.Print.Enabled || cfg.Print.CacheDir != "./data/pdf-cache" || cfg.Print.TimeoutSeconds != 15 {
+		t.Fatalf("unexpected print defaults: %+v", cfg.Print)
+	}
+	if cfg.Print.BrowserPath != "" {
+		t.Fatalf("browser path should default to auto-detect, got %q", cfg.Print.BrowserPath)
+	}
+
+	t.Setenv("STOCKFORGE_PRINT_BROWSER_PATH", `C:\Program Files\Chrome\chrome.exe`)
+	t.Setenv("STOCKFORGE_PRINT_CACHE_DIR", `D:\cache\pdf`)
+	t.Setenv("STOCKFORGE_PRINT_TIMEOUT_SECONDS", "20")
+	t.Setenv("STOCKFORGE_PRINT_ENABLED", "false")
+	loaded, err := Load("")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if loaded.Print.BrowserPath != `C:\Program Files\Chrome\chrome.exe` ||
+		loaded.Print.CacheDir != `D:\cache\pdf` ||
+		loaded.Print.TimeoutSeconds != 20 ||
+		loaded.Print.Enabled {
+		t.Fatalf("print env overrides not applied: %+v", loaded.Print)
+	}
+
+	loaded.Database.DSN = "user:pass@tcp(127.0.0.1:3306)/stockforge?parseTime=true&loc=UTC"
+	loaded.Auth.JWTSecret = "0123456789abcdef0123456789abcdef"
+	if err := loaded.ValidateForServer(); err != nil {
+		t.Fatalf("disabled print config should not block startup: %v", err)
+	}
+}
+
 func TestServerValidation(t *testing.T) {
 	cfg := Default()
 	cfg.Database.DSN = "user:pass@tcp(127.0.0.1:3306)/stockforge?parseTime=true&loc=UTC"

@@ -37,3 +37,11 @@ app:
   min_client_versions:
     desktop: 0.1.0
     mobile: 0.1.0
+
+print:
+  # Empty means auto-detect Chrome/Edge in the usual install locations.
+  # Override with STOCKFORGE_PRINT_BROWSER_PATH on servers with a custom path.
+  browser_path: ""
+  cache_dir: ./data/pdf-cache
+  timeout_seconds: 15
+  enabled: true

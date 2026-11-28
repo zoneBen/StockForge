@@ -132,6 +132,10 @@ func Seed(ctx context.Context, db *sql.DB, ids *idgen.Generator, logger *slog.Lo
 		"inventory.stocktake.view",
 		"inventory.stocktake.create",
 		"inventory.stocktake.edit",
+		// M2-C: the warehouse role may print delivery/receipt documents with
+		// prices masked, but cannot edit templates (docs/05 §6, docs/08 §8).
+		"printing.template.view",
+		"printing.print.execute",
 	}
 	for _, code := range warehousePermissions {
 		if _, err := tx.ExecContext(ctx, `

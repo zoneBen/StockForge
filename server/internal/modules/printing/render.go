@@ -1,0 +1,456 @@
+package printing
+
+import (
+	"bytes"
+	"fmt"
+	"html"
+	"html/template"
+	"strconv"
+	"strings"
+)
+
+const maxDataImageBytes = 5 << 20 // 5 MiB
+
+// RenderHTML turns a validated TemplateModel and an already-masked print
+// context into a self-contained HTML document. It never emits user input as
+// raw HTML: literal text is escaped before html/template parses it, and all
+// variables go through html/template's contextual escaping.
+func RenderHTML(model *TemplateModel, data map[string]any) (string, error) {
+	if err := model.Validate(); err != nil {
+		return "", err
+	}
+	if data == nil {
+		data = map[string]any{}
+	}
+	var body strings.Builder
+	for i := range model.Blocks {
+		part, err := renderBlock(&model.Blocks[i], data, 0)
+		if err != nil {
+			return "", err
+		}
+		body.WriteString(part)
+	}
+
+	title := ""
+	if doc, ok := data["document"].(map[string]any); ok {
+		no, _ := doc["no"].(string)
+		name, _ := doc["doc_type_name"].(string)
+		title = strings.TrimSpace(name + " " + no)
+	}
+	if title == "" {
+		title = "StockForge 单据"
+	}
+
+	var out strings.Builder
+	out.WriteString("<!DOCTYPE html>\n<html lang=\"zh-CN\"><head><meta charset=\"utf-8\">\n")
+	out.WriteString("<title>")
+	out.WriteString(html.EscapeString(title))
+	out.WriteString("</title>\n<style>\n")
+	out.WriteString(printCSS(model))
+	out.WriteString("</style></head><body>\n")
+	out.WriteString(body.String())
+	out.WriteString("</body></html>\n")
+	return out.String(), nil
+}
+
+func printCSS(model *TemplateModel) string {
+	var b strings.Builder
+	size := strings.ToLower(model.Page.Size)
+	orient := strings.ToLower(model.Page.Orientation)
+	b.WriteString("@page { size: " + size + " " + orient + "; margin: ")
+	b.WriteString(mm(model.Page.Margin.Top) + " " + mm(model.Page.Margin.Right) + " " +
+		mm(model.Page.Margin.Bottom) + " " + mm(model.Page.Margin.Left) + "; }\n")
+	b.WriteString("*, *::before, *::after { box-sizing: border-box; }\n")
+	b.WriteString("html, body { margin: 0; padding: 0; }\n")
+	b.WriteString("body { font-family: " + model.Theme.FontFamily + "; font-size: ")
+	b.WriteString(pt(model.Theme.FontSize) + "; line-height: " + formatFloat(model.Theme.LineHeight) + "; color: " + model.Theme.Color + "; }\n")
+	b.WriteString(".sf-body { width: 100%; }\n")
+	b.WriteString(".sf-header { margin-bottom: 4mm; }\n")
+	b.WriteString(".sf-footer { margin-top: 4mm; }\n")
+	b.WriteString(".sf-row { display: flex; align-items: flex-start; }\n")
+	b.WriteString(".sf-column { min-width: 0; }\n")
+	b.WriteString(".sf-text { white-space: pre-wrap; word-break: break-word; }\n")
+	b.WriteString(".sf-divider { width: 100%; }\n")
+	b.WriteString(".sf-page-break { break-after: page; }\n")
+	b.WriteString(".sf-table { width: 100%; border-collapse: collapse; table-layout: fixed; }\n")
+	b.WriteString(".sf-table thead { display: table-header-group; }\n")
+	b.WriteString(".sf-table thead.sf-norepeat { display: table-row-group; }\n")
+	b.WriteString(".sf-table tr { break-inside: avoid; }\n")
+	b.WriteString(".sf-table th, .sf-table td { border: 0.5pt solid #8a8f98; padding: 1.2mm 1.5mm; vertical-align: top; word-break: break-word; }\n")
+	b.WriteString(".sf-table th { background: #f2f4f7; font-weight: 600; }\n")
+	b.WriteString(".sf-sign { display: flex; justify-content: space-between; align-items: flex-start; }\n")
+	b.WriteString(".sf-sign-side { width: 48%; }\n")
+	b.WriteString(".sf-sign-label { margin-bottom: 2mm; }\n")
+	b.WriteString(".sf-page-number { position: fixed; bottom: 0; left: 0; right: 0; text-align: center; font-size: 8pt; color: #555; }\n")
+	b.WriteString(".sf-watermark { position: fixed; top: 50%; left: 50%; font-size: 48pt; font-weight: 700; color: #000; pointer-events: none; z-index: 0; white-space: nowrap; }\n")
+	return b.String()
+}
+
+func renderBlock(b *Block, data map[string]any, depth int) (string, error) {
+	if depth > maxBlockDepth {
+		return "", fmt.Errorf("block nesting is too deep")
+	}
+	switch b.Type {
+	case BlockHeader, BlockBody, BlockFooter:
+		class := "sf-" + b.Type
+		var inner strings.Builder
+		for i := range b.Blocks {
+			part, err := renderBlock(&b.Blocks[i], data, depth+1)
+			if err != nil {
+				return "", err
+			}
+			inner.WriteString(part)
+		}
+		return "<div class=\"" + class + "\">" + inner.String() + "</div>\n", nil
+	case BlockText:
+		content, err := renderText(b.Content, data)
+		if err != nil {
+			return "", err
+		}
+		style := ""
+		if b.Style != nil {
+			var parts []string
+			if b.Style.FontSize > 0 {
+				parts = append(parts, "font-size:"+pt(b.Style.FontSize))
+			}
+			if b.Style.Bold {
+				parts = append(parts, "font-weight:700")
+			}
+			if b.Style.Italic {
+				parts = append(parts, "font-style:italic")
+			}
+			if b.Style.Align != "" {
+				parts = append(parts, "text-align:"+b.Style.Align)
+			}
+			if b.Style.Color != "" {
+				parts = append(parts, "color:"+b.Style.Color)
+			}
+			if len(parts) > 0 {
+				style = " style=\"" + strings.Join(parts, ";") + "\""
+			}
+		}
+		return "<div class=\"sf-text\"" + style + ">" + content + "</div>\n", nil
+	case BlockImage:
+		src, err := resolveImageSource(data, b.Source)
+		if err != nil {
+			return "", err
+		}
+		if src == "" {
+			return "", nil
+		}
+		if len(src) > maxDataImageBytes {
+			return "", fmt.Errorf("image data URI is larger than %d bytes", maxDataImageBytes)
+		}
+		var style []string
+		if b.Width > 0 {
+			style = append(style, "width:"+formatFloat(b.Width)+"px")
+		}
+		if b.Height > 0 {
+			style = append(style, "height:"+formatFloat(b.Height)+"px")
+		}
+		if b.Fit != "" {
+			style = append(style, "object-fit:"+b.Fit)
+		}
+		attr := ""
+		if len(style) > 0 {
+			attr = " style=\"" + strings.Join(style, ";") + "\""
+		}
+		return "<img src=\"" + html.EscapeString(src) + "\" alt=\"\"" + attr + ">\n", nil
+	case BlockRow:
+		justify := ""
+		switch b.Align {
+		case "center":
+			justify = "justify-content:center;"
+		case "right":
+			justify = "justify-content:flex-end;"
+		case "justify":
+			justify = "justify-content:space-between;"
+		}
+		var inner strings.Builder
+		for i := range b.Columns {
+			part, err := renderColumn(&b.Columns[i], data, depth+1)
+			if err != nil {
+				return "", err
+			}
+			inner.WriteString(part)
+		}
+		style := justify
+		if b.Gap > 0 {
+			style += "gap:" + mm(b.Gap) + ";"
+		}
+		styleAttr := ""
+		if style != "" {
+			styleAttr = " style=\"" + style + "\""
+		}
+		return "<div class=\"sf-row\"" + styleAttr + ">" + inner.String() + "</div>\n", nil
+	case BlockColumn:
+		return renderColumn(&Column{Width: b.WidthCSS, Blocks: b.Blocks}, data, depth+1)
+	case BlockSpacer:
+		height := b.Height
+		if height <= 0 {
+			height = 2
+		}
+		return "<div style=\"height:" + mm(height) + "\"></div>\n", nil
+	case BlockDivider:
+		color := b.Color
+		if color == "" {
+			color = modelColorDefault
+		}
+		thickness := b.Thickness
+		if thickness <= 0 {
+			thickness = 0.5
+		}
+		return "<div class=\"sf-divider\" style=\"border-top:" + formatFloat(thickness) + "pt solid " + color + "\"></div>\n", nil
+	case BlockTable:
+		return renderTable(b, data)
+	case BlockSignature:
+		return renderSignature(b, data)
+	case BlockPageNumber:
+		format := b.Format
+		if format == "" {
+			format = "第 {{page.current}} 页"
+		}
+		content, err := renderText(format, data)
+		if err != nil {
+			return "", err
+		}
+		return "<div class=\"sf-page-number\">" + content + "</div>\n", nil
+	case BlockWatermark:
+		text, err := renderText(b.Text, data)
+		if err != nil {
+			return "", err
+		}
+		opacity := b.Opacity
+		if opacity <= 0 {
+			opacity = 0.08
+		}
+		angle := b.Angle
+		if angle == 0 {
+			angle = -30
+		}
+		return "<div class=\"sf-watermark\" style=\"opacity:" + formatFloat(opacity) + "; transform: translate(-50%, -50%) rotate(" + formatFloat(angle) + "deg);\">" + text + "</div>\n", nil
+	case BlockPageBreak:
+		return "<div class=\"sf-page-break\"></div>\n", nil
+	default:
+		return "", fmt.Errorf("unsupported block type %q", b.Type)
+	}
+}
+
+const modelColorDefault = "#1f2328"
+
+func renderColumn(col *Column, data map[string]any, depth int) (string, error) {
+	var inner strings.Builder
+	for i := range col.Blocks {
+		part, err := renderBlock(&col.Blocks[i], data, depth+1)
+		if err != nil {
+			return "", err
+		}
+		inner.WriteString(part)
+	}
+	style := ""
+	if col.Width != "" {
+		style = " style=\"width:" + col.Width + ";flex:0 0 " + col.Width + ";\""
+	} else {
+		style = " style=\"flex:1 1 0;\""
+	}
+	return "<div class=\"sf-column\"" + style + ">" + inner.String() + "</div>", nil
+}
+
+func renderTable(b *Block, data map[string]any) (string, error) {
+	value, ok := resolvePath(data, b.Source)
+	if !ok || value == nil {
+		return "", fmt.Errorf("table source %q is missing from the print context", b.Source)
+	}
+	rows, ok := value.([]map[string]any)
+	if !ok {
+		return "", fmt.Errorf("table source %q is not a line collection", b.Source)
+	}
+	var out strings.Builder
+	out.WriteString("<table class=\"sf-table\">\n")
+	if len(b.Columns) > 0 {
+		out.WriteString("<colgroup>")
+		for _, col := range b.Columns {
+			if col.Width != "" {
+				out.WriteString("<col style=\"width:" + col.Width + "\">")
+			} else {
+				out.WriteString("<col>")
+			}
+		}
+		out.WriteString("</colgroup>\n")
+	}
+	headClass := ""
+	if !b.HeaderRepeat {
+		headClass = " class=\"sf-norepeat\""
+	}
+	out.WriteString("<thead" + headClass + "><tr>")
+	for _, col := range b.Columns {
+		align := ""
+		if col.Align != "" {
+			align = " style=\"text-align:" + col.Align + "\""
+		}
+		out.WriteString("<th" + align + ">" + html.EscapeString(col.Title) + "</th>")
+	}
+	out.WriteString("</tr></thead>\n<tbody>\n")
+	rowStyle := ""
+	if b.RowHeight > 0 {
+		rowStyle = " style=\"height:" + mm(b.RowHeight) + "\""
+	}
+	for _, row := range rows {
+		out.WriteString("<tr" + rowStyle + ">")
+		for _, col := range b.Columns {
+			cell, ok := row[col.Field]
+			if !ok {
+				return "", fmt.Errorf("table field %q is missing from the print context", col.Field)
+			}
+			text, err := formatCell(cell, col.Format)
+			if err != nil {
+				return "", err
+			}
+			align := ""
+			if col.Align != "" {
+				align = " style=\"text-align:" + col.Align + "\""
+			}
+			out.WriteString("<td" + align + ">" + html.EscapeString(text) + "</td>")
+		}
+		out.WriteString("</tr>\n")
+	}
+	out.WriteString("</tbody></table>\n")
+	return out.String(), nil
+}
+
+func renderSignature(b *Block, data map[string]any) (string, error) {
+	height := b.Height
+	if height <= 0 {
+		height = 90
+	}
+	renderSlot := func(slot *SignatureSlot) (string, error) {
+		if slot == nil {
+			return "", nil
+		}
+		src, err := resolveImageSource(data, slot.Image)
+		if err != nil {
+			return "", err
+		}
+		label, err := renderText(slot.Label, data)
+		if err != nil {
+			return "", err
+		}
+		var inner strings.Builder
+		inner.WriteString("<div class=\"sf-sign-label\">" + label + "</div>")
+		if src != "" {
+			if len(src) > maxDataImageBytes {
+				return "", fmt.Errorf("signature image is larger than %d bytes", maxDataImageBytes)
+			}
+			inner.WriteString("<img src=\"" + html.EscapeString(src) + "\" alt=\"\" style=\"max-width:60mm;max-height:30mm;object-fit:contain;\">")
+		}
+		return "<div class=\"sf-sign-side\">" + inner.String() + "</div>", nil
+	}
+	left, err := renderSlot(b.Left)
+	if err != nil {
+		return "", err
+	}
+	right, err := renderSlot(b.Right)
+	if err != nil {
+		return "", err
+	}
+	return "<div class=\"sf-sign\" style=\"height:" + mm(height) + "\">" + left + right + "</div>\n", nil
+}
+
+// renderText escapes literal text, validates expression presence and executes
+// the resulting fragment with html/template. Unknown/missing variables return
+// a readable error rather than a half-rendered document.
+func renderText(content string, data map[string]any) (string, error) {
+	segments, err := splitText(content)
+	if err != nil {
+		return "", err
+	}
+	var fragment strings.Builder
+	for _, seg := range segments {
+		if seg.Expr == nil {
+			fragment.WriteString(html.EscapeString(seg.Literal))
+			continue
+		}
+		value, ok := resolvePath(data, seg.Expr.Path)
+		if !ok || value == nil {
+			if !hasFilter(seg.Expr, "default") && !hasFilter(seg.Expr, "mask") {
+				return "", fmt.Errorf("template variable %q is missing from the print context", seg.Expr.Path)
+			}
+		}
+		fragment.WriteString("{{.")
+		fragment.WriteString(seg.Expr.Path)
+		for _, f := range seg.Expr.Filters {
+			fragment.WriteString(" | ")
+			fragment.WriteString(f.Name)
+			if f.Arg != "" {
+				fragment.WriteString(" ")
+				fragment.WriteString(strconv.Quote(f.Arg))
+			}
+		}
+		fragment.WriteString("}}")
+	}
+	tmpl, err := template.New("text").Funcs(templateFuncs()).Parse(fragment.String())
+	if err != nil {
+		return "", fmt.Errorf("parse text template: %w", err)
+	}
+	var out bytes.Buffer
+	if err := tmpl.Execute(&out, data); err != nil {
+		return "", fmt.Errorf("execute text template: %w", err)
+	}
+	return out.String(), nil
+}
+
+func templateFuncs() template.FuncMap {
+	return template.FuncMap{
+		"money":     func(v any) string { return FormatMoney(v, 2) },
+		"money4":    func(v any) string { return FormatMoney(v, 4) },
+		"amount_cn": AmountCN,
+		"date":      FormatDate,
+		"datetime":  FormatDateTime,
+		"upper": func(v any) string {
+			if isMasked(v) {
+				return MaskedText
+			}
+			return strings.ToUpper(fmt.Sprint(v))
+		},
+		"default": DefaultValue,
+		"mask":    MaskValue,
+	}
+}
+
+func formatCell(value any, format string) (string, error) {
+	if isMasked(value) {
+		return MaskedText, nil
+	}
+	if value == nil {
+		return "", nil
+	}
+	switch format {
+	case "":
+		return fmt.Sprint(value), nil
+	case "money":
+		return FormatMoney(value, 2), nil
+	case "money4":
+		return FormatMoney(value, 4), nil
+	case "amount_cn":
+		return AmountCN(value), nil
+	case "date":
+		return FormatDate(value), nil
+	case "datetime":
+		return FormatDateTime(value), nil
+	case "upper":
+		return strings.ToUpper(fmt.Sprint(value)), nil
+	case "default":
+		return fmt.Sprint(value), nil
+	case "mask":
+		return MaskedText, nil
+	default:
+		return "", fmt.Errorf("unsupported cell format %q", format)
+	}
+}
+
+func mm(v float64) string { return formatFloat(v) + "mm" }
+func pt(v float64) string { return formatFloat(v) + "pt" }
+
+func formatFloat(v float64) string {
+	return strconv.FormatFloat(v, 'f', -1, 64)
+}

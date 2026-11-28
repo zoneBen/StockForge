@@ -2,7 +2,7 @@ package meta
 
 // CatalogVersion increments whenever permission codes change; it is exposed
 // to clients so they can detect a stale capability cache.
-const CatalogVersion = 3
+const CatalogVersion = 4
 
 // Permission is one row of the permission catalog seeded into sys_permission.
 type Permission struct {

@@ -128,6 +128,8 @@ func CodeForStatus(status int) apperr.Code {
 		return apperr.CodeConflict
 	case http.StatusTooManyRequests:
 		return apperr.CodeRateLimited
+	case http.StatusServiceUnavailable:
+		return apperr.CodePrintRendererUnavailable
 	default:
 		return apperr.CodeInternal
 	}

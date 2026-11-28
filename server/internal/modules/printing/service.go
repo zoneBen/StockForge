@@ -1,0 +1,875 @@
+package printing
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strconv"
+	"strings"
+	"time"
+
+	"stockforge/server/internal/core/apperr"
+	"stockforge/server/internal/core/audit"
+	"stockforge/server/internal/core/authx"
+	"stockforge/server/internal/core/clock"
+	"stockforge/server/internal/modules/masterdata"
+	"stockforge/server/internal/modules/purchasing"
+)
+
+// MaxPDFBytes caps the base64 PDF in the M2 render response.
+const MaxPDFBytes = 25 << 20
+
+// Service implements template CRUD, bindings, preview, render and logs.
+type Service struct {
+	store    *Store
+	docs     *purchasing.Service
+	catalog  *masterdata.Service
+	renderer PDFRenderer
+	now      clock.Clock
+	logger   *slog.Logger
+}
+
+// NewService wires the printing use cases.
+func NewService(store *Store, docs *purchasing.Service, catalog *masterdata.Service, renderer PDFRenderer, now clock.Clock, logger *slog.Logger) *Service {
+	if now == nil {
+		now = clock.System{}
+	}
+	return &Service{store: store, docs: docs, catalog: catalog, renderer: renderer, now: now, logger: logger}
+}
+
+// TemplateDTO is the client-facing template.
+type TemplateDTO struct {
+	ID             string        `json:"id"`
+	Code           string        `json:"code"`
+	Name           string        `json:"name"`
+	DocType        string        `json:"doc_type"`
+	Engine         string        `json:"engine"`
+	Status         string        `json:"status"`
+	CurrentVersion int           `json:"current_version"`
+	IsDefault      bool          `json:"is_default"`
+	PageSize       string        `json:"page_size"`
+	Orientation    string        `json:"orientation"`
+	Model          TemplateModel `json:"model"`
+	CreatedBy      string        `json:"created_by"`
+	CreatedAt      string        `json:"created_at"`
+	UpdatedAt      string        `json:"updated_at"`
+}
+
+// TemplateInput creates a template.
+type TemplateInput struct {
+	Code       string         `json:"code"`
+	Name       string         `json:"name"`
+	DocType    string         `json:"doc_type"`
+	Engine     string         `json:"engine,omitempty"`
+	Status     string         `json:"status,omitempty"`
+	IsDefault  bool           `json:"is_default,omitempty"`
+	Model      *TemplateModel `json:"model"`
+	ChangeNote string         `json:"change_note,omitempty"`
+}
+
+// TemplateUpdate updates a template. A model change always creates a version.
+type TemplateUpdate struct {
+	Name       string         `json:"name,omitempty"`
+	Status     string         `json:"status,omitempty"`
+	IsDefault  *bool          `json:"is_default,omitempty"`
+	Model      *TemplateModel `json:"model,omitempty"`
+	ChangeNote string         `json:"change_note,omitempty"`
+}
+
+// BindingDTO is the client-facing binding.
+type BindingDTO struct {
+	ID           string  `json:"id"`
+	TemplateID   string  `json:"template_id"`
+	TemplateCode string  `json:"template_code"`
+	TemplateName string  `json:"template_name"`
+	DocType      string  `json:"doc_type"`
+	PartnerID    *string `json:"partner_id"`
+	PartnerType  *string `json:"partner_type"`
+	Priority     int     `json:"priority"`
+	IsDefault    bool    `json:"is_default"`
+}
+
+// BindingInput creates/updates a binding.
+type BindingInput struct {
+	TemplateID  string `json:"template_id"`
+	DocType     string `json:"doc_type"`
+	PartnerID   string `json:"partner_id,omitempty"`
+	PartnerType string `json:"partner_type,omitempty"`
+	Priority    int    `json:"priority,omitempty"`
+	IsDefault   bool   `json:"is_default,omitempty"`
+}
+
+// RenderInput is one print request.
+type RenderInput struct {
+	DocType    string
+	DocID      string
+	TemplateID string
+	Copies     int
+	IP         string
+	Device     string
+}
+
+// RenderDTO is the M2 render response (base64 PDF is acceptable for M2).
+type RenderDTO struct {
+	FileName        string `json:"file_name"`
+	ContentType     string `json:"content_type"`
+	SHA256          string `json:"sha256"`
+	SizeBytes       int64  `json:"size_bytes"`
+	PDFBase64       string `json:"pdf_base64"`
+	PageCount       *int   `json:"page_count"`
+	TemplateID      string `json:"template_id"`
+	TemplateVersion int    `json:"template_version"`
+	Cached          bool   `json:"cached"`
+}
+
+// PreviewDTO is returned by template preview. Exactly one of HTML/PDFBase64
+// is populated.
+type PreviewDTO struct {
+	FileName        string  `json:"file_name"`
+	ContentType     string  `json:"content_type"`
+	HTML            *string `json:"html,omitempty"`
+	PDFBase64       *string `json:"pdf_base64,omitempty"`
+	SHA256          string  `json:"sha256,omitempty"`
+	SizeBytes       int64   `json:"size_bytes,omitempty"`
+	TemplateID      string  `json:"template_id"`
+	TemplateVersion int     `json:"template_version"`
+}
+
+// LogDTO is one print log row.
+type LogDTO struct {
+	ID              string `json:"id"`
+	UserID          string `json:"user_id"`
+	UserName        string `json:"user_name"`
+	TemplateID      string `json:"template_id"`
+	TemplateName    string `json:"template_name"`
+	TemplateVersion int    `json:"template_version"`
+	DocType         string `json:"doc_type"`
+	DocID           string `json:"doc_id"`
+	DocNo           string `json:"doc_no"`
+	Copies          int    `json:"copies"`
+	PageCount       *int   `json:"page_count"`
+	Result          string `json:"result"`
+	ErrorMessage    string `json:"error_message,omitempty"`
+	IP              string `json:"ip,omitempty"`
+	Device          string `json:"device,omitempty"`
+	CreatedAt       string `json:"created_at"`
+}
+
+// ListTemplates returns templates for a doc type.
+func (s *Service) ListTemplates(ctx context.Context, tenantID int64, docType string) ([]TemplateDTO, error) {
+	if docType != "" && !purchasing.SupportedDocType(docType) {
+		return nil, apperr.Validation("unsupported doc_type: " + docType)
+	}
+	list, err := s.store.ListTemplates(ctx, tenantID, docType)
+	if err != nil {
+		return nil, internal(err)
+	}
+	out := make([]TemplateDTO, 0, len(list))
+	for _, t := range list {
+		out = append(out, toTemplateDTO(t))
+	}
+	return out, nil
+}
+
+// GetTemplate returns one template.
+func (s *Service) GetTemplate(ctx context.Context, tenantID, id int64) (*TemplateDTO, error) {
+	t, err := s.store.GetTemplate(ctx, tenantID, id)
+	if err != nil {
+		return nil, mapStoreError(err)
+	}
+	out := toTemplateDTO(*t)
+	return &out, nil
+}
+
+// CreateTemplate creates a template and its version 1 snapshot.
+func (s *Service) CreateTemplate(ctx context.Context, actor audit.Actor, in TemplateInput) (*TemplateDTO, error) {
+	in.Code = strings.TrimSpace(in.Code)
+	in.Name = strings.TrimSpace(in.Name)
+	in.DocType = strings.ToUpper(strings.TrimSpace(in.DocType))
+	if in.Code == "" || len(in.Code) > 64 {
+		return nil, apperr.Validation("code is required and must be <= 64 characters")
+	}
+	if in.Name == "" || len(in.Name) > 128 {
+		return nil, apperr.Validation("name is required and must be <= 128 characters")
+	}
+	if !purchasing.SupportedDocType(in.DocType) {
+		return nil, apperr.Validation("unsupported doc_type: " + in.DocType)
+	}
+	engine := strings.ToUpper(strings.TrimSpace(in.Engine))
+	if engine == "" {
+		engine = EngineHTML
+	}
+	if engine != EngineHTML {
+		return nil, apperr.Validation("only the HTML engine is supported")
+	}
+	status := normalizeStatus(in.Status)
+	if status == "" {
+		status = StatusActive
+	}
+	if !validStatus(status) {
+		return nil, apperr.Validation("status must be DRAFT, ACTIVE or INACTIVE")
+	}
+	if in.Model == nil {
+		return nil, apperr.Validation("model is required")
+	}
+	if err := in.Model.Validate(); err != nil {
+		return nil, apperr.Validation(err.Error())
+	}
+	t := &Template{
+		ID:             s.store.ids.Next(),
+		TenantID:       actor.TenantID,
+		Code:           in.Code,
+		Name:           in.Name,
+		DocType:        in.DocType,
+		Engine:         engine,
+		Model:          *in.Model,
+		PageSize:       in.Model.Page.Size,
+		Orientation:    in.Model.Page.Orientation,
+		Status:         status,
+		CurrentVersion: 1,
+		IsDefault:      in.IsDefault,
+		CreatedBy:      actor.UserID,
+	}
+	if status != StatusActive {
+		t.IsDefault = false
+	}
+	if err := s.store.InsertTemplate(ctx, t); err != nil {
+		return nil, mapStoreError(err)
+	}
+	out := toTemplateDTO(*t)
+	return &out, nil
+}
+
+// UpdateTemplate saves a new version and reapplies default/binding rules.
+func (s *Service) UpdateTemplate(ctx context.Context, actor audit.Actor, id int64, in TemplateUpdate) (*TemplateDTO, error) {
+	current, err := s.store.GetTemplate(ctx, actor.TenantID, id)
+	if err != nil {
+		return nil, mapStoreError(err)
+	}
+	if name := strings.TrimSpace(in.Name); name != "" {
+		if len(name) > 128 {
+			return nil, apperr.Validation("name must be <= 128 characters")
+		}
+		current.Name = name
+	}
+	if raw := strings.TrimSpace(in.Status); raw != "" {
+		status := normalizeStatus(raw)
+		if !validStatus(status) {
+			return nil, apperr.Validation("status must be DRAFT, ACTIVE or INACTIVE")
+		}
+		current.Status = status
+	}
+	if in.Model != nil {
+		if err := in.Model.Validate(); err != nil {
+			return nil, apperr.Validation(err.Error())
+		}
+		current.Model = *in.Model
+		current.PageSize = in.Model.Page.Size
+		current.Orientation = in.Model.Page.Orientation
+	}
+	if in.IsDefault != nil {
+		current.IsDefault = *in.IsDefault
+	}
+	if current.Status != StatusActive {
+		current.IsDefault = false
+	}
+	// Every PUT writes a version snapshot so the print log can always resolve
+	// the exact model that was used.
+	current.CurrentVersion++
+	current.CreatedBy = actor.UserID
+	if err := s.store.UpdateTemplate(ctx, current, in.ChangeNote); err != nil {
+		return nil, mapStoreError(err)
+	}
+	out := toTemplateDTO(*current)
+	return &out, nil
+}
+
+// ListBindings returns bindings for a doc type.
+func (s *Service) ListBindings(ctx context.Context, tenantID int64, docType string) ([]BindingDTO, error) {
+	list, err := s.store.ListBindings(ctx, tenantID, docType)
+	if err != nil {
+		return nil, internal(err)
+	}
+	out := make([]BindingDTO, 0, len(list))
+	for _, b := range list {
+		out = append(out, toBindingDTO(b))
+	}
+	return out, nil
+}
+
+// CreateBinding creates a template binding.
+func (s *Service) CreateBinding(ctx context.Context, actor audit.Actor, in BindingInput) (*BindingDTO, error) {
+	b, err := s.validateBinding(ctx, actor.TenantID, in)
+	if err != nil {
+		return nil, err
+	}
+	b.ID = 0
+	if err := s.store.InsertBinding(ctx, b); err != nil {
+		return nil, mapStoreError(err)
+	}
+	out := toBindingDTO(*b)
+	return &out, nil
+}
+
+// UpdateBinding replaces a binding.
+func (s *Service) UpdateBinding(ctx context.Context, actor audit.Actor, id int64, in BindingInput) (*BindingDTO, error) {
+	existing, err := s.store.GetBinding(ctx, actor.TenantID, id)
+	if err != nil {
+		return nil, mapStoreError(err)
+	}
+	b, err := s.validateBinding(ctx, actor.TenantID, in)
+	if err != nil {
+		return nil, err
+	}
+	b.ID = existing.ID
+	b.TenantID = existing.TenantID
+	if err := s.store.UpdateBinding(ctx, b); err != nil {
+		return nil, mapStoreError(err)
+	}
+	out := toBindingDTO(*b)
+	return &out, nil
+}
+
+// DeleteBinding removes a binding.
+func (s *Service) DeleteBinding(ctx context.Context, tenantID, id int64) error {
+	if err := s.store.DeleteBinding(ctx, tenantID, id); err != nil {
+		return mapStoreError(err)
+	}
+	return nil
+}
+
+func (s *Service) validateBinding(ctx context.Context, tenantID int64, in BindingInput) (*Binding, error) {
+	docType := strings.ToUpper(strings.TrimSpace(in.DocType))
+	if !purchasing.SupportedDocType(docType) {
+		return nil, apperr.Validation("unsupported doc_type: " + in.DocType)
+	}
+	templateID, err := parseID(in.TemplateID, "template_id")
+	if err != nil {
+		return nil, err
+	}
+	t, err := s.store.GetTemplate(ctx, tenantID, templateID)
+	if err != nil {
+		return nil, mapStoreError(err)
+	}
+	if t.DocType != docType {
+		return nil, apperr.Validation("template doc_type does not match binding doc_type")
+	}
+	var partnerID *int64
+	if strings.TrimSpace(in.PartnerID) != "" {
+		id, err := parseID(in.PartnerID, "partner_id")
+		if err != nil {
+			return nil, err
+		}
+		partnerID = &id
+	}
+	var partnerType *string
+	if strings.TrimSpace(in.PartnerType) != "" {
+		pt := strings.ToUpper(strings.TrimSpace(in.PartnerType))
+		if !masterdata.ValidPartnerType(pt) {
+			return nil, apperr.Validation("partner_type must be CUSTOMER, SUPPLIER or BOTH")
+		}
+		partnerType = &pt
+	}
+	if partnerID != nil && partnerType != nil {
+		return nil, apperr.Validation("partner_id and partner_type are mutually exclusive")
+	}
+	priority := in.Priority
+	if priority == 0 {
+		priority = 100
+	}
+	if priority < 0 || priority > 10000 {
+		return nil, apperr.Validation("priority must be between 0 and 10000")
+	}
+	return &Binding{
+		TenantID:     tenantID,
+		TemplateID:   templateID,
+		TemplateCode: t.Code,
+		TemplateName: t.Name,
+		DocType:      docType,
+		PartnerID:    partnerID,
+		PartnerType:  partnerType,
+		Priority:     priority,
+		IsDefault:    in.IsDefault,
+	}, nil
+}
+
+// Preview renders a sample or current document for a template.
+func (s *Service) Preview(ctx context.Context, tenantID int64, caps *authx.Capabilities, templateID int64, docID int64, format string) (*PreviewDTO, error) {
+	t, err := s.store.GetTemplate(ctx, tenantID, templateID)
+	if err != nil {
+		return nil, mapStoreError(err)
+	}
+	format = strings.ToLower(strings.TrimSpace(format))
+	if format == "" {
+		format = "html"
+	}
+	if format != "html" && format != "pdf" {
+		return nil, apperr.Validation("format must be html or pdf")
+	}
+	company, err := s.store.CompanyProfile(ctx, tenantID)
+	if err != nil {
+		return nil, internal(err)
+	}
+	docType := t.DocType
+	docVersion := "sample"
+	var data map[string]any
+	if docID > 0 {
+		doc, err := s.loadDocument(ctx, tenantID, caps, docType, docID)
+		if err != nil {
+			return nil, err
+		}
+		docVersion = doc.UpdatedAt
+		partner, _, _ := s.loadPartner(ctx, tenantID, caps, doc)
+		data = buildPrintData(company, partner, doc, displayName(caps), PageInfo{Current: 1, Total: 1}, s.now.Now())
+	} else {
+		data = SampleData(company, displayName(caps), docType, s.now.Now())
+	}
+	resource := purchasing.PolicyResourceFor(docType)
+	ApplyMasking(data, caps, resource)
+	htmlDoc, err := RenderHTML(&t.Model, data)
+	if err != nil {
+		return nil, apperr.Validation(err.Error())
+	}
+	out := &PreviewDTO{
+		FileName:        previewFileName(t, docID),
+		ContentType:     "text/html; charset=utf-8",
+		TemplateID:      idString(t.ID),
+		TemplateVersion: t.CurrentVersion,
+	}
+	if format == "html" {
+		out.HTML = &htmlDoc
+		out.SizeBytes = int64(len(htmlDoc))
+		sum := sha256.Sum256([]byte(htmlDoc))
+		out.SHA256 = hex.EncodeToString(sum[:])
+		return out, nil
+	}
+	if !s.rendererAvailable() {
+		return nil, rendererUnavailable()
+	}
+	key := cacheKey(tenantID, t, idString(docID), docVersion, MaskingFingerprint(caps, resource))
+	result, err := s.renderer.Render(ctx, key, htmlDoc)
+	if err != nil {
+		return nil, mapRendererError(err)
+	}
+	if len(result.Data) > MaxPDFBytes {
+		return nil, apperr.Internal("rendered PDF exceeds the response size limit")
+	}
+	sum := sha256.Sum256(result.Data)
+	b64 := base64.StdEncoding.EncodeToString(result.Data)
+	out.ContentType = "application/pdf"
+	out.HTML = nil
+	out.PDFBase64 = &b64
+	out.SHA256 = hex.EncodeToString(sum[:])
+	out.SizeBytes = int64(len(result.Data))
+	out.FileName = previewFileName(t, docID) + ".pdf"
+	return out, nil
+}
+
+// Render renders a document to PDF, reusing the cache when possible and always
+// writing a doc_print_log row (success or failure).
+func (s *Service) Render(ctx context.Context, tenantID int64, caps *authx.Capabilities, actor audit.Actor, in RenderInput) (*RenderDTO, error) {
+	docType := strings.ToUpper(strings.TrimSpace(in.DocType))
+	if !purchasing.SupportedDocType(docType) {
+		return nil, apperr.Validation("unsupported doc_type: " + in.DocType)
+	}
+	docID, err := parseID(in.DocID, "doc_id")
+	if err != nil {
+		return nil, err
+	}
+	copies := in.Copies
+	if copies == 0 {
+		copies = 1
+	}
+	if copies < 1 || copies > 99 {
+		return nil, apperr.Validation("copies must be between 1 and 99")
+	}
+	doc, err := s.loadDocument(ctx, tenantID, caps, docType, docID)
+	if err != nil {
+		return nil, err
+	}
+
+	partner, partnerType, _ := s.loadPartner(ctx, tenantID, caps, doc)
+	var t *Template
+	if strings.TrimSpace(in.TemplateID) != "" {
+		templateID, err := parseID(in.TemplateID, "template_id")
+		if err != nil {
+			return nil, err
+		}
+		t, err = s.store.GetTemplate(ctx, tenantID, templateID)
+		if err != nil {
+			return nil, mapStoreError(err)
+		}
+		if t.DocType != docType {
+			return nil, apperr.Validation("template does not belong to doc_type " + docType)
+		}
+		if t.Status != StatusActive {
+			return nil, apperr.Validation("template is not active")
+		}
+	} else {
+		t, err = s.resolveTemplate(ctx, tenantID, docType, doc, partnerType)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	company, err := s.store.CompanyProfile(ctx, tenantID)
+	if err != nil {
+		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", err.Error())
+		return nil, internal(err)
+	}
+	data := buildPrintData(company, partner, doc, displayName(caps), PageInfo{Current: 1, Total: 1}, s.now.Now())
+	resource := purchasing.PolicyResourceFor(docType)
+	ApplyMasking(data, caps, resource)
+	htmlDoc, err := RenderHTML(&t.Model, data)
+	if err != nil {
+		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", err.Error())
+		return nil, apperr.Validation(err.Error())
+	}
+	if !s.rendererAvailable() {
+		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", ErrRendererUnavailable.Error())
+		return nil, rendererUnavailable()
+	}
+	key := cacheKey(tenantID, t, doc.ID, doc.UpdatedAt, MaskingFingerprint(caps, resource))
+	result, err := s.renderer.Render(ctx, key, htmlDoc)
+	if err != nil {
+		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", err.Error())
+		return nil, mapRendererError(err)
+	}
+	if len(result.Data) > MaxPDFBytes {
+		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", "pdf exceeds size limit")
+		return nil, apperr.Internal("rendered PDF exceeds the response size limit")
+	}
+	sum := sha256.Sum256(result.Data)
+	dto := &RenderDTO{
+		FileName:        pdfFileName(doc),
+		ContentType:     "application/pdf",
+		SHA256:          hex.EncodeToString(sum[:]),
+		SizeBytes:       int64(len(result.Data)),
+		PDFBase64:       base64.StdEncoding.EncodeToString(result.Data),
+		TemplateID:      idString(t.ID),
+		TemplateVersion: t.CurrentVersion,
+		Cached:          result.Cached,
+	}
+	if err := s.store.InsertPrintLog(ctx, PrintLog{
+		TenantID: tenantID, UserID: actor.UserID, TemplateID: t.ID,
+		TemplateVersion: t.CurrentVersion, DocType: doc.DocType, DocID: documentNumericID(doc),
+		DocNo: doc.DocNo, Copies: copies, Result: "SUCCESS",
+		IP: in.IP, Device: in.Device,
+	}); err != nil {
+		return nil, internal(err)
+	}
+	return dto, nil
+}
+
+// ListLogs returns the print audit trail.
+func (s *Service) ListLogs(ctx context.Context, tenantID int64, docType, docIDRaw, pageRaw, sizeRaw string) ([]LogDTO, int64, error) {
+	page, err := httpxPagination(pageRaw, sizeRaw)
+	if err != nil {
+		return nil, 0, err
+	}
+	var docID int64
+	if strings.TrimSpace(docIDRaw) != "" {
+		docID, err = parseID(docIDRaw, "doc_id")
+		if err != nil {
+			return nil, 0, err
+		}
+	}
+	list, total, err := s.store.ListPrintLogs(ctx, tenantID, docType, docID, page.PageSize, page.Offset())
+	if err != nil {
+		return nil, 0, internal(err)
+	}
+	out := make([]LogDTO, 0, len(list))
+	for _, l := range list {
+		out = append(out, toLogDTO(l))
+	}
+	return out, total, nil
+}
+
+func (s *Service) loadDocument(ctx context.Context, tenantID int64, caps *authx.Capabilities, docType string, docID int64) (*purchasing.DocumentDTO, error) {
+	if s.docs == nil {
+		return nil, apperr.Internal("document service is not configured")
+	}
+	code, ok := purchasing.PermissionFor(docType, "view")
+	if !ok {
+		return nil, apperr.Validation("unsupported doc_type: " + docType)
+	}
+	if caps == nil || !caps.Has(code) {
+		return nil, apperr.Forbidden("missing permission: " + code)
+	}
+	doc, err := s.docs.Get(ctx, tenantID, caps, docID)
+	if err != nil {
+		return nil, err
+	}
+	if doc.DocType != docType {
+		return nil, apperr.Validation("doc_id does not belong to doc_type " + docType)
+	}
+	return doc, nil
+}
+
+func (s *Service) loadPartner(ctx context.Context, tenantID int64, caps *authx.Capabilities, doc *purchasing.DocumentDTO) (*masterdata.PartnerDTO, string, error) {
+	if doc == nil || doc.Partner == nil || s.catalog == nil {
+		return nil, "", nil
+	}
+	id, err := strconv.ParseInt(doc.Partner.ID, 10, 64)
+	if err != nil || id <= 0 {
+		return nil, "", nil
+	}
+	partner, err := s.catalog.GetPartner(ctx, tenantID, caps, id)
+	if err != nil {
+		// The document passed its own data scope; a partner hidden by a
+		// narrower partner scope still lets the document print with the name
+		// embedded in the document DTO.
+		if s.logger != nil {
+			s.logger.Debug("print partner not visible", slog.Int64("partner_id", id), slog.Any("error", err))
+		}
+		return nil, "", err
+	}
+	return partner, partner.PartnerType, nil
+}
+
+func (s *Service) resolveTemplate(ctx context.Context, tenantID int64, docType string, doc *purchasing.DocumentDTO, partnerType string) (*Template, error) {
+	if doc.Partner != nil {
+		if id, err := strconv.ParseInt(doc.Partner.ID, 10, 64); err == nil && id > 0 {
+			if t, err := s.store.ResolvePartnerBinding(ctx, tenantID, docType, id); err == nil {
+				return t, nil
+			} else if !errors.Is(err, ErrNotFound) {
+				return nil, internal(err)
+			}
+		}
+	}
+	if partnerType != "" {
+		if t, err := s.store.ResolvePartnerTypeBinding(ctx, tenantID, docType, partnerType); err == nil {
+			return t, nil
+		} else if !errors.Is(err, ErrNotFound) {
+			return nil, internal(err)
+		}
+	}
+	if t, err := s.store.ResolveDefaultBinding(ctx, tenantID, docType); err == nil {
+		return t, nil
+	} else if !errors.Is(err, ErrNotFound) {
+		return nil, internal(err)
+	}
+	if t, err := s.store.DefaultTemplate(ctx, tenantID, docType); err == nil {
+		return t, nil
+	} else if !errors.Is(err, ErrNotFound) {
+		return nil, internal(err)
+	}
+	if t, err := s.store.FirstActiveTemplate(ctx, tenantID, docType); err == nil {
+		return t, nil
+	} else if !errors.Is(err, ErrNotFound) {
+		return nil, internal(err)
+	}
+	return nil, apperr.NotFound("no active print template for doc_type " + docType)
+}
+
+func (s *Service) rendererAvailable() bool {
+	return s.renderer != nil && s.renderer.Available()
+}
+
+func (s *Service) logFailure(ctx context.Context, tenantID int64, actor audit.Actor, t *Template, doc *purchasing.DocumentDTO, copies int, in RenderInput, result, message string) {
+	if t == nil || doc == nil {
+		return
+	}
+	entry := PrintLog{
+		TenantID: tenantID, UserID: actor.UserID, TemplateID: t.ID,
+		TemplateVersion: t.CurrentVersion, DocType: doc.DocType, DocID: documentNumericID(doc),
+		DocNo: doc.DocNo, Copies: copies, Result: result,
+		ErrorMessage: truncate(message, 500), IP: in.IP, Device: in.Device,
+	}
+	if err := s.store.InsertPrintLog(ctx, entry); err != nil && s.logger != nil {
+		s.logger.Error("could not write failed print log", slog.Any("error", err))
+	}
+}
+
+func cacheKey(tenantID int64, t *Template, docID, updatedAt, maskingFingerprint string) string {
+	raw := fmt.Sprintf("%d|%d|%d|%s|%s|%s", tenantID, t.ID, t.CurrentVersion, docID, updatedAt, maskingFingerprint)
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
+}
+
+func previewFileName(t *Template, docID int64) string {
+	if docID > 0 {
+		return "preview_" + t.Code + "_" + idString(docID)
+	}
+	return "preview_" + t.Code + "_sample"
+}
+
+func pdfFileName(doc *purchasing.DocumentDTO) string {
+	partner := "无往来单位"
+	if doc.Partner != nil && strings.TrimSpace(doc.Partner.Name) != "" {
+		partner = doc.Partner.Name
+	}
+	date := strings.ReplaceAll(doc.DocDate, "-", "")
+	name := fmt.Sprintf("%s_%s_%s_%s.pdf", docTypeName(doc.DocType), doc.DocNo, partner, date)
+	return sanitizeFileName(name)
+}
+
+func sanitizeFileName(name string) string {
+	name = strings.Map(func(r rune) rune {
+		switch r {
+		case '/', '\\', ':', '*', '?', '"', '<', '>', '|', '\n', '\r', '\t':
+			return '-'
+		}
+		return r
+	}, name)
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "document.pdf"
+	}
+	runes := []rune(name)
+	if len(runes) > 160 {
+		name = string(runes[:160])
+	}
+	return name
+}
+
+func toTemplateDTO(t Template) TemplateDTO {
+	return TemplateDTO{
+		ID: idString(t.ID), Code: t.Code, Name: t.Name, DocType: t.DocType,
+		Engine: t.Engine, Status: t.Status, CurrentVersion: t.CurrentVersion,
+		IsDefault: t.IsDefault, PageSize: t.PageSize, Orientation: t.Orientation,
+		Model: t.Model, CreatedBy: idString(t.CreatedBy),
+		CreatedAt: t.CreatedAt.UTC().Format(time.RFC3339),
+		UpdatedAt: t.UpdatedAt.UTC().Format(time.RFC3339),
+	}
+}
+
+func toBindingDTO(b Binding) BindingDTO {
+	out := BindingDTO{
+		ID: idString(b.ID), TemplateID: idString(b.TemplateID),
+		TemplateCode: b.TemplateCode, TemplateName: b.TemplateName,
+		DocType: b.DocType, Priority: b.Priority, IsDefault: b.IsDefault,
+	}
+	if b.PartnerID != nil {
+		s := idString(*b.PartnerID)
+		out.PartnerID = &s
+	}
+	if b.PartnerType != nil {
+		s := *b.PartnerType
+		out.PartnerType = &s
+	}
+	return out
+}
+
+func toLogDTO(l PrintLog) LogDTO {
+	return LogDTO{
+		ID: idString(l.ID), UserID: idString(l.UserID), UserName: l.UserName,
+		TemplateID: idString(l.TemplateID), TemplateName: l.TemplateName,
+		TemplateVersion: l.TemplateVersion, DocType: l.DocType,
+		DocID: idString(l.DocID), DocNo: l.DocNo, Copies: l.Copies,
+		PageCount: l.PageCount, Result: l.Result, ErrorMessage: l.ErrorMessage,
+		IP: l.IP, Device: l.Device, CreatedAt: l.CreatedAt.UTC().Format(time.RFC3339),
+	}
+}
+
+func normalizeStatus(raw string) string {
+	return strings.ToUpper(strings.TrimSpace(raw))
+}
+
+func validStatus(status string) bool {
+	switch status {
+	case StatusDraft, StatusActive, StatusInactive:
+		return true
+	default:
+		return false
+	}
+}
+
+func parseID(raw, field string) (int64, error) {
+	id, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	if err != nil || id <= 0 {
+		return 0, apperr.Validation(field + " must be a positive integer string")
+	}
+	return id, nil
+}
+
+func idString(id int64) string { return strconv.FormatInt(id, 10) }
+
+func documentNumericID(doc *purchasing.DocumentDTO) int64 {
+	if doc == nil {
+		return 0
+	}
+	id, err := strconv.ParseInt(strings.TrimSpace(doc.ID), 10, 64)
+	if err != nil {
+		return 0
+	}
+	return id
+}
+
+func displayName(caps *authx.Capabilities) string {
+	if caps == nil || strings.TrimSpace(caps.DisplayName) == "" {
+		return "系统"
+	}
+	return caps.DisplayName
+}
+
+func truncate(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n])
+}
+
+func mapStoreError(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, ErrNotFound):
+		return apperr.NotFound("print template or binding not found")
+	case errors.Is(err, ErrDuplicateCode):
+		return apperr.Conflict("template code already exists")
+	default:
+		return internal(err)
+	}
+}
+
+func mapRendererError(err error) error {
+	if errors.Is(err, ErrRendererUnavailable) {
+		return rendererUnavailable()
+	}
+	return apperr.Internal("PDF rendering failed").WithCause(err)
+}
+
+func rendererUnavailable() *apperr.Error {
+	return apperr.RendererUnavailable("PDF renderer is unavailable; configure STOCKFORGE_PRINT_BROWSER_PATH with a Chrome/Edge executable")
+}
+
+func internal(err error) *apperr.Error {
+	return apperr.Internal("internal server error").WithCause(err)
+}
+
+// httpxPagination is a tiny indirection so printing does not depend on the
+// concrete HTTP helpers beyond the shared validation rules.
+type pagination struct {
+	Page     int
+	PageSize int
+}
+
+func (p pagination) Offset() int { return (p.Page - 1) * p.PageSize }
+
+func httpxPagination(pageRaw, sizeRaw string) (pagination, error) {
+	p := pagination{Page: 1, PageSize: 20}
+	if strings.TrimSpace(pageRaw) != "" {
+		n, err := strconv.Atoi(strings.TrimSpace(pageRaw))
+		if err != nil || n < 1 {
+			return p, apperr.Validation("page must be a positive integer")
+		}
+		p.Page = n
+	}
+	if strings.TrimSpace(sizeRaw) != "" {
+		n, err := strconv.Atoi(strings.TrimSpace(sizeRaw))
+		if err != nil || n < 1 {
+			return p, apperr.Validation("page_size must be a positive integer")
+		}
+		if n > 200 {
+			return p, apperr.Validation("page_size must be <= 200")
+		}
+		p.PageSize = n
+	}
+	return p, nil
+}

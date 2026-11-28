@@ -23,6 +23,7 @@ type Config struct {
 	Log      LogConfig      `yaml:"log"`
 	IDGen    IDGenConfig    `yaml:"idgen"`
 	App      AppConfig      `yaml:"app"`
+	Print    PrintConfig    `yaml:"print"`
 }
 
 // ServerConfig controls the HTTP listener.
@@ -70,6 +71,15 @@ type AppConfig struct {
 	MinClientVersions map[string]string `yaml:"min_client_versions"`
 }
 
+// PrintConfig controls HTML -> PDF rendering with headless Chrome/Edge
+// (docs/08 §8). An empty BrowserPath means auto-detect common install paths.
+type PrintConfig struct {
+	BrowserPath    string `yaml:"browser_path"`
+	CacheDir       string `yaml:"cache_dir"`
+	TimeoutSeconds int    `yaml:"timeout_seconds"`
+	Enabled        bool   `yaml:"enabled"`
+}
+
 // Default returns the built-in defaults.
 func Default() *Config {
 	return &Config{
@@ -96,6 +106,11 @@ func Default() *Config {
 		App: AppConfig{
 			ServerVersion:     "0.1.0",
 			MinClientVersions: map[string]string{"desktop": "0.1.0", "mobile": "0.1.0"},
+		},
+		Print: PrintConfig{
+			CacheDir:       "./data/pdf-cache",
+			TimeoutSeconds: 15,
+			Enabled:        true,
 		},
 	}
 }
@@ -155,6 +170,14 @@ func (c *Config) ValidateForServer() error {
 	if c.Auth.AccessTTLMinutes <= 0 || c.Auth.RefreshTTLDays <= 0 {
 		return errors.New("auth token TTLs must be > 0")
 	}
+	if c.Print.Enabled {
+		if c.Print.TimeoutSeconds <= 0 {
+			return errors.New("print.timeout_seconds must be > 0")
+		}
+		if strings.TrimSpace(c.Print.CacheDir) == "" {
+			return errors.New("print.cache_dir must not be empty")
+		}
+	}
 	return nil
 }
 
@@ -212,6 +235,11 @@ func applyEnv(cfg *Config) {
 	setString(&cfg.App.ServerVersion, "APP_SERVER_VERSION")
 	setStringMap(&cfg.App.MinClientVersions, "APP_MIN_CLIENT_DESKTOP", "desktop")
 	setStringMap(&cfg.App.MinClientVersions, "APP_MIN_CLIENT_MOBILE", "mobile")
+
+	setString(&cfg.Print.BrowserPath, "PRINT_BROWSER_PATH")
+	setString(&cfg.Print.CacheDir, "PRINT_CACHE_DIR")
+	setInt(&cfg.Print.TimeoutSeconds, "PRINT_TIMEOUT_SECONDS")
+	setBool(&cfg.Print.Enabled, "PRINT_ENABLED")
 }
 
 func env(key string) (string, bool) {
@@ -236,6 +264,17 @@ func setInt(dst *int, key string) {
 	n, err := strconv.Atoi(v)
 	if err == nil {
 		*dst = n
+	}
+}
+
+func setBool(dst *bool, key string) {
+	v, ok := env(key)
+	if !ok || v == "" {
+		return
+	}
+	b, err := strconv.ParseBool(v)
+	if err == nil {
+		*dst = b
 	}
 }
 

@@ -25,6 +25,9 @@ const (
 	CodeInvalidState      Code = "INVALID_STATE"
 	CodeRateLimited       Code = "RATE_LIMITED"
 	CodeInternal          Code = "INTERNAL"
+	// CodePrintRendererUnavailable means the configured Chrome/Edge binary is
+	// missing, disabled or failed to start (docs/08 §8.4).
+	CodePrintRendererUnavailable Code = "PRINT_RENDERER_UNAVAILABLE"
 )
 
 // Detail is a single field-level error.
@@ -100,6 +103,8 @@ func StatusFor(code Code) int {
 		return http.StatusUnprocessableEntity
 	case CodeRateLimited:
 		return http.StatusTooManyRequests
+	case CodePrintRendererUnavailable:
+		return http.StatusServiceUnavailable
 	default:
 		return http.StatusInternalServerError
 	}
@@ -138,6 +143,11 @@ func InvalidState(message string) *Error { return New(CodeInvalidState, message)
 
 // RateLimited returns a 429 error.
 func RateLimited(message string) *Error { return New(CodeRateLimited, message) }
+
+// RendererUnavailable returns a 503 PRINT_RENDERER_UNAVAILABLE error.
+func RendererUnavailable(message string) *Error {
+	return New(CodePrintRendererUnavailable, message)
+}
 
 // Internal returns a 500 error. The message should be safe for clients.
 func Internal(message string) *Error { return New(CodeInternal, message) }

@@ -1,0 +1,578 @@
+// Package printing implements the TemplateModel -> HTML -> PDF pipeline,
+// template bindings and the print log (docs/05 §1-§6, §8; docs/08 §8).
+//
+// The JSON TemplateModel is the single source of truth. Rendering never
+// executes user-provided HTML, scripts or commands: text blocks are escaped
+// before html/template sees them and only a small filter whitelist is exposed.
+package printing
+
+import (
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"strings"
+)
+
+// SchemaVersion is the only TemplateModel schema accepted by this server.
+const SchemaVersion = 1
+
+// EngineHTML is the only rendering engine for M2-C.
+const EngineHTML = "HTML"
+
+// Template statuses.
+const (
+	StatusDraft    = "DRAFT"
+	StatusActive   = "ACTIVE"
+	StatusInactive = "INACTIVE"
+)
+
+// Block types supported by the HTML renderer.
+const (
+	BlockHeader     = "header"
+	BlockBody       = "body"
+	BlockFooter     = "footer"
+	BlockText       = "text"
+	BlockImage      = "image"
+	BlockRow        = "row"
+	BlockColumn     = "column"
+	BlockSpacer     = "spacer"
+	BlockDivider    = "divider"
+	BlockTable      = "table"
+	BlockSignature  = "signature"
+	BlockPageNumber = "page_number"
+	BlockWatermark  = "watermark"
+	BlockPageBreak  = "page_break"
+)
+
+// Page sizes and orientations accepted by the model.
+var allowedPageSizes = map[string]struct{}{
+	"A4": {}, "A5": {}, "A3": {}, "LETTER": {},
+}
+
+var allowedOrientations = map[string]struct{}{
+	"PORTRAIT": {}, "LANDSCAPE": {},
+}
+
+var allowedAligns = map[string]struct{}{
+	"": {}, "left": {}, "center": {}, "right": {}, "justify": {},
+}
+
+var allowedFits = map[string]struct{}{
+	"": {}, "contain": {}, "cover": {}, "fill": {},
+}
+
+var allowedFormats = map[string]struct{}{
+	"": {}, "money": {}, "money4": {}, "amount_cn": {},
+	"date": {}, "datetime": {}, "upper": {}, "default": {}, "mask": {},
+}
+
+// TemplateModel is the structured page definition stored in model_json.
+type TemplateModel struct {
+	SchemaVersion int       `json:"schema_version"`
+	Page          PageSpec  `json:"page"`
+	Theme         ThemeSpec `json:"theme"`
+	Blocks        []Block   `json:"blocks"`
+}
+
+// PageSpec controls @page size, orientation and margins (millimetres).
+type PageSpec struct {
+	Size         string  `json:"size"`
+	Orientation  string  `json:"orientation"`
+	Margin       Margin  `json:"margin"`
+	HeaderHeight float64 `json:"header_height,omitempty"`
+	FooterHeight float64 `json:"footer_height,omitempty"`
+}
+
+// Margin is a four-sided margin in millimetres.
+type Margin struct {
+	Top    float64 `json:"top"`
+	Right  float64 `json:"right"`
+	Bottom float64 `json:"bottom"`
+	Left   float64 `json:"left"`
+}
+
+// ThemeSpec controls body typography and colours.
+type ThemeSpec struct {
+	FontFamily  string  `json:"font_family"`
+	FontSize    float64 `json:"font_size"`
+	LineHeight  float64 `json:"line_height"`
+	Color       string  `json:"color"`
+	AccentColor string  `json:"accent_color"`
+}
+
+// TextStyle is the optional style of a text block.
+type TextStyle struct {
+	FontSize float64 `json:"font_size,omitempty"`
+	Bold     bool    `json:"bold,omitempty"`
+	Italic   bool    `json:"italic,omitempty"`
+	Align    string  `json:"align,omitempty"`
+	Color    string  `json:"color,omitempty"`
+}
+
+// Column is used by both row blocks (width + blocks) and table blocks
+// (field/title/width/align/format). The JSON shape follows docs/05 §2.
+type Column struct {
+	Width  string  `json:"width,omitempty"`
+	Blocks []Block `json:"blocks,omitempty"`
+
+	Field  string `json:"field,omitempty"`
+	Title  string `json:"title,omitempty"`
+	Align  string `json:"align,omitempty"`
+	Format string `json:"format,omitempty"`
+}
+
+// SignatureSlot is one side of a signature block.
+type SignatureSlot struct {
+	Label string `json:"label,omitempty"`
+	Image string `json:"image,omitempty"`
+}
+
+// Block is a discriminated union. Only the fields relevant to Type are read;
+// Validate rejects contradictory/unsupported shapes.
+type Block struct {
+	Type string `json:"type"`
+
+	// text / watermark / page_number
+	Content string     `json:"content,omitempty"`
+	Style   *TextStyle `json:"style,omitempty"`
+	Text    string     `json:"text,omitempty"`
+	Format  string     `json:"format,omitempty"`
+
+	// image
+	Source string  `json:"source,omitempty"`
+	Width  float64 `json:"width,omitempty"`
+	Height float64 `json:"height,omitempty"`
+	Fit    string  `json:"fit,omitempty"`
+
+	// column / row helper. JSON "width" is numeric for images and a CSS
+	// length ("18%") for a standalone column block; UnmarshalJSON routes the
+	// value to Width or WidthCSS accordingly.
+	WidthCSS string `json:"-"`
+
+	// row / column / table / container
+	Columns []Column `json:"columns,omitempty"`
+	Gap     float64  `json:"gap,omitempty"`
+	Align   string   `json:"align,omitempty"`
+	Blocks  []Block  `json:"blocks,omitempty"`
+
+	// divider
+	Color     string  `json:"color,omitempty"`
+	Thickness float64 `json:"thickness,omitempty"`
+
+	// table
+	HeaderRepeat bool    `json:"header_repeat,omitempty"`
+	RowHeight    float64 `json:"row_height,omitempty"`
+
+	// signature
+	Left  *SignatureSlot `json:"left,omitempty"`
+	Right *SignatureSlot `json:"right,omitempty"`
+
+	// watermark
+	Opacity float64 `json:"opacity,omitempty"`
+	Angle   float64 `json:"angle,omitempty"`
+}
+
+// MarshalJSON emits the column CSS width under the public "width" key so the
+// stored/returned model keeps the docs/05 shape after a round trip.
+func (b Block) MarshalJSON() ([]byte, error) {
+	type plain Block
+	p := plain(b)
+	if b.Type == BlockColumn && b.WidthCSS != "" {
+		p.Width = 0
+		p.WidthCSS = ""
+		raw, err := json.Marshal(p)
+		if err != nil {
+			return nil, err
+		}
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &fields); err != nil {
+			return nil, err
+		}
+		width, err := json.Marshal(b.WidthCSS)
+		if err != nil {
+			return nil, err
+		}
+		fields["width"] = width
+		return json.Marshal(fields)
+	}
+	return json.Marshal(p)
+}
+
+// UnmarshalJSON accepts image width as a number and column width as a CSS
+// length string while keeping a single "width" key in the public model.
+func (b *Block) UnmarshalJSON(data []byte) error {
+	type plain Block
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	widthRaw, hasWidth := raw["width"]
+	cssRaw, hasCSS := raw["width_css"]
+	delete(raw, "width")
+	delete(raw, "width_css")
+	rest, err := json.Marshal(raw)
+	if err != nil {
+		return err
+	}
+	var p plain
+	if err := json.Unmarshal(rest, &p); err != nil {
+		return err
+	}
+	*b = Block(p)
+	if hasWidth && len(widthRaw) > 0 && string(widthRaw) != "null" {
+		var num float64
+		if err := json.Unmarshal(widthRaw, &num); err == nil {
+			b.Width = num
+		} else {
+			var s string
+			if err := json.Unmarshal(widthRaw, &s); err != nil {
+				return fmt.Errorf("block width must be a number or CSS length string")
+			}
+			b.WidthCSS = s
+		}
+	}
+	if hasCSS && b.WidthCSS == "" && len(cssRaw) > 0 {
+		var s string
+		if err := json.Unmarshal(cssRaw, &s); err != nil {
+			return fmt.Errorf("block width_css must be a string")
+		}
+		b.WidthCSS = s
+	}
+	return nil
+}
+
+var (
+	cssColorRE   = regexp.MustCompile(`^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?([0-9a-fA-F]{2})?$`)
+	cssLengthRE  = regexp.MustCompile(`^\d+(\.\d+)?(%|mm|cm|in|px)?$`)
+	cssFontRE    = regexp.MustCompile(`^[\p{L}\p{N} ,"'-]+$`)
+	variableRE   = regexp.MustCompile(`^[a-z_]+(\.[a-z_]+)*$`)
+	filterNameRE = regexp.MustCompile(`^[a-z_]+$`)
+)
+
+const (
+	maxBlocks       = 2000
+	maxBlockDepth   = 20
+	maxTextLen      = 10000
+	maxWatermarkLen = 200
+)
+
+// Validate checks the model against the supported schema. It is called when a
+// template is saved and again before rendering.
+func (m *TemplateModel) Validate() error {
+	if m == nil {
+		return fmt.Errorf("template model is required")
+	}
+	if m.SchemaVersion != SchemaVersion {
+		return fmt.Errorf("schema_version must be %d, got %d", SchemaVersion, m.SchemaVersion)
+	}
+	size := strings.ToUpper(strings.TrimSpace(m.Page.Size))
+	if size == "" {
+		m.Page.Size = "A4"
+		size = "A4"
+	}
+	m.Page.Size = size
+	if _, ok := allowedPageSizes[size]; !ok {
+		return fmt.Errorf("page.size must be one of A3, A4, A5, LETTER")
+	}
+	orient := strings.ToUpper(strings.TrimSpace(m.Page.Orientation))
+	if orient == "" {
+		m.Page.Orientation = "PORTRAIT"
+		orient = "PORTRAIT"
+	}
+	m.Page.Orientation = orient
+	if _, ok := allowedOrientations[orient]; !ok {
+		return fmt.Errorf("page.orientation must be PORTRAIT or LANDSCAPE")
+	}
+	if err := validateMargin(m.Page.Margin); err != nil {
+		return err
+	}
+	if m.Theme.FontSize == 0 {
+		m.Theme.FontSize = 10.5
+	}
+	if m.Theme.FontSize < 5 || m.Theme.FontSize > 72 {
+		return fmt.Errorf("theme.font_size must be between 5 and 72")
+	}
+	if m.Theme.LineHeight == 0 {
+		m.Theme.LineHeight = 1.5
+	}
+	if m.Theme.LineHeight < 1 || m.Theme.LineHeight > 3 {
+		return fmt.Errorf("theme.line_height must be between 1 and 3")
+	}
+	if strings.TrimSpace(m.Theme.FontFamily) == "" {
+		m.Theme.FontFamily = `"Noto Sans CJK SC", "Microsoft YaHei", "Source Han Sans SC", sans-serif`
+	}
+	if !cssFontRE.MatchString(m.Theme.FontFamily) {
+		return fmt.Errorf("theme.font_family contains unsupported characters")
+	}
+	if m.Theme.Color == "" {
+		m.Theme.Color = "#1f2328"
+	}
+	if !cssColorRE.MatchString(m.Theme.Color) {
+		return fmt.Errorf("theme.color must be a hex colour")
+	}
+	if m.Theme.AccentColor == "" {
+		m.Theme.AccentColor = "#1a5fb4"
+	}
+	if !cssColorRE.MatchString(m.Theme.AccentColor) {
+		return fmt.Errorf("theme.accent_color must be a hex colour")
+	}
+	if len(m.Blocks) == 0 {
+		return fmt.Errorf("template must contain at least one block")
+	}
+	count := 0
+	if err := validateBlocks(m.Blocks, 1, &count); err != nil {
+		return err
+	}
+	return nil
+}
+
+func validateMargin(m Margin) error {
+	for name, v := range map[string]float64{"top": m.Top, "right": m.Right, "bottom": m.Bottom, "left": m.Left} {
+		if v < 0 || v > 100 {
+			return fmt.Errorf("page.margin.%s must be between 0 and 100 mm", name)
+		}
+	}
+	return nil
+}
+
+func validateBlocks(blocks []Block, depth int, count *int) error {
+	if depth > maxBlockDepth {
+		return fmt.Errorf("blocks are nested deeper than %d levels", maxBlockDepth)
+	}
+	for i := range blocks {
+		*count = *count + 1
+		if *count > maxBlocks {
+			return fmt.Errorf("template has more than %d blocks", maxBlocks)
+		}
+		if err := validateBlock(&blocks[i], depth, count); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateBlock(b *Block, depth int, count *int) error {
+	b.Type = strings.ToLower(strings.TrimSpace(b.Type))
+	switch b.Type {
+	case BlockHeader, BlockBody, BlockFooter:
+		if len(b.Blocks) == 0 {
+			return fmt.Errorf("%s block must contain child blocks", b.Type)
+		}
+		return validateBlocks(b.Blocks, depth+1, count)
+	case BlockText:
+		if len(b.Content) > maxTextLen {
+			return fmt.Errorf("text block content is longer than %d characters", maxTextLen)
+		}
+		if err := validateTextExpr(b.Content); err != nil {
+			return err
+		}
+		return validateTextStyle(b.Style)
+	case BlockImage:
+		if strings.TrimSpace(b.Source) == "" {
+			return fmt.Errorf("image block requires source")
+		}
+		if err := validateImageSourceExpr(b.Source); err != nil {
+			return err
+		}
+		if b.Width < 0 || b.Height < 0 || b.Width > 500 || b.Height > 500 {
+			return fmt.Errorf("image width/height must be between 0 and 500")
+		}
+		if _, ok := allowedFits[b.Fit]; !ok {
+			return fmt.Errorf("image.fit must be contain, cover or fill")
+		}
+		return nil
+	case BlockRow:
+		if len(b.Columns) == 0 {
+			return fmt.Errorf("row block requires columns")
+		}
+		if b.Gap < 0 || b.Gap > 100 {
+			return fmt.Errorf("row gap must be between 0 and 100")
+		}
+		if _, ok := allowedAligns[b.Align]; !ok {
+			return fmt.Errorf("row align must be left, center, right or justify")
+		}
+		for i := range b.Columns {
+			if err := validateWidth(b.Columns[i].Width); err != nil {
+				return fmt.Errorf("row columns[%d].width: %w", i, err)
+			}
+			if len(b.Columns[i].Blocks) == 0 {
+				return fmt.Errorf("row columns[%d] must contain blocks", i)
+			}
+			if err := validateBlocks(b.Columns[i].Blocks, depth+1, count); err != nil {
+				return err
+			}
+		}
+		return nil
+	case BlockColumn:
+		if len(b.Blocks) == 0 {
+			return fmt.Errorf("column block must contain blocks")
+		}
+		if err := validateWidth(b.WidthCSS); err != nil {
+			return fmt.Errorf("column.width: %w", err)
+		}
+		return validateBlocks(b.Blocks, depth+1, count)
+	case BlockSpacer:
+		if b.Height < 0 || b.Height > 500 {
+			return fmt.Errorf("spacer height must be between 0 and 500")
+		}
+		return nil
+	case BlockDivider:
+		if b.Color != "" && !cssColorRE.MatchString(b.Color) {
+			return fmt.Errorf("divider color must be a hex colour")
+		}
+		if b.Thickness < 0 || b.Thickness > 10 {
+			return fmt.Errorf("divider thickness must be between 0 and 10")
+		}
+		return nil
+	case BlockTable:
+		if strings.TrimSpace(b.Source) == "" {
+			return fmt.Errorf("table block requires source")
+		}
+		if _, ok := tableSources[strings.TrimSpace(b.Source)]; !ok {
+			return fmt.Errorf("table source %q is not supported", b.Source)
+		}
+		if len(b.Columns) == 0 {
+			return fmt.Errorf("table block requires columns")
+		}
+		for i := range b.Columns {
+			col := &b.Columns[i]
+			if strings.TrimSpace(col.Field) == "" {
+				return fmt.Errorf("table columns[%d].field is required", i)
+			}
+			if _, ok := lineFieldRegistry[col.Field]; !ok {
+				return fmt.Errorf("unknown table field %q", col.Field)
+			}
+			if strings.TrimSpace(col.Title) == "" {
+				col.Title = lineFieldRegistry[col.Field]
+			}
+			if err := validateWidth(col.Width); err != nil {
+				return fmt.Errorf("table columns[%d].width: %w", i, err)
+			}
+			if _, ok := allowedAligns[col.Align]; !ok {
+				return fmt.Errorf("table columns[%d].align must be left, center, right or justify", i)
+			}
+			if _, ok := allowedFormats[col.Format]; !ok {
+				return fmt.Errorf("table columns[%d].format %q is not supported", i, col.Format)
+			}
+		}
+		if b.RowHeight < 0 || b.RowHeight > 100 {
+			return fmt.Errorf("table row_height must be between 0 and 100")
+		}
+		return nil
+	case BlockSignature:
+		if b.Height < 0 || b.Height > 500 {
+			return fmt.Errorf("signature height must be between 0 and 500")
+		}
+		for _, slot := range []*SignatureSlot{b.Left, b.Right} {
+			if slot == nil {
+				continue
+			}
+			if len(slot.Label) > 200 {
+				return fmt.Errorf("signature label is too long")
+			}
+			if err := validateTextExpr(slot.Label); err != nil {
+				return err
+			}
+			if err := validateImageSourceExpr(slot.Image); err != nil {
+				return err
+			}
+		}
+		return nil
+	case BlockPageNumber:
+		if len(b.Format) > maxTextLen {
+			return fmt.Errorf("page_number format is too long")
+		}
+		return validateTextExpr(b.Format)
+	case BlockWatermark:
+		if strings.TrimSpace(b.Text) == "" {
+			return fmt.Errorf("watermark block requires text")
+		}
+		if len(b.Text) > maxWatermarkLen {
+			return fmt.Errorf("watermark text is longer than %d characters", maxWatermarkLen)
+		}
+		if b.Opacity < 0 || b.Opacity > 1 {
+			return fmt.Errorf("watermark opacity must be between 0 and 1")
+		}
+		if b.Angle < -360 || b.Angle > 360 {
+			return fmt.Errorf("watermark angle must be between -360 and 360")
+		}
+		return validateTextExpr(b.Text)
+	case BlockPageBreak:
+		return nil
+	default:
+		return fmt.Errorf("unsupported block type %q", b.Type)
+	}
+}
+
+func validateTextStyle(s *TextStyle) error {
+	if s == nil {
+		return nil
+	}
+	if s.FontSize < 0 || s.FontSize > 72 {
+		return fmt.Errorf("text style font_size must be between 0 and 72")
+	}
+	if _, ok := allowedAligns[s.Align]; !ok {
+		return fmt.Errorf("text style align must be left, center, right or justify")
+	}
+	if s.Color != "" && !cssColorRE.MatchString(s.Color) {
+		return fmt.Errorf("text style color must be a hex colour")
+	}
+	return nil
+}
+
+func validateWidth(raw string) error {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	if !cssLengthRE.MatchString(raw) {
+		return fmt.Errorf("%q is not a supported CSS length", raw)
+	}
+	return nil
+}
+
+// validateImageSourceExpr accepts a registry variable path or a data URI.
+// Arbitrary file paths and network URLs are rejected so a template can never
+// read local files or fetch remote content.
+func validateImageSourceExpr(raw string) error {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	if isDataImage(raw) {
+		return nil
+	}
+	path := strings.TrimPrefix(raw, ".")
+	if !variableRE.MatchString(path) {
+		return fmt.Errorf("image source must be a data URI or a registered variable")
+	}
+	if _, ok := variableRegistry[path]; !ok {
+		return fmt.Errorf("unknown image variable %q", path)
+	}
+	return nil
+}
+
+// validateTextExpr validates every {{path | filter}} expression in content.
+func validateTextExpr(content string) error {
+	exprs, err := parseTextExpressions(content)
+	if err != nil {
+		return err
+	}
+	for _, e := range exprs {
+		if _, ok := variableRegistry[e.Path]; !ok {
+			return fmt.Errorf("unknown template variable %q", e.Path)
+		}
+		for _, f := range e.Filters {
+			if _, ok := allowedFilters[f.Name]; !ok {
+				return fmt.Errorf("unknown template filter %q", f.Name)
+			}
+			if f.Name == "default" && strings.TrimSpace(f.Arg) == "" {
+				return fmt.Errorf("filter default requires a fallback value")
+			}
+			if f.Name != "default" && strings.TrimSpace(f.Arg) != "" {
+				return fmt.Errorf("filter %s does not accept an argument", f.Name)
+			}
+		}
+	}
+	return nil
+}

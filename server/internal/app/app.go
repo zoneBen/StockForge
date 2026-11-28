@@ -24,6 +24,7 @@ import (
 	"stockforge/server/internal/modules/identity"
 	"stockforge/server/internal/modules/inventory"
 	"stockforge/server/internal/modules/masterdata"
+	"stockforge/server/internal/modules/printing"
 	"stockforge/server/internal/modules/purchasing"
 )
 
@@ -39,6 +40,7 @@ type Options struct {
 	Inventory         *inventory.Service
 	Purchasing        *purchasing.Service
 	Finance           *finance.Service
+	Printing          *printing.Service
 	ServerVersion     string
 	MinClientVersions map[string]string
 }
@@ -119,6 +121,7 @@ func Build(opts Options) *App {
 	inventory.Register(api, opts.Inventory)
 	purchasing.Register(api, opts.Purchasing)
 	finance.Register(api, opts.Finance)
+	printing.Register(api, opts.Printing)
 
 	a := &App{router: router, api: api, logger: logger, db: opts.DB}
 	router.Get("/healthz", a.healthz)

@@ -1,0 +1,447 @@
+package printing
+
+import (
+	"context"
+	"net/http"
+	"strings"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"stockforge/server/internal/core/apperr"
+	"stockforge/server/internal/core/audit"
+	"stockforge/server/internal/core/authx"
+	"stockforge/server/internal/core/httpx"
+)
+
+var secured = []map[string][]string{{"bearerAuth": {}}}
+
+// Permission codes used by this module (also seeded in meta.Catalog).
+const (
+	PermTemplateView = "printing.template.view"
+	PermTemplateEdit = "printing.template.edit"
+	PermPrintExecute = "printing.print.execute"
+)
+
+type templateListRequest struct {
+	DocType string `query:"doc_type"`
+}
+
+type templateIDRequest struct {
+	ID string `path:"id" required:"true"`
+}
+
+type createTemplateRequest struct {
+	Body TemplateInput
+}
+
+type updateTemplateRequest struct {
+	ID   string `path:"id" required:"true"`
+	Body TemplateUpdate
+}
+
+type previewTemplateRequest struct {
+	ID   string `path:"id" required:"true"`
+	Body struct {
+		DocID  string `json:"doc_id,omitempty"`
+		Format string `json:"format,omitempty" doc:"html (default) or pdf"`
+	}
+}
+
+type bindingListRequest struct {
+	DocType string `query:"doc_type"`
+}
+
+type bindingIDRequest struct {
+	ID string `path:"id" required:"true"`
+}
+
+type createBindingRequest struct {
+	Body BindingInput
+}
+
+type updateBindingRequest struct {
+	ID   string `path:"id" required:"true"`
+	Body BindingInput
+}
+
+type renderRequest struct {
+	Body struct {
+		DocType    string `json:"doc_type" required:"true"`
+		DocID      string `json:"doc_id" required:"true"`
+		TemplateID string `json:"template_id,omitempty"`
+		Copies     int    `json:"copies,omitempty" doc:"1-99, default 1"`
+	}
+	UserAgent string `header:"User-Agent"`
+	DeviceID  string `header:"X-Device-Id"`
+}
+
+type printLogsRequest struct {
+	DocType  string `query:"doc_type"`
+	DocID    string `query:"doc_id"`
+	Page     string `query:"page"`
+	PageSize string `query:"page_size"`
+}
+
+// Register mounts the printing endpoints. Handlers tolerate a nil service so
+// OpenAPI generation and the M0 test app still build without a database.
+func Register(api huma.API, svc *Service) {
+	huma.Register(api, huma.Operation{
+		OperationID: "print.templates.list",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/print/templates",
+		Summary:     "List print templates",
+		Tags:        []string{"printing"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
+	}, func(ctx context.Context, in *templateListRequest) (*httpx.List[TemplateDTO], error) {
+		if err := ensureService(svc); err != nil {
+			return nil, err
+		}
+		caps, tenantID, err := callerIdentity(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := requirePerm(caps, PermTemplateView); err != nil {
+			return nil, err
+		}
+		out, err := svc.ListTemplates(ctx, tenantID, in.DocType)
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewList(httpx.TraceFrom(ctx), out, httpx.DefaultPagination(), int64(len(out))), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "print.templates.create",
+		Method:      http.MethodPost,
+		Path:        "/api/v1/print/templates",
+		Summary:     "Create a print template",
+		Tags:        []string{"printing"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
+	}, func(ctx context.Context, in *createTemplateRequest) (*httpx.Item[TemplateDTO], error) {
+		if err := ensureService(svc); err != nil {
+			return nil, err
+		}
+		caps, tenantID, err := callerIdentity(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := requirePerm(caps, PermTemplateEdit); err != nil {
+			return nil, err
+		}
+		out, err := svc.CreateTemplate(ctx, actor(ctx, tenantID, "", ""), in.Body)
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewItem(httpx.TraceFrom(ctx), *out), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "print.templates.get",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/print/templates/{id}",
+		Summary:     "Get a print template",
+		Tags:        []string{"printing"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
+	}, func(ctx context.Context, in *templateIDRequest) (*httpx.Item[TemplateDTO], error) {
+		if err := ensureService(svc); err != nil {
+			return nil, err
+		}
+		caps, tenantID, err := callerIdentity(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := requirePerm(caps, PermTemplateView); err != nil {
+			return nil, err
+		}
+		id, err := parseID(in.ID, "id")
+		if err != nil {
+			return nil, err
+		}
+		out, err := svc.GetTemplate(ctx, tenantID, id)
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewItem(httpx.TraceFrom(ctx), *out), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "print.templates.update",
+		Method:      http.MethodPut,
+		Path:        "/api/v1/print/templates/{id}",
+		Summary:     "Update a print template (writes a new version)",
+		Tags:        []string{"printing"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
+	}, func(ctx context.Context, in *updateTemplateRequest) (*httpx.Item[TemplateDTO], error) {
+		if err := ensureService(svc); err != nil {
+			return nil, err
+		}
+		caps, tenantID, err := callerIdentity(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := requirePerm(caps, PermTemplateEdit); err != nil {
+			return nil, err
+		}
+		id, err := parseID(in.ID, "id")
+		if err != nil {
+			return nil, err
+		}
+		out, err := svc.UpdateTemplate(ctx, actor(ctx, tenantID, "", ""), id, in.Body)
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewItem(httpx.TraceFrom(ctx), *out), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "print.templates.preview",
+		Method:      http.MethodPost,
+		Path:        "/api/v1/print/templates/{id}/preview",
+		Summary:     "Preview a template with sample or current document data",
+		Tags:        []string{"printing"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
+	}, func(ctx context.Context, in *previewTemplateRequest) (*httpx.Item[PreviewDTO], error) {
+		if err := ensureService(svc); err != nil {
+			return nil, err
+		}
+		caps, tenantID, err := callerIdentity(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := requirePerm(caps, PermTemplateView); err != nil {
+			return nil, err
+		}
+		id, err := parseID(in.ID, "id")
+		if err != nil {
+			return nil, err
+		}
+		var docID int64
+		if strings.TrimSpace(in.Body.DocID) != "" {
+			docID, err = parseID(in.Body.DocID, "doc_id")
+			if err != nil {
+				return nil, err
+			}
+		}
+		out, err := svc.Preview(ctx, tenantID, caps, id, docID, in.Body.Format)
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewItem(httpx.TraceFrom(ctx), *out), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "print.bindings.list",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/print/bindings",
+		Summary:     "List print template bindings",
+		Tags:        []string{"printing"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
+	}, func(ctx context.Context, in *bindingListRequest) (*httpx.List[BindingDTO], error) {
+		if err := ensureService(svc); err != nil {
+			return nil, err
+		}
+		caps, tenantID, err := callerIdentity(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := requirePerm(caps, PermTemplateView); err != nil {
+			return nil, err
+		}
+		out, err := svc.ListBindings(ctx, tenantID, in.DocType)
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewList(httpx.TraceFrom(ctx), out, httpx.DefaultPagination(), int64(len(out))), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "print.bindings.create",
+		Method:      http.MethodPost,
+		Path:        "/api/v1/print/bindings",
+		Summary:     "Create a template binding",
+		Tags:        []string{"printing"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
+	}, func(ctx context.Context, in *createBindingRequest) (*httpx.Item[BindingDTO], error) {
+		if err := ensureService(svc); err != nil {
+			return nil, err
+		}
+		caps, tenantID, err := callerIdentity(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := requirePerm(caps, PermTemplateEdit); err != nil {
+			return nil, err
+		}
+		out, err := svc.CreateBinding(ctx, actor(ctx, tenantID, "", ""), in.Body)
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewItem(httpx.TraceFrom(ctx), *out), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "print.bindings.update",
+		Method:      http.MethodPut,
+		Path:        "/api/v1/print/bindings/{id}",
+		Summary:     "Update a template binding",
+		Tags:        []string{"printing"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
+	}, func(ctx context.Context, in *updateBindingRequest) (*httpx.Item[BindingDTO], error) {
+		if err := ensureService(svc); err != nil {
+			return nil, err
+		}
+		caps, tenantID, err := callerIdentity(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := requirePerm(caps, PermTemplateEdit); err != nil {
+			return nil, err
+		}
+		id, err := parseID(in.ID, "id")
+		if err != nil {
+			return nil, err
+		}
+		out, err := svc.UpdateBinding(ctx, actor(ctx, tenantID, "", ""), id, in.Body)
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewItem(httpx.TraceFrom(ctx), *out), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "print.bindings.delete",
+		Method:      http.MethodDelete,
+		Path:        "/api/v1/print/bindings/{id}",
+		Summary:     "Delete a template binding",
+		Tags:        []string{"printing"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
+	}, func(ctx context.Context, in *bindingIDRequest) (*httpx.Item[httpx.Empty], error) {
+		if err := ensureService(svc); err != nil {
+			return nil, err
+		}
+		caps, tenantID, err := callerIdentity(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := requirePerm(caps, PermTemplateEdit); err != nil {
+			return nil, err
+		}
+		id, err := parseID(in.ID, "id")
+		if err != nil {
+			return nil, err
+		}
+		if err := svc.DeleteBinding(ctx, tenantID, id); err != nil {
+			return nil, err
+		}
+		return httpx.NewItem(httpx.TraceFrom(ctx), httpx.Empty{OK: true}), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "print.render",
+		Method:      http.MethodPost,
+		Path:        "/api/v1/print/render",
+		Summary:     "Render a document to PDF",
+		Tags:        []string{"printing"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
+	}, func(ctx context.Context, in *renderRequest) (*httpx.Item[RenderDTO], error) {
+		if err := ensureService(svc); err != nil {
+			return nil, err
+		}
+		caps, tenantID, err := callerIdentity(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := requirePerm(caps, PermPrintExecute); err != nil {
+			return nil, err
+		}
+		device := strings.TrimSpace(in.DeviceID)
+		if device == "" {
+			device = strings.TrimSpace(in.UserAgent)
+		}
+		out, err := svc.Render(ctx, tenantID, caps, actor(ctx, tenantID, "", device), RenderInput{
+			DocType: in.Body.DocType, DocID: in.Body.DocID,
+			TemplateID: in.Body.TemplateID, Copies: in.Body.Copies, Device: device,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewItem(httpx.TraceFrom(ctx), *out), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "print.logs.list",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/print/logs",
+		Summary:     "List print logs",
+		Tags:        []string{"printing"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
+	}, func(ctx context.Context, in *printLogsRequest) (*httpx.List[LogDTO], error) {
+		if err := ensureService(svc); err != nil {
+			return nil, err
+		}
+		caps, tenantID, err := callerIdentity(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := requirePerm(caps, PermTemplateView); err != nil {
+			return nil, err
+		}
+		page, err := httpx.ParsePagination(in.Page, in.PageSize)
+		if err != nil {
+			return nil, err
+		}
+		out, total, err := svc.ListLogs(ctx, tenantID, in.DocType, in.DocID, in.Page, in.PageSize)
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewList(httpx.TraceFrom(ctx), out, page, total), nil
+	})
+}
+
+func ensureService(svc *Service) error {
+	if svc == nil {
+		return apperr.Internal("printing service is not configured")
+	}
+	return nil
+}
+
+func callerIdentity(ctx context.Context) (*authx.Capabilities, int64, error) {
+	ac := authx.FromContext(ctx)
+	if ac == nil {
+		return nil, 0, apperr.Unauthorized("authentication required")
+	}
+	return ac.Capabilities, ac.TenantID, nil
+}
+
+func requirePerm(caps *authx.Capabilities, code string) error {
+	if caps == nil || !caps.Has(code) {
+		return apperr.Forbidden("missing permission: " + code)
+	}
+	return nil
+}
+
+func actor(ctx context.Context, tenantID int64, ip, device string) audit.Actor {
+	ac := authx.FromContext(ctx)
+	userID := int64(0)
+	if ac != nil {
+		userID = ac.UserID
+	}
+	if len(device) > 128 {
+		device = device[:128]
+	}
+	return audit.Actor{
+		TenantID: tenantID, UserID: userID, IP: ip, UserAgent: device,
+		TraceID: httpx.TraceFrom(ctx),
+	}
+}
