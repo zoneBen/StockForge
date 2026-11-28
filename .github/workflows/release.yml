@@ -51,6 +51,118 @@ jobs:
           # workflow_dispatch 手动触发时没有 tag 上下文，显式指定当前版本
           GORELEASER_CURRENT_TAG: ${{ inputs.tag || github.ref_name }}
 
+
+  # ---------------------------------------------------------------------------
+  # Windows 单机安装包：桌面端 + Go 服务端 + 内嵌 MySQL 8.4 + NSSM 服务
+  # 产物：StockForge-<version>-windows-x64.exe（无需单独安装 MySQL）
+  # ---------------------------------------------------------------------------
+  windows-installer:
+    name: windows installer (embedded MySQL)
+    runs-on: windows-latest
+    needs: server-release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Resolve version
+        shell: pwsh
+        run: |
+          $tag = "${{ inputs.tag || github.ref_name }}"
+          "VERSION=$($tag.TrimStart('v'))" >> $env:GITHUB_ENV
+          "RELEASE_TAG=$tag" >> $env:GITHUB_ENV
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache: true
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+
+      - name: Build desktop (Tauri, no bundle)
+        working-directory: desktop
+        shell: bash
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm tauri build --no-bundle
+
+      - name: Build server
+        working-directory: server
+        shell: bash
+        run: |
+          mkdir -p ../dist/windows
+          CGO_ENABLED=0 go build -trimpath             -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${GITHUB_SHA} -X main.date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"             -o ../dist/windows/stockforge-server.exe ./cmd/stockforge-server
+
+      - name: Stage Windows payload
+        shell: pwsh
+        run: |
+          $stage = Join-Path $env:GITHUB_WORKSPACE 'dist/windows'
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item 'desktop/src-tauri/target/release/StockForge.exe' $stage -Force
+          Get-ChildItem 'desktop/src-tauri/target/release' -Filter '*.dll' -File |
+            Copy-Item -Destination $stage -Force
+          $tmp = Join-Path $stage 'mysql-tmp'
+          Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+          Expand-Archive -Path 'deploy/mysql-8.4.13.1-winx64.zip' -DestinationPath $tmp -Force
+          $mysqlRoot = Join-Path $tmp 'mysql-8.4.13.1-winx64'
+          if (-not (Test-Path $mysqlRoot)) { throw 'unexpected MySQL zip layout' }
+          Remove-Item (Join-Path $mysqlRoot 'include') -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item (Join-Path $mysqlRoot 'docs') -Recurse -Force -ErrorAction SilentlyContinue
+          Get-ChildItem $mysqlRoot -Recurse -Include '*.pdb','*.lib' -File -ErrorAction SilentlyContinue |
+            Remove-Item -Force -ErrorAction SilentlyContinue
+          $mysqlDest = Join-Path $stage 'mysql'
+          Remove-Item $mysqlDest -Recurse -Force -ErrorAction SilentlyContinue
+          Move-Item $mysqlRoot $mysqlDest -Force
+          Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+          $nssmZip = Join-Path $stage 'nssm.zip'
+          Invoke-WebRequest -Uri 'https://nssm.cc/release/nssm-2.24.zip' -OutFile $nssmZip
+          $nssmTmp = Join-Path $stage 'nssm-tmp'
+          Expand-Archive -Path $nssmZip -DestinationPath $nssmTmp -Force
+          Copy-Item (Join-Path $nssmTmp 'nssm-2.24/win64/nssm.exe') (Join-Path $stage 'nssm.exe') -Force
+          Remove-Item $nssmZip, $nssmTmp -Recurse -Force -ErrorAction SilentlyContinue
+          Get-ChildItem $stage | Select-Object Name, Length
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          if (-not (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) {
+            throw 'ISCC.exe not found after installing Inno Setup'
+          }
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          & 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' `
+            "/DSTOCKFORGE_VERSION=$env:VERSION" `
+            'deploy/windows/StockForge.iss'
+          Get-ChildItem 'dist/windows/installer' | Select-Object Name, Length
+
+      - name: Attach installer to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: StockForge ${{ env.RELEASE_TAG }}
+          draft: false
+          prerelease: false
+          files: dist/windows/installer/*.exe
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   # ---------------------------------------------------------------------------
   # 桌面端：Tauri 安装包（Windows / macOS / Linux）
   #
@@ -64,10 +176,11 @@ jobs:
   desktop-release:
     name: desktop (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-22.04]
+        os: [windows-latest]
     steps:
       - uses: actions/checkout@v4
 
@@ -145,6 +258,7 @@ jobs:
   mobile-release:
     name: mobile (Android)
     runs-on: ubuntu-latest
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
 

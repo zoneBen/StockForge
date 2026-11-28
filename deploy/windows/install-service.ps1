@@ -1,0 +1,208 @@
+﻿param(
+    [Parameter(Mandatory = $true)][string]$AppDir
+)
+
+$ErrorActionPreference = 'Stop'
+$AppDir = (Resolve-Path $AppDir).Path
+$BinDir = Join-Path $AppDir 'bin'
+$EtcDir = Join-Path $AppDir 'etc'
+$DataDir = Join-Path $AppDir 'data'
+$LogDir = Join-Path $AppDir 'logs'
+$MysqlDir = Join-Path $AppDir 'mysql'
+$MysqlData = Join-Path $DataDir 'mysql'
+$MysqlIni = Join-Path $EtcDir 'my.ini'
+$ConfigPath = Join-Path $EtcDir 'config.yaml'
+$Nssm = Join-Path $AppDir 'tools\nssm.exe'
+$Mysqld = Join-Path $MysqlDir 'bin\mysqld.exe'
+$Mysql = Join-Path $MysqlDir 'bin\mysql.exe'
+$MysqlAdmin = Join-Path $MysqlDir 'bin\mysqladmin.exe'
+$ServerExe = Join-Path $BinDir 'stockforge-server.exe'
+
+function Write-Step([string]$Message) {
+    Write-Host "[stockforge] $Message"
+}
+
+function New-Secret([int]$Length) {
+    $chars = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+    $bytes = New-Object byte[] $Length
+    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    -join ($bytes | ForEach-Object { $chars[$_ % $chars.Length] })
+}
+
+function Remove-ServiceIfExists([string]$Name) {
+    $service = Get-Service -Name $Name -ErrorAction SilentlyContinue
+    if ($null -ne $service) {
+        Write-Step "停止并移除旧服务 $Name"
+        & $Nssm stop $Name 2>$null | Out-Null
+        Start-Sleep -Seconds 2
+        & $Nssm remove $Name confirm 2>$null | Out-Null
+        Start-Sleep -Seconds 1
+    }
+}
+
+function Install-NssmService {
+    param(
+        [string]$Name,
+        [string]$Executable,
+        [string[]]$Arguments,
+        [string]$WorkingDirectory
+    )
+    Remove-ServiceIfExists $Name
+    & $Nssm install $Name $Executable @Arguments | Out-Null
+    & $Nssm set $Name AppDirectory $WorkingDirectory | Out-Null
+    & $Nssm set $Name Start SERVICE_AUTO_START | Out-Null
+    & $Nssm set $Name AppExit Default Restart | Out-Null
+    & $Nssm set $Name AppRestartDelay 3000 | Out-Null
+    & $Nssm set $Name AppStdout (Join-Path $LogDir "$Name.out.log") | Out-Null
+    & $Nssm set $Name AppStderr (Join-Path $LogDir "$Name.err.log") | Out-Null
+    & $Nssm set $Name AppRotateFiles 1 | Out-Null
+    & $Nssm set $Name AppRotateOnline 1 | Out-Null
+}
+
+New-Item -ItemType Directory -Force -Path $EtcDir, $DataDir, $LogDir, $MysqlData,
+    (Join-Path $DataDir 'files'), (Join-Path $DataDir 'pdf-cache'),
+    (Join-Path $DataDir 'print-spool'), (Join-Path $AppDir 'share\fonts'),
+    (Join-Path $AppDir 'share\templates') | Out-Null
+
+if (-not (Test-Path $Nssm)) { throw "缺少 $Nssm" }
+if (-not (Test-Path $Mysqld)) { throw "缺少内嵌 MySQL: $Mysqld" }
+if (-not (Test-Path $ServerExe)) { throw "缺少 $ServerExe" }
+
+$upgrade = Test-Path $ConfigPath
+
+# ---------------------------------------------------------------------------
+# MySQL configuration
+# ---------------------------------------------------------------------------
+$mysqlBase = $MysqlDir.Replace('\', '/')
+$mysqlDataPath = $MysqlData.Replace('\', '/')
+$mysqlIniText = @"
+[mysqld]
+basedir=$mysqlBase
+datadir=$mysqlDataPath
+port=3307
+bind-address=127.0.0.1
+character-set-server=utf8mb4
+collation-server=utf8mb4_0900_ai_ci
+default-time-zone=+00:00
+max_connections=200
+log-error=$($LogDir.Replace('\', '/'))/mysql-error.log
+"@
+Set-Content -Path $MysqlIni -Value $mysqlIniText -Encoding UTF8
+
+if (-not (Test-Path (Join-Path $MysqlData 'mysql'))) {
+    Write-Step '初始化内嵌 MySQL 数据目录（首次安装）'
+    & $Mysqld "--defaults-file=$MysqlIni" --initialize-insecure --console
+    if ($LASTEXITCODE -ne 0) { throw "MySQL 初始化失败（exit $LASTEXITCODE）" }
+}
+
+Write-Step '安装 MySQL 服务 StockForgeMySQL'
+Install-NssmService -Name 'StockForgeMySQL' -Executable $Mysqld `
+    -Arguments @("--defaults-file=$MysqlIni") -WorkingDirectory $MysqlDir
+& $Nssm start StockForgeMySQL | Out-Null
+
+$mysqlReady = $false
+for ($i = 0; $i -lt 60; $i++) {
+    & $MysqlAdmin -h 127.0.0.1 -P 3307 -u root --skip-password ping 2>$null | Out-Null
+    if ($LASTEXITCODE -eq 0) { $mysqlReady = $true; break }
+    Start-Sleep -Seconds 2
+}
+if (-not $mysqlReady) { throw 'MySQL 未能在 120 秒内启动，请查看 logs/mysql-error.log' }
+
+if ($upgrade) {
+    Write-Step '检测到现有配置，保留数据库账号与 JWT 密钥'
+    $dbPassword = $null
+    $jwtSecret = $null
+    $configText = Get-Content -Path $ConfigPath -Raw
+    if ($configText -match 'stockforge:([^@]+)@tcp') { $dbPassword = $Matches[1] }
+    if ($configText -match 'jwt_secret:\s*"([^"]+)"') { $jwtSecret = $Matches[1] }
+} else {
+    $dbPassword = New-Secret 28
+    $jwtSecret = New-Secret 64
+    Write-Step '创建业务数据库与账号'
+    $sql = @"
+CREATE DATABASE IF NOT EXISTS stockforge CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+CREATE USER IF NOT EXISTS 'stockforge'@'127.0.0.1' IDENTIFIED BY '$dbPassword';
+CREATE USER IF NOT EXISTS 'stockforge'@'localhost' IDENTIFIED BY '$dbPassword';
+ALTER USER 'stockforge'@'127.0.0.1' IDENTIFIED BY '$dbPassword';
+ALTER USER 'stockforge'@'localhost' IDENTIFIED BY '$dbPassword';
+GRANT ALL PRIVILEGES ON stockforge.* TO 'stockforge'@'127.0.0.1';
+GRANT ALL PRIVILEGES ON stockforge.* TO 'stockforge'@'localhost';
+FLUSH PRIVILEGES;
+"@
+    & $Mysql -h 127.0.0.1 -P 3307 -u root --skip-password --default-character-set=utf8mb4 -e $sql
+    if ($LASTEXITCODE -ne 0) { throw "创建数据库失败（exit $LASTEXITCODE）" }
+}
+
+if (-not $upgrade -or -not $jwtSecret -or -not $dbPassword) {
+    if (-not $jwtSecret) { $jwtSecret = New-Secret 64 }
+    if (-not $dbPassword) { $dbPassword = New-Secret 28 }
+    $dataRoot = $DataDir.Replace('\', '/')
+    $configText = @"
+# StockForge Windows 单机配置（安装程序生成）
+# 敏感信息请限制为 SYSTEM/Administrators 可读。
+server:
+  bind: 127.0.0.1:8080
+  public_url: http://127.0.0.1:8080
+  allowed_origins: []
+  read_timeout_seconds: 30
+  write_timeout_seconds: 60
+  idle_timeout_seconds: 120
+  shutdown_timeout_seconds: 15
+database:
+  dsn: "stockforge:$dbPassword@tcp(127.0.0.1:3307)/stockforge?parseTime=true&loc=UTC&charset=utf8mb4&time_zone=%27%2B00%3A00%27"
+  max_open: 20
+  max_idle: 5
+  conn_max_lifetime: 30m
+auth:
+  jwt_secret: "$jwtSecret"
+  issuer: stockforge
+  access_ttl_minutes: 30
+  refresh_ttl_days: 14
+log:
+  level: info
+  format: json
+idgen:
+  node: 1
+app:
+  server_version: 1.0.0
+  min_client_versions:
+    desktop: 1.0.0
+    mobile: 1.0.0
+print:
+  browser_path: ""
+  cache_dir: $dataRoot/pdf-cache
+  spool_dir: $dataRoot/print-spool
+  dispatch_enabled: false
+  dispatch_command: []
+  poll_seconds: 5
+  retention_days: 30
+  timeout_seconds: 15
+  enabled: true
+"@
+    Set-Content -Path $ConfigPath -Value $configText -Encoding UTF8
+}
+
+# 配置仅 SYSTEM/Administrators 可读
+& icacls $ConfigPath /inheritance:r /grant:r '*S-1-5-18:(R)' '*S-1-5-32-544:(R)' | Out-Null
+
+Write-Step '安装 StockForge 服务'
+Install-NssmService -Name 'StockForgeServer' -Executable $ServerExe `
+    -Arguments @('--config', $ConfigPath) -WorkingDirectory $AppDir
+& $Nssm set StockForgeServer DependOnService StockForgeMySQL | Out-Null
+& $Nssm start StockForgeServer | Out-Null
+
+$healthy = $false
+for ($i = 0; $i -lt 45; $i++) {
+    try {
+        $response = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8080/healthz' -TimeoutSec 2
+        if ($response.StatusCode -eq 200) { $healthy = $true; break }
+    } catch { }
+    Start-Sleep -Seconds 2
+}
+if (-not $healthy) {
+    Write-Warning '服务已安装但健康检查未通过，请查看 logs/StockForgeServer.err.log'
+}
+
+Write-Step '安装完成：MySQL=StockForgeMySQL，API=StockForgeServer（开机自启）'
+Write-Step "配置：$ConfigPath"
+Write-Step "数据：$DataDir；日志：$LogDir"

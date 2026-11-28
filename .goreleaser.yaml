@@ -228,4 +228,5 @@ release:
     - deb：`sudo dpkg -i stockforge-server_<version>_<arch>.deb`
     - rpm：`sudo rpm -ivh stockforge-server-<version>.<arch>.rpm`
     - tar.gz：解压后 `sudo ./install.sh`；卸载 `sudo ./uninstall.sh [--purge]`
+    - Windows：`StockForge-<version>-windows-x64.exe`（内嵌 MySQL/NSSM，默认安装为开机自启服务）
     - 校验和见 `checksums.txt`。

@@ -4,7 +4,30 @@ StockForge 是面向 30 人以下中小企业（3–20 个日常用户）的轻�
 
 交付形态为 **Go 服务端 + Tauri 桌面端 + Flutter 移动端 + MySQL 8**。客户端不直连数据库，认证、权限、数据范围、字段脱敏、事务、审计与迁移全部由服务端负责。
 
-> **当前状态：M1 垂直切片（主数据 + 采购入库 + 库存记账）**。已实现商品/SKU/客户供应商/仓库/单位/分类管理，采购入库草稿→提交→审核→反审核/作废，移动加权平均库存记账（含过账批次，避免多轮反审核重复反转）、库存余额与流水查询，以及服务端权限/数据范围/价格屏蔽/审计/单号；桌面端与移动端已接入这些页面。MySQL 8.4.13 实测迁移、seed、端到端入库/反审核与价格屏蔽。M2 将进入销售、订单、调拨盘点、财务与打印。Docker 镜像与 Tauri/Flutter 安装包仍需在 CI 或具备 Rust/Android SDK 的机器验证。
+> **当前状态：M4-A（零售/小票/日结）完成，准备首个 v1.0.0 发布**。已实现主数据、采购/销售/调拨/盘点、财务收付款与应收应付、打印模板/批量打印/服务端打印队列、BOM/工作单/轻生产、零售收银与 58/80mm 小票。服务端、桌面端、移动端测试与真实 MySQL 集成测试通过；发行包由 GitHub Actions 构建。
+
+## 发布与打包（v1.0.0）
+
+触发：推送 `v*` 标签，或手动运行 `.github/workflows/release.yml`（输入已存在的 tag）。
+
+| 产物 | 架构 | 说明 |
+|---|---|---|
+| deb | amd64 / arm64 / armv7 | Ubuntu 18+，安装到 `/opt/apps/stockforge`，systemd 默认开机自启 |
+| rpm | amd64 / arm64 | CentOS 7+，同样目录与 systemd 服务 |
+| tar.gz | amd64 / arm64 | 含 `install.sh` / `uninstall.sh`，安装后启用 `stockforge-server.service` |
+| Windows exe | x64 | 内嵌 MySQL 8.4 + NSSM，自定义端口 3307，自动安装 `StockForgeMySQL`/`StockForgeServer` 服务并设为开机自启；桌面端与 API 一并安装 |
+
+Linux 默认目录：`/opt/apps/stockforge/{bin,etc,data,logs,share,scripts}`；配置 `/opt/apps/stockforge/etc/config.yaml`，敏感变量可由 `/opt/apps/stockforge/etc/stockforge.env` 注入。Windows 默认安装目录 `C:\Program Files\StockForge`，数据/日志保留在该目录，卸载保留 `data`/`logs`/`etc`。
+
+发布前本地检查：
+
+```bash
+make server-test
+pnpm -C desktop test && pnpm -C desktop build
+cd mobile && flutter analyze && flutter test
+bash deploy/packaging/tar/install.sh --help   # 语法检查
+make package-check
+```
 
 ## 仓库结构
 
