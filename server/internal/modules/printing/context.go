@@ -76,25 +76,27 @@ func buildPrintData(company CompanyProfile, partner *masterdata.PartnerDTO, doc 
 	}
 
 	docMap := map[string]any{
-		"no":              "",
-		"doc_no":          "",
-		"doc_type":        "",
-		"doc_type_name":   "",
-		"doc_date":        "",
-		"status":          "",
-		"status_name":     "",
-		"total_qty":       "0",
-		"total_amount":    "0",
-		"discount_amount": "0",
-		"tax_amount":      "0",
-		"debt_amount":     "0",
-		"paid_amount":     "0",
-		"remark":          "",
-		"source_doc_no":   "",
-		"warehouse_name":  "",
-		"partner_name":    "",
-		"approved_at":     "",
-		"lines":           []map[string]any{},
+		"no":                  "",
+		"doc_no":              "",
+		"doc_type":            "",
+		"doc_type_name":       "",
+		"doc_date":            "",
+		"status":              "",
+		"status_name":         "",
+		"total_qty":           "0",
+		"total_amount":        "0",
+		"discount_amount":     "0",
+		"tax_amount":          "0",
+		"debt_amount":         "0",
+		"paid_amount":         "0",
+		"payment_method":      "",
+		"payment_method_name": "",
+		"remark":              "",
+		"source_doc_no":       "",
+		"warehouse_name":      "",
+		"partner_name":        "",
+		"approved_at":         "",
+		"lines":               []map[string]any{},
 	}
 	if doc != nil {
 		docMap["no"] = doc.DocNo
@@ -109,6 +111,8 @@ func buildPrintData(company CompanyProfile, partner *masterdata.PartnerDTO, doc 
 		docMap["discount_amount"] = doc.DiscountAmount
 		docMap["tax_amount"] = doc.TaxAmount
 		docMap["debt_amount"] = doc.DebtAmount
+		docMap["payment_method"] = doc.PaymentMethod
+		docMap["payment_method_name"] = paymentMethodName(doc.PaymentMethod)
 		docMap["remark"] = doc.Remark
 		docMap["source_doc_no"] = doc.SourceDocNo
 		if doc.Warehouse != nil {
@@ -245,3 +249,18 @@ func deref(v *string) string {
 }
 
 func strPtr(v string) *string { return &v }
+
+func paymentMethodName(method string) string {
+	switch strings.ToUpper(strings.TrimSpace(method)) {
+	case "CASH":
+		return "现金"
+	case "WECHAT":
+		return "微信"
+	case "ALIPAY":
+		return "支付宝"
+	case "BANK":
+		return "银行卡"
+	default:
+		return method
+	}
+}

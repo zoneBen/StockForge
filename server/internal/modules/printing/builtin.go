@@ -226,6 +226,7 @@ func retailReceiptModel(title, footer string, isReturn bool) TemplateModel {
 		textBlock("单号：{{document.no}}", nil),
 		textBlock("日期：{{document.doc_date | date}}", nil),
 		textBlock("客户：{{partner.name | default(\"散客\")}}", nil),
+		textBlock("支付：{{document.payment_method_name | default(\"-\")}}", nil),
 	}
 	if isReturn {
 		bodyBlocks = append(bodyBlocks, textBlock("原单号：{{document.source_doc_no | default(\"-\")}}", nil))
