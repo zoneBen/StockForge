@@ -88,7 +88,7 @@ function scheduleRemote(value: string): void {
   remoteTimer = setTimeout(async () => {
     searching.value = true;
     try {
-      const results = await searchProducts({ q: keyword, barcode: keyword });
+      const results = await searchProducts({ q: keyword });
       if (query.value.trim() === keyword) {
         remote.value = results;
       }
