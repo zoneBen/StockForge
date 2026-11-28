@@ -77,6 +77,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '应收应付', permission: 'finance.ar_ap.view' },
       },
       {
+        path: 'printing',
+        name: 'printing',
+        component: () => import('@/features/printing/PrintingPage.vue'),
+        meta: { title: '打印模板', permission: 'printing.template.view' },
+      },
+      {
         path: 'system',
         name: 'system',
         component: () => import('@/features/system/SystemPage.vue'),

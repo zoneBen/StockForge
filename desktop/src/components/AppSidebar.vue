@@ -162,6 +162,12 @@ const navSections: NavSection[] = [
     label: '配置',
     items: [
       {
+        label: '打印模板',
+        path: '/printing',
+        code: '19',
+        permission: 'printing.template.view',
+      },
+      {
         label: '系统设置',
         path: '/system',
         code: '18',
@@ -300,7 +306,7 @@ function isActive(item: NavItem): boolean {
           <dd>{{ capabilities.permissionCount }} / {{ capabilityLabel }}</dd>
         </div>
       </dl>
-      <span class="version">M2-B · v0.1.0</span>
+      <span class="version">M2-D · v0.1.0</span>
     </footer>
   </aside>
 </template>

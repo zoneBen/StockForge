@@ -24,6 +24,10 @@ class _ActionBar extends ConsumerWidget {
     final capabilities = ref.watch(capabilitiesProvider);
     final scheme = Theme.of(context).colorScheme;
     final visible = _visibleActions(capabilities);
+    final showPrint =
+        capabilities != null &&
+        !state.isNew &&
+        capabilities.can(Perm.printingPrintExecute);
 
     return SafeArea(
       top: false,
@@ -46,7 +50,28 @@ class _ActionBar extends ConsumerWidget {
                     onPressed: () => _run(context, ref, action),
                   ),
                 ),
-              if (visible.isEmpty)
+              if (showPrint)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: OutlinedButton.icon(
+                    key: const ValueKey('action_print'),
+                    onPressed: state.busy
+                        ? null
+                        : () => showPrintDocumentSheet(
+                            context,
+                            docType: state.docType,
+                            docId: state.documentId,
+                            docNo: state.docNo,
+                          ),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(72, 46),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                    ),
+                    icon: const Icon(Icons.print_outlined, size: 18),
+                    label: const Text('打印'),
+                  ),
+                ),
+              if (visible.isEmpty && !showPrint)
                 Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,

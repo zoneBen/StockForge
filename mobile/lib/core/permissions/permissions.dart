@@ -59,6 +59,11 @@ abstract final class Perm {
 
   static const String metaDocumentTypeView = 'meta.document_type.view';
 
+  // M2-C printing (docs/05 打印, docs/08 §8).
+  static const String printingTemplateView = 'printing.template.view';
+  static const String printingTemplateEdit = 'printing.template.edit';
+  static const String printingPrintExecute = 'printing.print.execute';
+
   // M2-B finance (docs/01 财务管理).
   static const String financeAccountView = 'finance.account.view';
   static const String financeAccountCreate = 'finance.account.create';

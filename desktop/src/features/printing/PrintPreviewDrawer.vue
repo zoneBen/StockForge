@@ -1,0 +1,313 @@
+<script setup lang="ts">
+import { computed, defineAsyncComponent, ref, watch } from 'vue';
+import SideDrawer from '@/components/SideDrawer.vue';
+import { errorMessage } from '@/api/client';
+import { listPrintTemplates, renderPrintDocument } from '@/api/printing';
+import {
+  base64ToBytes,
+  downloadBlob,
+  formatBytes,
+  pdfBlobFromBase64,
+  renderFileName,
+  templateStatusLabel,
+} from './printingModel';
+import type { PrintRenderResult, PrintTemplate } from '@/api/types';
+
+/** pdf.js is only fetched once a preview is actually requested. */
+const PdfPreview = defineAsyncComponent(() => import('./PdfPreview.vue'));
+
+const props = withDefaults(
+  defineProps<{
+    open: boolean;
+    docType: string;
+    docId: string;
+    docNo?: string;
+    templateDocType?: string;
+  }>(),
+  {
+    docNo: '',
+    templateDocType: '',
+  },
+);
+
+const emit = defineEmits<{
+  close: [];
+}>();
+
+const templates = ref<PrintTemplate[]>([]);
+const templatesLoading = ref(false);
+const templatesError = ref<string | null>(null);
+const selectedTemplateId = ref('');
+const copies = ref(1);
+
+const result = ref<PrintRenderResult | null>(null);
+const pdfBytes = ref<Uint8Array | null>(null);
+const rendering = ref(false);
+const renderError = ref<string | null>(null);
+
+const effectiveDocType = computed(() => props.templateDocType || props.docType);
+
+const activeTemplates = computed(() =>
+  templates.value.filter((template) => template.status === 'ACTIVE'),
+);
+
+const selectedTemplate = computed(
+  () =>
+    templates.value.find((template) => template.id === selectedTemplateId.value) ??
+    null,
+);
+
+const canRender = computed(
+  () => Boolean(props.docId) && !rendering.value && copies.value >= 1 && copies.value <= 99,
+);
+
+watch(
+  () => props.open,
+  (open) => {
+    if (open) {
+      void initialise();
+    }
+  },
+);
+
+watch(
+  () => [props.docType, props.templateDocType],
+  () => {
+    if (props.open) {
+      void loadTemplates();
+    }
+  },
+);
+
+async function initialise(): Promise<void> {
+  result.value = null;
+  pdfBytes.value = null;
+  renderError.value = null;
+  copies.value = 1;
+  selectedTemplateId.value = '';
+  await loadTemplates();
+}
+
+async function loadTemplates(): Promise<void> {
+  templatesLoading.value = true;
+  templatesError.value = null;
+  try {
+    templates.value = await listPrintTemplates(effectiveDocType.value || undefined);
+  } catch (error: unknown) {
+    templates.value = [];
+    templatesError.value = errorMessage(error);
+  } finally {
+    templatesLoading.value = false;
+  }
+}
+
+async function render(): Promise<void> {
+  if (!canRender.value) {
+    return;
+  }
+  rendering.value = true;
+  renderError.value = null;
+  try {
+    const payload = {
+      doc_type: props.docType,
+      doc_id: props.docId,
+      copies: copies.value,
+    } as { doc_type: string; doc_id: string; copies: number; template_id?: string };
+    if (selectedTemplateId.value) {
+      payload.template_id = selectedTemplateId.value;
+    }
+    const output = await renderPrintDocument(payload);
+    result.value = output;
+    pdfBytes.value = base64ToBytes(output.pdf_base64);
+  } catch (error: unknown) {
+    result.value = null;
+    pdfBytes.value = null;
+    renderError.value = errorMessage(error);
+  } finally {
+    rendering.value = false;
+  }
+}
+
+function download(): void {
+  if (!result.value) {
+    return;
+  }
+  downloadBlob(
+    pdfBlobFromBase64(result.value.pdf_base64),
+    renderFileName(result.value),
+  );
+}
+
+function openForPrint(): void {
+  if (!result.value || typeof window === 'undefined') {
+    return;
+  }
+  const blob = pdfBlobFromBase64(result.value.pdf_base64);
+  const url = URL.createObjectURL(blob);
+  // `noopener` makes window.open return null even on success, so open first
+  // and then detach the opener to keep the popup detection meaningful.
+  const opened = window.open(url, '_blank');
+  if (!opened) {
+    URL.revokeObjectURL(url);
+    renderError.value = '浏览器阻止了打印窗口，请允许弹窗或直接下载 PDF。';
+    return;
+  }
+  opened.opener = null;
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+</script>
+
+<template>
+  <SideDrawer
+    :open="open"
+    title="打印与预览"
+    eyebrow="PRINT"
+    width="min(820px, 96vw)"
+    @close="emit('close')"
+  >
+    <div class="print-head">
+      <div>
+        <p class="print-doc">{{ docNo || docId }}</p>
+        <p class="print-meta">
+          预览与下载使用服务端最终 PDF；仓库等受限角色看到的金额已按字段策略脱敏。
+        </p>
+      </div>
+    </div>
+
+    <div class="form-grid">
+      <label class="form-field form-field--full">
+        <span>模板</span>
+        <select v-model="selectedTemplateId" :disabled="templatesLoading || rendering">
+          <option value="">自动匹配（客户绑定 → 默认模板 → 内置）</option>
+          <option
+            v-for="template in activeTemplates"
+            :key="template.id"
+            :value="template.id"
+          >
+            {{ template.name }} · {{ template.code }} · v{{ template.current_version }}
+            {{ template.is_default ? ' · 默认' : '' }}
+          </option>
+        </select>
+      </label>
+      <label class="form-field">
+        <span>份数</span>
+        <input
+          v-model.number="copies"
+          type="number"
+          min="1"
+          max="99"
+          :disabled="rendering"
+        />
+      </label>
+      <div class="form-field print-render-action">
+        <span>&nbsp;</span>
+        <button
+          type="button"
+          class="primary-button"
+          :disabled="!canRender"
+          @click="render"
+        >
+          {{ rendering ? '生成中…' : result ? '重新生成 PDF' : '生成 PDF' }}
+        </button>
+      </div>
+    </div>
+
+    <p v-if="templatesError" class="form-error">模板加载失败：{{ templatesError }}</p>
+    <p v-else-if="!templatesLoading && activeTemplates.length === 0" class="form-hint">
+      当前单据类型还没有启用模板，将按服务端自动匹配规则尝试生成。
+    </p>
+
+    <p v-if="selectedTemplate && selectedTemplate.status !== 'ACTIVE'" class="form-hint">
+      所选模板状态为「{{ templateStatusLabel(selectedTemplate.status) }}」，可能无法打印。
+    </p>
+
+    <div v-if="renderError" class="notice-banner notice-banner--error" role="alert">
+      <div>
+        <strong>打印失败</strong>
+        <p>{{ renderError }}</p>
+      </div>
+      <button type="button" @click="renderError = null">关闭</button>
+    </div>
+
+    <template v-if="result">
+      <div class="print-file">
+        <div>
+          <strong>{{ result.file_name }}</strong>
+          <span>
+            {{ formatBytes(result.size_bytes) }} · 模板 v{{ result.template_version }}
+            · {{ result.cached ? '缓存命中' : '新生成' }}
+          </span>
+        </div>
+        <div class="print-file__actions">
+          <button type="button" class="ghost-button small-button" @click="openForPrint">
+            系统打印
+          </button>
+          <button type="button" class="ghost-button small-button" @click="download">
+            下载 PDF
+          </button>
+        </div>
+      </div>
+    </template>
+
+    <PdfPreview :bytes="pdfBytes" />
+  </SideDrawer>
+</template>
+
+<style scoped>
+.print-head {
+  margin-bottom: 16px;
+}
+
+.print-doc {
+  margin: 0;
+  color: var(--ink-strong);
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.print-meta {
+  margin: 5px 0 0;
+  color: var(--ink-muted);
+  font-size: 0.7rem;
+  line-height: 1.55;
+}
+
+.print-render-action {
+  justify-content: flex-end;
+}
+
+.print-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 18px 0 12px;
+  padding: 12px 14px;
+  border: 1px solid rgba(47, 125, 90, 0.24);
+  border-radius: var(--radius-md);
+  background: var(--success-wash);
+}
+
+.print-file strong {
+  display: block;
+  color: var(--ink-strong);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+}
+
+.print-file span {
+  color: var(--ink-muted);
+  font-size: 0.64rem;
+}
+
+.print-file__actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+.notice-banner p {
+  margin: 4px 0 0;
+}
+</style>

@@ -30,6 +30,7 @@ interface Props {
   busy: boolean;
   saving: boolean;
   busyAction: DocumentTransition | null;
+  canPrint?: boolean;
 }
 
 const props = defineProps<Props>();
@@ -37,6 +38,7 @@ const props = defineProps<Props>();
 const emit = defineEmits<{
   save: [];
   action: [action: DocumentTransition];
+  print: [];
 }>();
 
 const status = computed(() => props.form.status);
@@ -121,6 +123,16 @@ const sourceLink = computed(() => {
         >
           当前状态下没有可执行动作。
         </p>
+
+        <button
+          v-if="canPrint"
+          type="button"
+          class="ghost-button"
+          :disabled="busy"
+          @click="emit('print')"
+        >
+          打印 / 预览 PDF
+        </button>
       </div>
     </section>
 

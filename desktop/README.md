@@ -1,8 +1,9 @@
-# StockForge Desktop (M0)
+# StockForge Desktop (M2-D)
 
 Tauri 2 + Vue 3.5 + TypeScript + Vite 6 + Ant Design Vue 4 + Pinia + Vue Router.
-This is the desktop skeleton: real login/capability/document-metadata wiring,
-with write actions intentionally left as placeholders.
+M1/M2-A/M2-B/M2-C are wired end to end (master data, documents, finance and the
+HTML → PDF print pipeline); M2-D adds the desktop printing workspace and the
+print action inside the document editor.
 
 ## Prerequisites
 
@@ -26,7 +27,7 @@ pnpm install
 pnpm dev             # browser-only Vite server on 127.0.0.1:1420
 pnpm typecheck       # vue-tsc --noEmit
 pnpm build           # typecheck + Vite production build
-pnpm test            # Vitest (money formatting + capabilities store)
+pnpm test            # Vitest (money, document/finance/printing models, capabilities)
 pnpm tauri dev       # full Tauri shell (requires Rust)
 pnpm tauri build     # installers (requires Rust + platform tooling)
 ```
@@ -91,8 +92,10 @@ the style-src exception.
   `document-type` metadata and shows placeholder actions.
 - Add vxe-table virtual scrolling for large document lines and the full
   keyboard flow (Enter/Tab/F2/F4/Ctrl+S), product picker, and barcode input.
-- Implement print preview via Rust → server PDF → pdfjs-dist. `pdfjs-dist` is
-  installed but the print pipeline is not wired.
+- Printing uses the server render endpoint (`pdf_base64`) and pdfjs-dist for
+  preview; PDF download and the system print dialog work in the browser
+  fallback. A dedicated Rust `print.rs` (temp file + OS print verb) is not
+  implemented yet, so Tauri relies on the WebView/OS PDF handling.
 - Regenerate the full OpenAPI-driven endpoint layer and add Playwright E2E for
   login, permission masking, document editing, and print preview.
 - Updater is a config placeholder only. Add `tauri-plugin-updater`, a signed

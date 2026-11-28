@@ -1,0 +1,118 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stockforge_mobile/data/models/printing.dart';
+import 'package:stockforge_mobile/data/repositories/printing_repository.dart';
+import 'package:stockforge_mobile/features/printing/print_document_sheet.dart';
+
+class _FakePrintingRepository implements PrintingRepository {
+  _FakePrintingRepository(this.templates);
+
+  final List<PrintTemplate> templates;
+  int renderCalls = 0;
+
+  @override
+  Future<List<PrintTemplate>> listTemplates({String? docType}) async {
+    return templates.where((template) => template.docType == docType).toList();
+  }
+
+  @override
+  Future<PrintRenderResult> render({
+    required String docType,
+    required String docId,
+    String? templateId,
+    int copies = 1,
+  }) async {
+    renderCalls += 1;
+    throw StateError('render should not run in this test');
+  }
+}
+
+void main() {
+  final templates = <PrintTemplate>[
+    PrintTemplate.fromJson(<String, Object?>{
+      'id': '1',
+      'code': 'SALES_DELIVERY',
+      'name': '送货单（内置）',
+      'doc_type': 'SALES_DELIVERY',
+      'status': 'ACTIVE',
+      'current_version': 1,
+      'is_default': true,
+      'page_size': 'A4',
+      'orientation': 'PORTRAIT',
+    }),
+    PrintTemplate.fromJson(<String, Object?>{
+      'id': '2',
+      'code': 'OLD',
+      'name': '旧版送货单',
+      'doc_type': 'SALES_DELIVERY',
+      'status': 'INACTIVE',
+      'current_version': 4,
+    }),
+  ];
+
+  Future<_FakePrintingRepository> pumpSheet(WidgetTester tester) async {
+    final repository = _FakePrintingRepository(templates);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [printingRepositoryProvider.overrideWithValue(repository)],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: PrintDocumentSheet(
+              docType: 'SALES_DELIVERY',
+              docId: '42',
+              docNo: 'XSCK-0001',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return repository;
+  }
+
+  testWidgets('lists only active templates and defaults to auto match', (
+    tester,
+  ) async {
+    await pumpSheet(tester);
+
+    expect(find.byKey(const ValueKey('print_template_select')), findsOneWidget);
+    expect(find.text('自动匹配（客户绑定 → 默认 → 内置）'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('print_template_select')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('送货单（内置） · v1 · 默认'), findsOneWidget);
+    expect(find.textContaining('旧版送货单'), findsNothing);
+  });
+
+  testWidgets('copies stay within 1..99', (tester) async {
+    await pumpSheet(tester);
+
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('print_copies_value')))
+          .data,
+      '1',
+    );
+    await tester.tap(find.byKey(const ValueKey('print_copies_plus')));
+    await tester.pump();
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('print_copies_value')))
+          .data,
+      '2',
+    );
+
+    await tester.tap(find.byKey(const ValueKey('print_copies_minus')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('print_copies_minus')));
+    await tester.pump();
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('print_copies_value')))
+          .data,
+      '1',
+    );
+  });
+}

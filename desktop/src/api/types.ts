@@ -657,6 +657,132 @@ export interface AgingParams {
   partnerId?: string;
 }
 
+/* ------------------------------------------------------------------ */
+/* Printing (M2-C)                                                     */
+/* ------------------------------------------------------------------ */
+
+export type PrintTemplateStatus = 'DRAFT' | 'ACTIVE' | 'INACTIVE';
+
+/**
+ * TemplateModel is server-owned and versioned (schema_version=1). The client
+ * only carries it through; validation stays on the server, with a light
+ * structural pre-flight in `features/printing/printingModel.ts`.
+ */
+export type PrintTemplateModel = Record<string, unknown>;
+
+export interface PrintTemplate {
+  id: string;
+  code: string;
+  name: string;
+  doc_type: string;
+  engine: string;
+  status: PrintTemplateStatus | string;
+  current_version: number;
+  is_default: boolean;
+  page_size: string;
+  orientation: string;
+  model: PrintTemplateModel;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PrintTemplateInput {
+  code: string;
+  name: string;
+  doc_type: string;
+  engine?: string;
+  status?: string;
+  is_default?: boolean;
+  model: PrintTemplateModel;
+  change_note?: string;
+}
+
+export interface PrintTemplateUpdate {
+  name?: string;
+  status?: string;
+  is_default?: boolean;
+  model?: PrintTemplateModel;
+  change_note?: string;
+}
+
+export interface PrintBinding {
+  id: string;
+  template_id: string;
+  template_code: string;
+  template_name: string;
+  doc_type: string;
+  partner_id: string | null;
+  partner_type: string | null;
+  priority: number;
+  is_default: boolean;
+}
+
+export interface PrintBindingInput {
+  template_id: string;
+  doc_type: string;
+  partner_id?: string;
+  partner_type?: string;
+  priority?: number;
+  is_default?: boolean;
+}
+
+export interface PrintRenderPayload {
+  doc_type: string;
+  doc_id: string;
+  template_id?: string;
+  copies?: number;
+}
+
+export interface PrintRenderResult {
+  file_name: string;
+  content_type: string;
+  sha256: string;
+  size_bytes: number;
+  pdf_base64: string;
+  page_count: number | null;
+  template_id: string;
+  template_version: number;
+  cached: boolean;
+}
+
+export interface PrintPreviewResult {
+  file_name: string;
+  content_type: string;
+  html?: string;
+  pdf_base64?: string;
+  sha256?: string;
+  size_bytes?: number;
+  template_id: string;
+  template_version: number;
+}
+
+export interface PrintLog {
+  id: string;
+  user_id: string;
+  user_name: string;
+  template_id: string;
+  template_name: string;
+  template_version: number;
+  doc_type: string;
+  doc_id: string;
+  doc_no: string;
+  copies: number;
+  page_count: number | null;
+  result: string;
+  error_message?: string;
+  ip?: string;
+  device?: string;
+  created_at: string;
+}
+
+export interface PrintLogParams {
+  docType?: string;
+  docId?: string;
+  page?: number;
+  pageSize?: number;
+}
+
 export interface PaginatedResult<T> {
   items: T[];
   total: number;

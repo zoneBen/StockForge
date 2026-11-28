@@ -4,6 +4,8 @@ import { RouterLink } from 'vue-router';
 import PageHeader from '@/components/PageHeader.vue';
 import DocumentLinesEditor from './DocumentLinesEditor.vue';
 import DocumentEditorSidebar from './DocumentEditorSidebar.vue';
+import PrintPreviewDrawer from '@/features/printing/PrintPreviewDrawer.vue';
+import { useCapabilitiesStore } from '@/stores/capabilities';
 import { useDocumentEditor } from './useDocumentEditor';
 import {
   documentStatusLabel,
@@ -67,6 +69,8 @@ const {
 } = editor;
 
 const pendingAction = ref<DocumentTransition | null>(null);
+const printOpen = ref(false);
+const capabilities = useCapabilitiesStore();
 
 const status = computed(() => form.value.status);
 const isCreate = computed(() => !form.value.id);
@@ -91,6 +95,14 @@ const showVoid = computed(
     ['DRAFT', 'SUBMITTED', 'APPROVED'].includes(status.value) &&
     canVoid.value,
 );
+const showPrint = computed(() => {
+  const current = behavior.value;
+  return (
+    Boolean(form.value.id && current) &&
+    capabilities.can('printing.print.execute') &&
+    capabilities.can(`${current?.resource}.view`)
+  );
+});
 const busy = computed(() => saving.value || busyAction.value !== null);
 const actionInFlight = computed(() => busyAction.value !== null);
 const inventoryEffect = computed(
@@ -484,11 +496,23 @@ function fieldError(field: string): string | undefined {
           :busy="busy"
           :saving="saving"
           :busy-action="busyAction"
+          :can-print="showPrint"
           @save="handleSave"
           @action="requestAction"
+          @print="printOpen = true"
         />
       </div>
     </template>
+
+    <PrintPreviewDrawer
+      v-if="showPrint"
+      :open="printOpen"
+      :doc-type="form.doc_type"
+      :doc-id="form.id ?? ''"
+      :doc-no="form.doc_no"
+      :template-doc-type="metadata?.print?.template_doc_type || ''"
+      @close="printOpen = false"
+    />
 
     <div v-if="pendingAction" class="confirm-scrim" role="presentation">
       <div class="confirm-dialog" role="alertdialog" aria-modal="true">
