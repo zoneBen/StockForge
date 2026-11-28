@@ -136,7 +136,7 @@ async function submit(): Promise<void> {
       <div class="manifesto-foot">
         <span class="live-dot" />
         <span>{{ runtimeLabel }}</span>
-        <span class="manifesto-foot__version">桌面客户端 · v1.3.4</span>
+        <span class="manifesto-foot__version">桌面客户端 · v1.4.0</span>
       </div>
     </section>
 
