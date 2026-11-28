@@ -353,7 +353,7 @@ function isActive(item: NavItem): boolean {
           <dd>{{ capabilities.permissionCount }} / {{ capabilityLabel }}</dd>
         </div>
       </dl>
-      <span class="version">M4-A · v1.0.0</span>
+      <span class="version">M4-A · v1.0.1</span>
     </footer>
   </aside>
 </template>
