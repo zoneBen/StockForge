@@ -18,7 +18,7 @@ StockForge 是面向 30 人以下中小企业（3–20 个日常用户）的轻�
 | Windows exe | x64 | 内嵌 MySQL 8.4 + NSSM，自定义端口 3307，自动安装 `StockForgeMySQL`/`StockForgeServer` 服务并设为开机自启；桌面端与 API 一并安装 |
 | Windows 绿色版 zip | x64 | 解压即用：`bin/` + 内嵌 MySQL + `start-stockforge.bat` / `stop-stockforge.bat`；配置、数据、日志全部位于解压目录，不安装服务、不写注册表 |
 
-局域网客户端可在登录页点击“扫描局域网”自动填写服务器地址（UDP 47777 广播探测，服务端单播应答）；外网映射、端口转发或反向代理用户仍可手动填写地址。
+局域网客户端可在登录页点击“扫描局域网”自动填写服务器地址（UDP 47777 广播探测，服务端单播应答）；外网映射、端口转发或反向代理用户仍可手动填写地址。启用发现需放行 UDP 47777，桌面/移动客户端还需能访问 TCP 8080；Windows 安装版会自动添加域/专用网络防火墙规则，绿色版首次运行如弹出防火墙提示请允许专用网络。
 
 Linux 默认目录：`/opt/apps/stockforge/{bin,etc,data,logs,share,scripts}`；配置 `/opt/apps/stockforge/etc/config.yaml`，敏感变量可由 `/opt/apps/stockforge/etc/stockforge.env` 注入。Windows 默认安装目录 `C:\Program Files\StockForge`，数据/日志保留在该目录，卸载保留 `data`/`logs`/`etc`。
 

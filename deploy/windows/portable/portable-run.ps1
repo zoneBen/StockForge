@@ -29,7 +29,7 @@ $Version = '0.0.0'
 if (Test-Path $VersionFile) {
     $Version = (Get-Content -Path $VersionFile -Raw).Trim()
 }
-if (-not $Version) { $Version = $env:STOCKFORGE_VERSION }
+if (-not $Version -and $env:STOCKFORGE_VERSION) { $Version = $env:STOCKFORGE_VERSION }
 
 function Write-Step([string]$Message) {
     Write-Host "[stockforge] $Message"
@@ -60,6 +60,18 @@ if (-not (Test-Path $ServerExe)) { throw "Missing server: $ServerExe" }
 
 $startedMysql = $null
 $startedServer = $null
+
+# If startup fails halfway, do not leave child processes behind.
+trap {
+    if ($startedServer -and -not $startedServer.HasExited) {
+        Stop-Process -Id $startedServer.Id -Force -ErrorAction SilentlyContinue
+    }
+    if ($startedMysql) {
+        & $MysqlAdmin -h 127.0.0.1 -P 3307 -u root --skip-password shutdown 2>$null | Out-Null
+    }
+    Remove-Item $PidFile -Force -ErrorAction SilentlyContinue
+    throw
+}
 
 # ---------------------------------------------------------------------------
 # MySQL
