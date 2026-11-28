@@ -63,6 +63,9 @@ func ApplyMasking(data map[string]any, caps *authx.Capabilities, resource string
 	}
 	for _, line := range lines {
 		for _, field := range lineSensitiveFields {
+			if _, exists := line[field]; !exists {
+				continue
+			}
 			if fieldMasked(caps, resource, field) {
 				line[field] = maskedSentinel
 			}
