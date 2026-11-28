@@ -4,9 +4,10 @@ StockForge ERP server: chi + huma v2, MySQL 8, goose migrations, Argon2id +
 JWT auth, the unified response envelope, data scopes, field masking and the
 M1/M2-A/M2-B vertical slice: master data, purchase receipt/return, sales
 order/delivery/return, transfer, stocktake, real inventory posting, finance
-accounts, receipts/payments/fund transfers, AR/AP and aging, plus the M2-C
-HTML-template -> headless Chromium -> PDF printing pipeline, bindings and print
-log. The structure follows `docs/08` and `docs/09`.
+accounts, receipts/payments/fund transfers, AR/AP and aging, the M2-C
+HTML-template -> headless Chromium -> PDF printing pipeline, and the M3-A
+BOM / work-order / light-production module with inventory cost collection.
+The structure follows `docs/08` and `docs/09`.
 
 > M1 implemented `masterdata`, `inventory` (posting + queries) and
 > `purchasing` (PURCHASE_RECEIPT). M2-A extends the shared
@@ -17,7 +18,11 @@ log. The structure follows `docs/08` and `docs/09`.
 > account ledger and aging. M2-C adds the `printing` module: the structured
 > `TemplateModel`, built-in sales order / delivery / purchase receipt layouts,
 > field-policy-safe print contexts, Chrome PDF rendering, caching, bindings and
-> `doc_print_log`. Manufacturing and contracts remain future milestones.
+> `doc_print_log`. M3-A adds the `manufacturing` module: versioned BOMs with
+components/operations and cost simulation, work orders with material issue,
+operation reporting, completion receipts, shortage analysis and production
+documents posted through the shared inventory service. Contracts remain a
+future milestone.
 
 ## Requirements
 
@@ -41,10 +46,11 @@ server/
 │   ├── modules/purchasing/          shared document lifecycle for all M2-A doc types
 │   ├── modules/finance/             accounts, receipts/payments/transfers, AR/AP, aging
 │   ├── modules/printing/            TemplateModel, HTML renderer, Chrome PDF, bindings, logs
+│   ├── modules/manufacturing/       BOM, cost simulation, work orders, issue/report/complete
 │   ├── demo/                        idempotent demo seed (--seed-demo)
 │   └── app/                        chi + huma wiring and middleware
 ├── db/
-│   ├── migrations/                 embedded goose migrations (00001-00006)
+│   ├── migrations/                 embedded goose migrations (00001-00007)
 │   └── queries/identity/*.sql      sqlc sources (generation not run yet)
 ├── api/openapi.json                generated snapshot (committed)
 ├── sqlc.yaml
@@ -135,6 +141,10 @@ when users exist). It upserts:
 - for `warehouse`: `printing.template.view` + `printing.print.execute` (but
   **not** `printing.template.edit`), so delivery/receipt documents can be
   printed with prices masked
+- for `warehouse`: `manufacturing.bom.view`, `manufacturing.work_order.view`,
+  `manufacturing.work_order.issue` and `manufacturing.work_order.complete`
+  (no BOM edit, no plan/report/release), so stock staff can issue components
+  and post finished goods without seeing cost or editing the recipe
 - printing also seeds (idempotently) `BUILTIN_SALES_ORDER`,
   `BUILTIN_SALES_DELIVERY` and `BUILTIN_PURCHASE_RECEIPT` (A4, company header,
   partner block, line table, RMB uppercase total, signature, page number),
@@ -176,6 +186,11 @@ when users exist). It upserts:
   `doc_template_binding` and `doc_print_log` (docs/05 §8) with doc-type/status,
   default-template, binding and print-log lookup indexes. Rollback drops the
   four tables in child-first order (documented in the migration header).
+- `00007_m3_manufacturing.sql` creates `mfg_bom`, `mfg_bom_line`,
+  `mfg_bom_operation`, `mfg_work_order`, `mfg_work_order_material` and
+  `mfg_work_order_operation` (docs/06, docs/03 §7), plus production-document
+  links (`issue_doc_id`/`return_doc_id`/`receipt_doc_id`) on the work order.
+  Work orders snapshot BOM requirements on release.
 - Migrations are forward-only. Add a new timestamped file (`00002_...sql`)
   instead of editing an applied migration; ship a compensating script for
   rollbacks.
@@ -242,6 +257,18 @@ Implemented endpoints:
 | PUT, DELETE | `/api/v1/print/bindings/{id}` | `printing.template.edit` |
 | POST | `/api/v1/print/render` | `printing.print.execute` (plus the doc-type `.view`) |
 | GET | `/api/v1/print/logs?doc_type=&doc_id=&page=&page_size=` | `printing.template.view` |
+| GET, POST | `/api/v1/bom?product_id=&status=&q=&component_id=` | `manufacturing.bom.view` / `.create` |
+| GET, PUT | `/api/v1/bom/{id}` | `manufacturing.bom.view` / `.edit` |
+| POST | `/api/v1/bom/{id}/activate` / `/deactivate` | `manufacturing.bom.activate` |
+| GET | `/api/v1/bom/{id}/cost?quantity=&basis=` | `manufacturing.bom.view_cost` |
+| GET | `/api/v1/bom/usage?component_id=` | `manufacturing.bom.view` |
+| GET, POST | `/api/v1/work-orders?status=&product_id=&q=` | `manufacturing.work_order.view` / `.create` |
+| GET, PUT, DELETE | `/api/v1/work-orders/{id}` | `.view` / `.edit` |
+| POST | `/api/v1/work-orders/{id}/release` / `/start` / `/close` | `.release` / `.issue` / `.close` |
+| POST | `/api/v1/work-orders/{id}/issue` / `/return` | `manufacturing.work_order.issue` |
+| POST | `/api/v1/work-orders/{id}/report` | `manufacturing.work_order.report` |
+| POST | `/api/v1/work-orders/{id}/complete` | `manufacturing.work_order.complete` |
+| GET | `/api/v1/manufacturing/shortage` | `manufacturing.work_order.view` |
 
 - Bearer access tokens live 30 minutes; refresh tokens live 14 days and rotate
   on every refresh. Only SHA-256 token hashes are stored.
@@ -428,6 +455,9 @@ Covered without MySQL:
 - `internal/modules/purchasing` — state machine per type, quantity validation,
   source-quantity rules, order fulfillment computation, doc-type
   prefixes/permissions, purchase-receipt field projection
+- `internal/modules/manufacturing` — required quantity with scrap and base
+  output, operation cost modes (TIME/PIECE/FIXED), state-machine action matrix,
+  snapshot/costing integration with real MySQL
 - `internal/modules/finance` — allocation totals/bill open-debt validation,
   payment state machine (double approve/void = 409 `INVALID_STATE`), aging
   bucket boundaries (30/60/90), amount/account-type validation, input
@@ -442,6 +472,7 @@ go test -race ./internal/modules/purchasing -run 'TestPurchaseReceiptLifecycle|T
 go test -race ./internal/modules/finance -run TestFinanceLifecycle -v
 go test -race ./internal/app -run TestWarehouseMetadataAndChineseSearchIntegration -v
 go test -race ./internal/modules/printing -run 'TestPrintPipelineIntegration|TestChromeRendererSmoke' -v
+go test -race ./internal/modules/manufacturing -run TestManufacturingIntegration -v
 ```
 
 The printing tests also need Chrome/Edge. They auto-detect it, or use

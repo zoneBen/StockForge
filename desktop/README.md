@@ -1,9 +1,10 @@
-# StockForge Desktop (M2-D)
+# StockForge Desktop (M3-A)
 
 Tauri 2 + Vue 3.5 + TypeScript + Vite 6 + Ant Design Vue 4 + Pinia + Vue Router.
 M1/M2-A/M2-B/M2-C are wired end to end (master data, documents, finance and the
-HTML → PDF print pipeline); M2-D adds the desktop printing workspace and the
-print action inside the document editor.
+HTML → PDF print pipeline), M2-D adds the printing workspace, and M3-A adds the
+BOM / work-order workspace with cost simulation, material issue, operation
+reporting, completion receipts and shortage analysis.
 
 ## Prerequisites
 
@@ -27,7 +28,7 @@ pnpm install
 pnpm dev             # browser-only Vite server on 127.0.0.1:1420
 pnpm typecheck       # vue-tsc --noEmit
 pnpm build           # typecheck + Vite production build
-pnpm test            # Vitest (money, document/finance/printing models, capabilities)
+pnpm test            # Vitest (money, document/finance/printing/manufacturing models, capabilities)
 pnpm tauri dev       # full Tauri shell (requires Rust)
 pnpm tauri build     # installers (requires Rust + platform tooling)
 ```
