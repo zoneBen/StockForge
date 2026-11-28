@@ -6,8 +6,9 @@ M1/M2-A/M2-B vertical slice: master data, purchase receipt/return, sales
 order/delivery/return, transfer, stocktake, real inventory posting, finance
 accounts, receipts/payments/fund transfers, AR/AP and aging, the M2-C
 HTML-template -> headless Chromium -> PDF printing pipeline, and the M3-A
-BOM / work-order / light-production module with inventory cost collection.
-The structure follows `docs/08` and `docs/09`.
+BOM / work-order / light-production module with inventory cost collection, and
+the M4-A retail counter (RETAIL_SALE/RETAIL_RETURN, 58/80mm receipts, daily
+close). The structure follows `docs/08` and `docs/09`.
 
 > M1 implemented `masterdata`, `inventory` (posting + queries) and
 > `purchasing` (PURCHASE_RECEIPT). M2-A extends the shared
@@ -277,6 +278,8 @@ Implemented endpoints:
 | GET | `/api/v1/manufacturing/shortage` | `manufacturing.work_order.view` |
 | GET | `/api/v1/manufacturing/documents?doc_type=&status=&warehouse_id=&from=&to=&q=` | `manufacturing.work_order.view` (warehouse scope, costs projected) |
 | GET | `/api/v1/manufacturing/documents/{id}?doc_type=` | `manufacturing.work_order.view` (warehouse scope, costs projected) |
+| GET, POST | `/api/v1/documents?doc_type=RETAIL_SALE\|RETAIL_RETURN` | `sales.retail_sale/return.view` / `.create` |
+| GET | `/api/v1/retail/daily-close?date=&warehouse_id=` | `sales.retail_sale.view` (data-scoped) |
 
 - Bearer access tokens live 30 minutes; refresh tokens live 14 days and rotate
   on every refresh. Only SHA-256 token hashes are stored.
