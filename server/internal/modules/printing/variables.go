@@ -91,7 +91,7 @@ var tableSources = map[string]string{
 // can read files, environment variables or execute commands is exposed.
 var allowedFilters = map[string]struct{}{
 	"money": {}, "money4": {}, "amount_cn": {}, "date": {},
-	"datetime": {}, "upper": {}, "default": {}, "mask": {},
+	"datetime": {}, "upper": {}, "default": {}, "mask": {}, "number": {},
 }
 
 type textFilter struct {

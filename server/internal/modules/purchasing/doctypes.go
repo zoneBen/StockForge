@@ -77,6 +77,15 @@ var docSpecs = map[string]docSpec{
 		Code: DocTypeOtherOut, Resource: "inventory.other_out", Prefix: "QTCK",
 		Effect: EffectOut,
 	},
+	DocTypeRetailSale: {
+		Code: DocTypeRetailSale, Resource: "sales.retail_sale", Prefix: "LS",
+		Effect: EffectOut,
+	},
+	DocTypeRetailReturn: {
+		Code: DocTypeRetailReturn, Resource: "sales.retail_return", Prefix: "LSTH",
+		Effect:      EffectIn,
+		SourceTypes: []string{DocTypeRetailSale},
+	},
 }
 
 // docTypeOrder is a stable iteration order.
@@ -85,6 +94,7 @@ var docTypeOrder = []string{
 	DocTypeSalesOrder, DocTypeSalesDelivery, DocTypeSalesReturn,
 	DocTypeTransfer, DocTypeStocktakeEntry, DocTypeStocktakeAdjust,
 	DocTypeOtherIn, DocTypeOtherOut,
+	DocTypeRetailSale, DocTypeRetailReturn,
 }
 
 // normalizeDocType upper-cases and trims a client-supplied doc type.

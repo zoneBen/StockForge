@@ -150,11 +150,11 @@ func TestDocumentTypesListAndFieldPolicy(t *testing.T) {
 		t.Fatalf("status = %d body=%s", rec.Code, rec.Body.String())
 	}
 	items, ok := body["data"].([]any)
-	if !ok || len(items) != 10 {
-		t.Fatalf("expected 10 document types, got %#v", body["data"])
+	if !ok || len(items) != 12 {
+		t.Fatalf("expected 12 document types, got %#v", body["data"])
 	}
 
-	var receipt, transfer map[string]any
+	var receipt, transfer, retailSale map[string]any
 	for _, item := range items {
 		dt := item.(map[string]any)
 		switch dt["doc_type"] {
@@ -162,7 +162,30 @@ func TestDocumentTypesListAndFieldPolicy(t *testing.T) {
 			receipt = dt
 		case "TRANSFER":
 			transfer = dt
+		case "RETAIL_SALE":
+			retailSale = dt
 		}
+	}
+	if retailSale == nil || retailSale["inventory_effect"] != "OUT" {
+		t.Fatalf("RETAIL_SALE metadata missing or wrong effect: %#v", retailSale)
+	}
+	retailHeaders, _ := retailSale["header_fields"].([]any)
+	foundPayment := false
+	for _, raw := range retailHeaders {
+		field := raw.(map[string]any)
+		if field["key"] == "payment_method" {
+			foundPayment = true
+			if field["type"] != "select" || field["required"] != true {
+				t.Fatalf("payment_method field = %#v", field)
+			}
+			options, _ := field["options"].([]any)
+			if len(options) != 4 {
+				t.Fatalf("payment_method options = %#v", field["options"])
+			}
+		}
+	}
+	if !foundPayment {
+		t.Fatal("RETAIL_SALE header metadata lacks payment_method")
 	}
 	if transfer == nil || transfer["inventory_effect"] != "BOTH" {
 		t.Fatalf("TRANSFER metadata missing or wrong effect: %#v", transfer)

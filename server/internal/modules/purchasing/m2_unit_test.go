@@ -11,6 +11,7 @@ func TestEnsureActionForType(t *testing.T) {
 		DocTypePurchaseReceipt, DocTypePurchaseReturn, DocTypeSalesOrder,
 		DocTypeSalesDelivery, DocTypeSalesReturn, DocTypeTransfer,
 		DocTypeStocktakeEntry, DocTypeStocktakeAdjust,
+		DocTypeRetailSale, DocTypeRetailReturn,
 	}
 	for _, docType := range types {
 		if _, err := EnsureActionForType(docType, StatusDraft, ActionSubmit); err != nil {
@@ -40,6 +41,61 @@ func TestEnsureActionForType(t *testing.T) {
 	}
 	if _, err := EnsureActionForType(DocTypeSalesOrder, StatusSubmitted, ActionApprove); err != nil {
 		t.Fatalf("sales order approve: %v", err)
+	}
+}
+
+func TestRetailPaymentMethodResolution(t *testing.T) {
+	cases := []struct {
+		name   string
+		raw    string
+		source *Document
+		want   string
+		ok     bool
+	}{
+		{name: "default cash", raw: "", want: PaymentCash, ok: true},
+		{name: "lowercase normalized", raw: "wechat", want: PaymentWechat, ok: true},
+		{name: "inherit from source", raw: "", source: &Document{PaymentMethod: PaymentAlipay}, want: PaymentAlipay, ok: true},
+		{name: "invalid", raw: "CHEQUE", ok: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := resolvePaymentMethod(DocTypeRetailReturn, tc.raw, tc.source)
+			if tc.ok && err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if !tc.ok {
+				if err == nil {
+					t.Fatal("expected an error")
+				}
+				return
+			}
+			if got != tc.want {
+				t.Fatalf("method = %q, want %q", got, tc.want)
+			}
+		})
+	}
+	// Non-retail documents must not carry a payment method.
+	if _, err := resolvePaymentMethod(DocTypePurchaseReceipt, PaymentCash, nil); err == nil {
+		t.Fatal("payment_method on a purchase receipt was accepted")
+	}
+	if got, err := resolvePaymentMethod(DocTypePurchaseReceipt, "", nil); err != nil || got != "" {
+		t.Fatalf("purchase receipt method = %q err = %v", got, err)
+	}
+
+	paid := retailPaidAmount(DocTypeRetailSale, ActionApprove, decOf("37.5"))
+	if paid == nil || paid.String() != "37.5" {
+		t.Fatalf("sale paid = %v", paid)
+	}
+	refund := retailPaidAmount(DocTypeRetailReturn, ActionApprove, decOf("12.5"))
+	if refund == nil || refund.String() != "-12.5" {
+		t.Fatalf("return paid = %v", refund)
+	}
+	reset := retailPaidAmount(DocTypeRetailSale, ActionUnapprove, decOf("37.5"))
+	if reset == nil || !reset.IsZero() {
+		t.Fatalf("unapprove paid = %v", reset)
+	}
+	if retailPaidAmount(DocTypePurchaseReceipt, ActionApprove, decOf("10")) != nil {
+		t.Fatal("non-retail paid must be nil so finance is untouched")
 	}
 }
 

@@ -53,11 +53,29 @@ func RenderHTML(model *TemplateModel, data map[string]any) (string, error) {
 	return out.String(), nil
 }
 
+// receiptPageHeightMM is the page height used for continuous receipt sizes.
+// Chromium silently ignores `size: 58mm auto` and falls back to Letter, so the
+// small-ticket sizes use a long fixed height instead. Content taller than this
+// spills onto additional pages (the table header repeats).
+const receiptPageHeightMM = 297
+
+// pageCSSSize returns the value of the CSS @page size declaration. Standard
+// paper sizes keep the "<size> <orientation>" form; receipt widths become
+// "<width> <long-height>" (swapped when LANDSCAPE is requested).
+func pageCSSSize(size, orientation string) string {
+	if width, ok := continuousPageWidthsMM[strings.ToUpper(strings.TrimSpace(size))]; ok {
+		height := float64(receiptPageHeightMM)
+		if strings.EqualFold(strings.TrimSpace(orientation), "LANDSCAPE") {
+			return mm(height) + " " + mm(width)
+		}
+		return mm(width) + " " + mm(height)
+	}
+	return strings.ToLower(size) + " " + strings.ToLower(orientation)
+}
+
 func printCSS(model *TemplateModel) string {
 	var b strings.Builder
-	size := strings.ToLower(model.Page.Size)
-	orient := strings.ToLower(model.Page.Orientation)
-	b.WriteString("@page { size: " + size + " " + orient + "; margin: ")
+	b.WriteString("@page { size: " + pageCSSSize(model.Page.Size, model.Page.Orientation) + "; margin: ")
 	b.WriteString(mm(model.Page.Margin.Top) + " " + mm(model.Page.Margin.Right) + " " +
 		mm(model.Page.Margin.Bottom) + " " + mm(model.Page.Margin.Left) + "; }\n")
 	b.WriteString("*, *::before, *::after { box-sizing: border-box; }\n")
@@ -414,6 +432,7 @@ func templateFuncs() template.FuncMap {
 		},
 		"default": DefaultValue,
 		"mask":    MaskValue,
+		"number":  FormatQuantity,
 	}
 }
 
@@ -443,6 +462,8 @@ func formatCell(value any, format string) (string, error) {
 		return fmt.Sprint(value), nil
 	case "mask":
 		return MaskedText, nil
+	case "number":
+		return FormatQuantity(value), nil
 	default:
 		return "", fmt.Errorf("unsupported cell format %q", format)
 	}

@@ -3,6 +3,7 @@ package purchasing
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -48,7 +49,7 @@ const documentSelect = `
 	       d.status, d.fulfillment_status,
 	       d.source_doc_id, COALESCE(d.source_doc_no, ''),
 	       d.total_qty, d.total_amount, d.discount_amount, d.tax_amount,
-	       d.debt_amount,
+	       d.paid_amount, d.debt_amount, d.custom_fields,
 	       d.remark, d.created_by, d.approved_by, d.approved_at, d.version, d.updated_at
 	FROM biz_document d
 	LEFT JOIN md_partner p ON p.tenant_id = d.tenant_id AND p.id = d.partner_id
@@ -362,14 +363,15 @@ func (s *Store) InsertDocument(ctx context.Context, tx *sql.Tx, doc *Document) e
 		INSERT INTO biz_document
 		    (id, tenant_id, doc_type, doc_no, doc_date, partner_id, warehouse_id,
 		     status, fulfillment_status, source_doc_id, source_doc_no,
-		     total_qty, total_amount, discount_amount, tax_amount, debt_amount,
-		     remark, created_by, version)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		     total_qty, total_amount, discount_amount, tax_amount, paid_amount, debt_amount,
+		     custom_fields, remark, created_by, version)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		doc.ID, doc.TenantID, doc.DocType, doc.DocNo, doc.DocDate, nullableID(doc.PartnerID),
 		nullableID(doc.WarehouseID), doc.Status, fulfillment, nullableID(doc.SourceDocID),
 		nullString(doc.SourceDocNo), dec.FormatQty(doc.TotalQty),
 		dec.FormatAmount(doc.TotalAmount), dec.FormatAmount(doc.Discount),
-		dec.FormatAmount(doc.Tax), dec.FormatAmount(doc.DebtAmount),
+		dec.FormatAmount(doc.Tax), dec.FormatAmount(doc.PaidAmount),
+		dec.FormatAmount(doc.DebtAmount), customFieldsJSON(doc.PaymentMethod),
 		nullString(doc.Remark), doc.CreatedBy, doc.Version)
 	if err != nil {
 		return fmt.Errorf("insert document: %w", err)
@@ -436,13 +438,15 @@ func (s *Store) UpdateContent(ctx context.Context, tx *sql.Tx, doc *Document, ex
 		SET doc_date = ?, partner_id = ?, warehouse_id = ?,
 		    source_doc_id = ?, source_doc_no = ?, remark = ?,
 		    total_qty = ?, total_amount = ?, discount_amount = ?, tax_amount = ?,
-		    debt_amount = ?, fulfillment_status = ?, version = version + 1
+		    paid_amount = ?, debt_amount = ?, custom_fields = ?,
+		    fulfillment_status = ?, version = version + 1
 		WHERE tenant_id = ? AND id = ? AND version = ? AND status = 'DRAFT'`,
 		doc.DocDate, nullableID(doc.PartnerID), nullableID(doc.WarehouseID),
 		nullableID(doc.SourceDocID), nullString(doc.SourceDocNo), nullString(doc.Remark),
 		dec.FormatQty(doc.TotalQty), dec.FormatAmount(doc.TotalAmount),
 		dec.FormatAmount(doc.Discount), dec.FormatAmount(doc.Tax),
-		dec.FormatAmount(doc.DebtAmount), fulfillment,
+		dec.FormatAmount(doc.PaidAmount), dec.FormatAmount(doc.DebtAmount),
+		customFieldsJSON(doc.PaymentMethod), fulfillment,
 		doc.TenantID, doc.ID, expectedVersion)
 	if err != nil {
 		return fmt.Errorf("update document: %w", err)
@@ -453,8 +457,12 @@ func (s *Store) UpdateContent(ctx context.Context, tx *sql.Tx, doc *Document, ex
 	return nil
 }
 
-// UpdateStatus applies a state change and bumps the version.
-func (s *Store) UpdateStatus(ctx context.Context, tx *sql.Tx, tenantID, id int64, status string, approvedBy *int64, approvedAt *time.Time, debtAmount decimal.Decimal, fulfillmentStatus string) error {
+// UpdateStatus applies a state change and bumps the version. paidAmount is
+// optional: nil leaves paid_amount untouched so the finance module's
+// allocations survive non-retail transitions; retail documents pass an
+// explicit value (total on sale approval, negative total on return approval,
+// zero on unapprove/void).
+func (s *Store) UpdateStatus(ctx context.Context, tx *sql.Tx, tenantID, id int64, status string, approvedBy *int64, approvedAt *time.Time, debtAmount decimal.Decimal, paidAmount *decimal.Decimal, fulfillmentStatus string) error {
 	var approvedByArg any
 	var approvedAtArg any
 	if approvedBy != nil {
@@ -466,13 +474,19 @@ func (s *Store) UpdateStatus(ctx context.Context, tx *sql.Tx, tenantID, id int64
 	if fulfillmentStatus == "" {
 		fulfillmentStatus = FulfillmentNone
 	}
-	res, err := tx.ExecContext(ctx, `
-		UPDATE biz_document
-		SET status = ?, approved_by = ?, approved_at = ?, debt_amount = ?,
+	setPaid := ""
+	args := []any{status, approvedByArg, approvedAtArg, debtAmount.String()}
+	if paidAmount != nil {
+		setPaid = ", paid_amount = ?"
+		args = append(args, dec.FormatAmount(*paidAmount))
+	}
+	args = append(args, fulfillmentStatus, tenantID, id)
+	// #nosec G201 -- setPaid is a fixed literal, never user input.
+	query := `UPDATE biz_document
+		SET status = ?, approved_by = ?, approved_at = ?, debt_amount = ?` + setPaid + `,
 		    fulfillment_status = ?, version = version + 1
-		WHERE tenant_id = ? AND id = ?`,
-		status, approvedByArg, approvedAtArg, debtAmount.String(),
-		fulfillmentStatus, tenantID, id)
+		WHERE tenant_id = ? AND id = ?`
+	res, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("update document status: %w", err)
 	}
@@ -550,6 +564,88 @@ func (s *Store) SourceLedgerCost(ctx context.Context, q queryer, tenantID, docum
 	return cost, true, nil
 }
 
+// RetailAggregate is one (doc_type, payment_method) bucket for the retail
+// daily-close report.
+type RetailAggregate struct {
+	DocType       string
+	PaymentMethod string
+	Count         int64
+	TotalAmount   decimal.Decimal
+}
+
+// AggregateRetailDaily sums APPROVED retail sale/return documents for one
+// business date, optionally restricted to the data-scoped warehouses.
+func (s *Store) AggregateRetailDaily(ctx context.Context, tenantID int64, businessDate time.Time, warehouseIDs []string, wRestricted bool) ([]RetailAggregate, error) {
+	where := []string{
+		"tenant_id = ?",
+		"deleted_at IS NULL",
+		"status = ?",
+		"doc_date = ?",
+		"doc_type IN (?, ?)",
+	}
+	args := []any{
+		tenantID, StatusApproved, businessDate.UTC().Format("2006-01-02"),
+		DocTypeRetailSale, DocTypeRetailReturn,
+	}
+	appendIn(&where, &args, "warehouse_id", warehouseIDs, wRestricted)
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT doc_type,
+		       COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(custom_fields, '$.payment_method')), ''), 'CASH') AS payment_method,
+		       COUNT(*), COALESCE(SUM(total_amount), 0)
+		FROM biz_document
+		WHERE `+strings.Join(where, " AND ")+`
+		GROUP BY doc_type, payment_method
+		ORDER BY doc_type, payment_method`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("aggregate retail daily close: %w", err)
+	}
+	defer rows.Close()
+	out := make([]RetailAggregate, 0)
+	for rows.Next() {
+		var (
+			bucket RetailAggregate
+			total  string
+		)
+		if err := rows.Scan(&bucket.DocType, &bucket.PaymentMethod, &bucket.Count, &total); err != nil {
+			return nil, fmt.Errorf("scan retail daily close: %w", err)
+		}
+		if bucket.TotalAmount, err = dec.FromDB(total); err != nil {
+			return nil, err
+		}
+		out = append(out, bucket)
+	}
+	return out, rows.Err()
+}
+
+// paymentMethodFromCustomFields reads custom_fields.payment_method, defaulting
+// to CASH so legacy/null retail rows still land in the cash drawer.
+func paymentMethodFromCustomFields(raw []byte) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return ""
+	}
+	value, _ := fields["payment_method"].(string)
+	return strings.ToUpper(strings.TrimSpace(value))
+}
+
+// customFieldsJSON returns the JSON written to biz_document.custom_fields.
+// Only payment_method is owned by this service; nil keeps the column empty for
+// non-retail documents.
+func customFieldsJSON(paymentMethod string) any {
+	method := strings.ToUpper(strings.TrimSpace(paymentMethod))
+	if method == "" {
+		return nil
+	}
+	raw, err := json.Marshal(map[string]string{"payment_method": method})
+	if err != nil {
+		return nil
+	}
+	return string(raw)
+}
+
 type queryer interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
@@ -568,7 +664,9 @@ func scanDocument(row interface{ Scan(dest ...any) error }) (Document, error) {
 		totalAmt    string
 		discount    string
 		tax         string
+		paid        string
 		debt        string
+		custom      []byte
 		remark      sql.NullString
 		approvedBy  sql.NullInt64
 		approvedAt  sql.NullTime
@@ -576,7 +674,7 @@ func scanDocument(row interface{ Scan(dest ...any) error }) (Document, error) {
 	)
 	if err := row.Scan(&doc.ID, &doc.TenantID, &doc.DocType, &doc.DocNo, &doc.DocDate,
 		&partnerID, &partner, &warehouse, &warehouseN, &doc.Status, &fulfillment,
-		&sourceID, &sourceNo, &totalQty, &totalAmt, &discount, &tax, &debt,
+		&sourceID, &sourceNo, &totalQty, &totalAmt, &discount, &tax, &paid, &debt, &custom,
 		&remark, &doc.CreatedBy, &approvedBy, &approvedAt, &doc.Version, &doc.UpdatedAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Document{}, sql.ErrNoRows
@@ -613,9 +711,13 @@ func scanDocument(row interface{ Scan(dest ...any) error }) (Document, error) {
 	if doc.Tax, err = dec.FromDB(tax); err != nil {
 		return Document{}, err
 	}
+	if doc.PaidAmount, err = dec.FromDB(paid); err != nil {
+		return Document{}, err
+	}
 	if doc.DebtAmount, err = dec.FromDB(debt); err != nil {
 		return Document{}, err
 	}
+	doc.PaymentMethod = paymentMethodFromCustomFields(custom)
 	if approvedBy.Valid {
 		v := approvedBy.Int64
 		doc.ApprovedBy = &v

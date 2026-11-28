@@ -75,6 +75,30 @@ func TestFormatMoney(t *testing.T) {
 	}
 }
 
+func TestFormatQuantity(t *testing.T) {
+	tests := []struct {
+		in   string
+		want string
+	}{
+		{"10.000000", "10"},
+		{"1.500000", "1.5"},
+		{"0.250000", "0.25"},
+		{"-2.000000", "-2"},
+		{"0", "0"},
+	}
+	for _, tt := range tests {
+		if got := FormatQuantity(tt.in); got != tt.want {
+			t.Fatalf("FormatQuantity(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+	if got := FormatQuantity("not-a-number"); got != "" {
+		t.Fatalf("invalid quantity = %q, want empty", got)
+	}
+	if got := FormatQuantity(maskedSentinel); got != MaskedText {
+		t.Fatalf("masked quantity = %q, want %q", got, MaskedText)
+	}
+}
+
 func TestFormatDateAndDateTime(t *testing.T) {
 	if got := FormatDate("2026-11-27T10:20:30Z"); got != "2026-11-27" {
 		t.Fatalf("date = %q", got)

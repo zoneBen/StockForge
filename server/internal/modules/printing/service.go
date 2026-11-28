@@ -31,6 +31,14 @@ const (
 	DocTypeProductionReceipt = "PRODUCTION_RECEIPT"
 )
 
+// Retail ticket document types. The purchasing/meta registries own their full
+// behaviour; these constants and the explicit supportedDocType cases keep the
+// printing module buildable and testable before/without those registrations.
+const (
+	DocTypeRetailSale   = "RETAIL_SALE"
+	DocTypeRetailReturn = "RETAIL_RETURN"
+)
+
 // ProductionDocuments is the manufacturing port used to print issue/return/
 // receipt documents without coupling printing to manufacturing internals.
 type ProductionDocuments interface {
@@ -39,7 +47,8 @@ type ProductionDocuments interface {
 
 func supportedDocType(docType string) bool {
 	switch strings.ToUpper(strings.TrimSpace(docType)) {
-	case DocTypeProductionIssue, DocTypeProductionReturn, DocTypeProductionReceipt:
+	case DocTypeProductionIssue, DocTypeProductionReturn, DocTypeProductionReceipt,
+		DocTypeRetailSale, DocTypeRetailReturn:
 		return true
 	default:
 		return purchasing.SupportedDocType(docType)

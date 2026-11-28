@@ -211,6 +211,10 @@ func docTypeName(docType string) string {
 		return "生产退料单"
 	case DocTypeProductionReceipt:
 		return "完工入库单"
+	case DocTypeRetailSale:
+		return "零售小票"
+	case DocTypeRetailReturn:
+		return "零售退货小票"
 	}
 	if dt, ok := meta.Get(docType); ok {
 		return dt.Name

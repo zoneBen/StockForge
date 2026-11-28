@@ -1562,6 +1562,10 @@
           "partner_id": {
             "type": "string"
           },
+          "payment_method": {
+            "description": "CASH / WECHAT / ALIPAY / BANK (retail documents only)",
+            "type": "string"
+          },
           "remark": {
             "type": "string"
           },
@@ -1632,8 +1636,14 @@
               "null"
             ]
           },
+          "paid_amount": {
+            "type": "string"
+          },
           "partner": {
             "$ref": "#/components/schemas/PartnerRef"
+          },
+          "payment_method": {
+            "type": "string"
           },
           "remark": {
             "type": "string"
@@ -1693,6 +1703,7 @@
           "total_amount",
           "discount_amount",
           "tax_amount",
+          "paid_amount",
           "debt_amount",
           "remark",
           "created_by",
@@ -1769,8 +1780,14 @@
           "id": {
             "type": "string"
           },
+          "paid_amount": {
+            "type": "string"
+          },
           "partner": {
             "$ref": "#/components/schemas/PartnerRef"
+          },
+          "payment_method": {
+            "type": "string"
           },
           "remark": {
             "type": "string"
@@ -1818,6 +1835,7 @@
           "total_amount",
           "discount_amount",
           "tax_amount",
+          "paid_amount",
           "debt_amount",
           "remark",
           "created_by",
@@ -2714,6 +2732,22 @@
         ],
         "type": "object"
       },
+      "EnvelopeRetailDailyCloseDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RetailDailyCloseDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "EnvelopeTemplateDTO": {
         "additionalProperties": false,
         "properties": {
@@ -2861,6 +2895,15 @@
           },
           "min": {
             "type": "string"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/OptionDef"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "partner_type": {
             "type": "string"
@@ -3477,6 +3520,22 @@
         },
         "type": "object"
       },
+      "OptionDef": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "label"
+        ],
+        "type": "object"
+      },
       "PageSpec": {
         "additionalProperties": false,
         "properties": {
@@ -3799,6 +3858,40 @@
           "approved_at",
           "created_at",
           "version"
+        ],
+        "type": "object"
+      },
+      "PaymentMethodTotalDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "net_amount": {
+            "type": "string"
+          },
+          "payment_method": {
+            "type": "string"
+          },
+          "return_amount": {
+            "type": "string"
+          },
+          "return_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sale_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sales_amount": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "payment_method",
+          "sale_count",
+          "sales_amount",
+          "return_count",
+          "return_amount",
+          "net_amount"
         ],
         "type": "object"
       },
@@ -4312,6 +4405,69 @@
         },
         "required": [
           "operation_id"
+        ],
+        "type": "object"
+      },
+      "RetailDailyCloseDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "methods": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentMethodTotalDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "totals": {
+            "$ref": "#/components/schemas/RetailDailyCloseTotalsDTO"
+          },
+          "warehouse_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "methods",
+          "totals"
+        ],
+        "type": "object"
+      },
+      "RetailDailyCloseTotalsDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "cash_expected": {
+            "type": "string"
+          },
+          "net_amount": {
+            "type": "string"
+          },
+          "return_amount": {
+            "type": "string"
+          },
+          "return_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sale_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sales_amount": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sale_count",
+          "sales_amount",
+          "return_count",
+          "return_amount",
+          "net_amount",
+          "cash_expected"
         ],
         "type": "object"
       },
@@ -9348,6 +9504,65 @@
         "summary": "Update a product and its default SKU",
         "tags": [
           "masterdata"
+        ]
+      }
+    },
+    "/api/v1/retail/daily-close": {
+      "get": {
+        "operationId": "retail.daily-close",
+        "parameters": [
+          {
+            "description": "Business date YYYY-MM-DD",
+            "explode": false,
+            "in": "query",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "description": "Business date YYYY-MM-DD",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional warehouse filter",
+            "explode": false,
+            "in": "query",
+            "name": "warehouse_id",
+            "schema": {
+              "description": "Optional warehouse filter",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeRetailDailyCloseDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Retail daily close by payment method (data-scoped)",
+        "tags": [
+          "retail"
         ]
       }
     },

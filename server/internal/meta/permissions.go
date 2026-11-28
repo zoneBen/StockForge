@@ -2,7 +2,7 @@ package meta
 
 // CatalogVersion increments whenever permission codes change; it is exposed
 // to clients so they can detect a stale capability cache.
-const CatalogVersion = 6
+const CatalogVersion = 7
 
 // Permission is one row of the permission catalog seeded into sys_permission.
 type Permission struct {
@@ -74,6 +74,16 @@ func Catalog() []Permission {
 		{"sales.sales_return.edit", "编辑销售退货", "ACTION", "sales.sales_return.view", "", 322},
 		{"sales.sales_return.approve", "审核销售退货", "ACTION", "sales.sales_return.view", "", 323},
 		{"sales.sales_return.void", "作废销售退货", "ACTION", "sales.sales_return.view", "", 324},
+		{"sales.retail_sale.view", "查看零售出库", "MENU", "", "", 330},
+		{"sales.retail_sale.create", "新增零售出库", "ACTION", "sales.retail_sale.view", "", 331},
+		{"sales.retail_sale.edit", "编辑零售出库", "ACTION", "sales.retail_sale.view", "", 332},
+		{"sales.retail_sale.approve", "审核零售出库", "ACTION", "sales.retail_sale.view", "", 333},
+		{"sales.retail_sale.void", "作废零售出库", "ACTION", "sales.retail_sale.view", "", 334},
+		{"sales.retail_return.view", "查看零售退货", "MENU", "", "", 335},
+		{"sales.retail_return.create", "新增零售退货", "ACTION", "sales.retail_return.view", "", 336},
+		{"sales.retail_return.edit", "编辑零售退货", "ACTION", "sales.retail_return.view", "", 337},
+		{"sales.retail_return.approve", "审核零售退货", "ACTION", "sales.retail_return.view", "", 338},
+		{"sales.retail_return.void", "作废零售退货", "ACTION", "sales.retail_return.view", "", 339},
 
 		// Inventory.
 		{"inventory.stock.view", "查看库存", "MENU", "", "", 400},

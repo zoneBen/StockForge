@@ -303,7 +303,8 @@ func (s *Service) transition(ctx context.Context, tenantID int64, caps *authx.Ca
 	if fulfillment == "" {
 		fulfillment = FulfillmentNone
 	}
-	if err := s.store.UpdateStatus(ctx, tx, tenantID, id, next, approvedBy, approvedAt, debt, fulfillment); err != nil {
+	paid := retailPaidAmount(doc.DocType, action, doc.TotalAmount)
+	if err := s.store.UpdateStatus(ctx, tx, tenantID, id, next, approvedBy, approvedAt, debt, paid, fulfillment); err != nil {
 		return nil, mapStoreError(err)
 	}
 	persisted, err := s.store.GetDocument(ctx, tx, tenantID, id, false)

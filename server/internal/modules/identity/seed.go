@@ -124,6 +124,17 @@ func Seed(ctx context.Context, db *sql.DB, ids *idgen.Generator, logger *slog.Lo
 		"sales.sales_return.view",
 		"sales.sales_return.create",
 		"sales.sales_return.edit",
+		// M4-A: no retail-clerk role is seeded yet, so the warehouse role is
+		// the store-staff fallback. It may ring up and return retail sales but
+		// cannot void them (void stays with a supervisor/admin).
+		"sales.retail_sale.view",
+		"sales.retail_sale.create",
+		"sales.retail_sale.edit",
+		"sales.retail_sale.approve",
+		"sales.retail_return.view",
+		"sales.retail_return.create",
+		"sales.retail_return.edit",
+		"sales.retail_return.approve",
 		"inventory.stock.view",
 		"inventory.ledger.view",
 		"inventory.transfer.view",
@@ -280,6 +291,9 @@ func seedWarehouseFieldPolicies(ctx context.Context, tx *sql.Tx, roleID int64) e
 		"inventory.other_out",
 		"manufacturing.work_order",
 		"manufacturing.bom",
+		// Retail resources are intentionally absent: the warehouse role is the
+		// store-staff fallback and must see retail prices to operate the
+		// counter. Sale price masking can be configured per role later.
 	}
 	for _, resource := range resources {
 		for _, field := range fields {

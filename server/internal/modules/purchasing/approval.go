@@ -174,6 +174,32 @@ func (s *Service) approve(ctx context.Context, tx *sql.Tx, doc *Document, lines 
 	case DocTypeStocktakeEntry:
 		return decimal.Zero, nil, nil
 
+	case DocTypeRetailSale:
+		// Counter sale: outbound at the moving-average cost, no partner and no
+		// AR. paid_amount/debt_amount are set by the caller (immediate paid).
+		return decimal.Zero, nil, s.postPlans(ctx, tx, doc, averageCostPlans(lines), -1, actorID)
+
+	case DocTypeRetailReturn:
+		// Retail return is always linked to the original retail sale. Stock
+		// comes back at the source sale line's ledger cost (falling back to the
+		// current average with a warning); the refund amount was already priced
+		// from the source sale unit price during prepare.
+		source, sourceLines, links, err := s.validateReturnSource(ctx, tx, doc, lines, DocTypeRetailSale)
+		if err != nil {
+			return decimal.Zero, nil, err
+		}
+		plans, warnings, err := s.returnCostPlans(ctx, tx, doc, lines, source, links, -1)
+		if err != nil {
+			return decimal.Zero, nil, err
+		}
+		if err := s.postPlans(ctx, tx, doc, plans, 1, actorID); err != nil {
+			return decimal.Zero, nil, err
+		}
+		if err := s.applySourceLinks(ctx, tx, doc, source, sourceLines, links, false); err != nil {
+			return decimal.Zero, nil, err
+		}
+		return decimal.Zero, warnings, nil
+
 	default:
 		_ = spec
 		return decimal.Zero, nil, apperr.Validation("unsupported document type: " + doc.DocType)

@@ -44,10 +44,22 @@ const (
 	BlockPageBreak  = "page_break"
 )
 
-// Page sizes and orientations accepted by the model.
+// Page sizes and orientations accepted by the model. 58MM and 80MM are the
+// thermal receipt-paper widths; they render as continuous (long) pages.
 var allowedPageSizes = map[string]struct{}{
-	"A4": {}, "A5": {}, "A3": {}, "LETTER": {},
+	"A4": {}, "A5": {}, "A3": {}, "LETTER": {}, "58MM": {}, "80MM": {},
 }
+
+// continuousPageWidthsMM maps receipt page-size codes to the paper width in
+// millimetres. Receipt sizes use a fixed long page height because Chromium
+// rejects a CSS `size: <width> auto` declaration.
+var continuousPageWidthsMM = map[string]float64{
+	"58MM": 58,
+	"80MM": 80,
+}
+
+// allowedPageSizeList is the stable, human-readable list used in errors.
+const allowedPageSizeList = "A3, A4, A5, LETTER, 58MM, 80MM"
 
 var allowedOrientations = map[string]struct{}{
 	"PORTRAIT": {}, "LANDSCAPE": {},
@@ -64,6 +76,7 @@ var allowedFits = map[string]struct{}{
 var allowedFormats = map[string]struct{}{
 	"": {}, "money": {}, "money4": {}, "amount_cn": {},
 	"date": {}, "datetime": {}, "upper": {}, "default": {}, "mask": {},
+	"number": {},
 }
 
 // TemplateModel is the structured page definition stored in model_json.
@@ -272,7 +285,7 @@ func (m *TemplateModel) Validate() error {
 	}
 	m.Page.Size = size
 	if _, ok := allowedPageSizes[size]; !ok {
-		return fmt.Errorf("page.size must be one of A3, A4, A5, LETTER")
+		return fmt.Errorf("page.size must be one of %s", allowedPageSizeList)
 	}
 	orient := strings.ToUpper(strings.TrimSpace(m.Page.Orientation))
 	if orient == "" {

@@ -23,10 +23,12 @@ const (
 	BuiltinProductionIssueCode   = "BUILTIN_PRODUCTION_ISSUE"
 	BuiltinProductionReturnCode  = "BUILTIN_PRODUCTION_RETURN"
 	BuiltinProductionReceiptCode = "BUILTIN_PRODUCTION_RECEIPT"
+	BuiltinRetailSaleCode        = "BUILTIN_RETAIL_SALE"
+	BuiltinRetailReturnCode      = "BUILTIN_RETAIL_RETURN"
 )
 
-// Seed installs the three M2-C built-in templates, their version 1 snapshots
-// and a default binding for each document type.
+// Seed installs the built-in templates, their version 1 snapshots and a
+// default binding for each document type.
 func Seed(ctx context.Context, db *sql.DB, ids *idgen.Generator, logger *slog.Logger) error {
 	if db == nil || ids == nil {
 		return fmt.Errorf("printing seed: database or id generator is nil")
@@ -109,6 +111,8 @@ func builtinTemplates() []builtinTemplate {
 		{BuiltinProductionIssueCode, "生产领料单（内置）", DocTypeProductionIssue, businessModel("生产领料单")},
 		{BuiltinProductionReturnCode, "生产退料单（内置）", DocTypeProductionReturn, businessModel("生产退料单")},
 		{BuiltinProductionReceiptCode, "完工入库单（内置）", DocTypeProductionReceipt, businessModel("完工入库单")},
+		{BuiltinRetailSaleCode, "零售小票（内置）", DocTypeRetailSale, retailReceiptModel("零售小票", "谢谢惠顾，欢迎再次光临！", false)},
+		{BuiltinRetailReturnCode, "零售退货小票（内置）", DocTypeRetailReturn, retailReceiptModel("零售退货小票", "退货已完成，感谢惠顾！", true)},
 	}
 }
 
@@ -204,6 +208,75 @@ func businessModel(title string) TemplateModel {
 				Type: BlockFooter,
 				Blocks: []Block{
 					{Type: BlockPageNumber, Format: "第 {{page.current}} 页"},
+				},
+			},
+		},
+	}
+}
+
+// retailReceiptModel is the 58mm thermal-receipt layout: compact company
+// header, document meta, four-column line table, total and a thank-you footer.
+// It deliberately avoids signature blocks and page numbers (single short
+// ticket). Payment method is omitted because it is not part of the registered
+// print context yet.
+func retailReceiptModel(title, footer string, isReturn bool) TemplateModel {
+	bodyBlocks := []Block{
+		textBlock(title, &TextStyle{FontSize: 9, Bold: true, Align: "center"}),
+		{Type: BlockSpacer, Height: 1},
+		textBlock("单号：{{document.no}}", nil),
+		textBlock("日期：{{document.doc_date | date}}", nil),
+		textBlock("客户：{{partner.name | default(\"散客\")}}", nil),
+	}
+	if isReturn {
+		bodyBlocks = append(bodyBlocks, textBlock("原单号：{{document.source_doc_no | default(\"-\")}}", nil))
+	}
+	bodyBlocks = append(bodyBlocks,
+		Block{Type: BlockDivider, Thickness: 0.5, Color: "#1f2328"},
+		Block{
+			Type:         BlockTable,
+			Source:       "document.lines",
+			HeaderRepeat: true,
+			Columns: []Column{
+				{Field: "product_name", Title: "商品", Width: "42%"},
+				{Field: "quantity", Title: "数量", Width: "16%", Align: "right", Format: "number"},
+				{Field: "unit_price", Title: "单价", Width: "20%", Align: "right", Format: "money"},
+				{Field: "amount", Title: "金额", Width: "22%", Align: "right", Format: "money"},
+			},
+		},
+		Block{Type: BlockDivider, Thickness: 0.5, Color: "#1f2328"},
+		textBlock("数量合计：{{document.total_qty | number}}", &TextStyle{FontSize: 7.5}),
+		textBlock("合计：￥{{document.total_amount | money}}", &TextStyle{FontSize: 9, Bold: true, Align: "right"}),
+		Block{Type: BlockSpacer, Height: 2},
+	)
+	return TemplateModel{
+		SchemaVersion: SchemaVersion,
+		Page: PageSpec{
+			Size:        "58MM",
+			Orientation: "PORTRAIT",
+			Margin:      Margin{Top: 3, Right: 3, Bottom: 3, Left: 3},
+		},
+		Theme: ThemeSpec{
+			FontFamily:  `"Noto Sans CJK SC", "Microsoft YaHei", "Source Han Sans SC", sans-serif`,
+			FontSize:    8,
+			LineHeight:  1.3,
+			Color:       "#1f2328",
+			AccentColor: "#1a5fb4",
+		},
+		Blocks: []Block{
+			{
+				Type: BlockHeader,
+				Blocks: []Block{
+					textBlock("{{company.name}}", &TextStyle{FontSize: 10.5, Bold: true, Align: "center"}),
+					textBlock("电话：{{company.phone | default(\"-\")}}", &TextStyle{FontSize: 7, Align: "center"}),
+					{Type: BlockDivider, Thickness: 0.5, Color: "#1f2328"},
+				},
+			},
+			{Type: BlockBody, Blocks: bodyBlocks},
+			{
+				Type: BlockFooter,
+				Blocks: []Block{
+					{Type: BlockDivider, Thickness: 0.5, Color: "#1f2328"},
+					textBlock(footer, &TextStyle{FontSize: 7.5, Align: "center"}),
 				},
 			},
 		},

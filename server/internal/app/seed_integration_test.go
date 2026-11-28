@@ -110,6 +110,18 @@ func TestWarehouseMetadataAndChineseSearchIntegration(t *testing.T) {
 		t.Fatalf("wh approve status = %d, want 403", status)
 	}
 
+	// The warehouse role doubles as the store-staff role for M4-A and may read
+	// the retail daily close for a day without documents.
+	status, body = call(t, h, http.MethodGet,
+		"/api/v1/retail/daily-close?date="+time.Now().UTC().Format("2006-01-02"), whToken)
+	if status != http.StatusOK {
+		t.Fatalf("wh retail daily-close status = %d body = %v", status, body)
+	}
+	closeData, ok := body["data"].(map[string]any)
+	if !ok || closeData["totals"] == nil {
+		t.Fatalf("retail daily-close data = %#v", body["data"])
+	}
+
 	status, body = call(t, h, http.MethodGet,
 		"/api/v1/products/search?q="+url.QueryEscape("金属片"), adminToken)
 	if status != http.StatusOK {

@@ -99,6 +99,16 @@
         ],
         "type": "object"
       },
+      "ActivateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "version_no": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "AgingBucketsDTO": {
         "additionalProperties": false,
         "properties": {
@@ -218,6 +228,563 @@
         ],
         "type": "object"
       },
+      "BOMDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "base_qty": {
+            "type": "string"
+          },
+          "can_edit": {
+            "type": "boolean"
+          },
+          "effective_from": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "effective_to": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "line_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/BOMLineDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "operation_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "operations": {
+            "items": {
+              "$ref": "#/components/schemas/BOMOperationDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "product_code": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": "string"
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "product_type": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "version_no": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "remark",
+          "lines",
+          "operations",
+          "can_edit",
+          "id",
+          "product_id",
+          "product_code",
+          "product_name",
+          "product_type",
+          "version",
+          "name",
+          "base_qty",
+          "status",
+          "effective_from",
+          "effective_to",
+          "line_count",
+          "operation_count",
+          "updated_at",
+          "version_no"
+        ],
+        "type": "object"
+      },
+      "BOMExplosionDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "base_qty": {
+            "type": "string"
+          },
+          "bom_id": {
+            "type": "string"
+          },
+          "max_depth": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "product_id": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "requirements": {
+            "items": {
+              "$ref": "#/components/schemas/BOMRequirementDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "total_material_cost": {
+            "type": "string"
+          },
+          "tree": {
+            "items": {
+              "$ref": "#/components/schemas/BOMNodeDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bom_id",
+          "product_id",
+          "version",
+          "quantity",
+          "base_qty",
+          "max_depth",
+          "tree",
+          "requirements"
+        ],
+        "type": "object"
+      },
+      "BOMLineDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "is_optional": {
+            "type": "boolean"
+          },
+          "line_no": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "product_code": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": "string"
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "qty_per": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "scrap_rate": {
+            "type": "string"
+          },
+          "sku_id": {
+            "type": "string"
+          },
+          "spec": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "substitute_group": {
+            "type": "string"
+          },
+          "unit_id": {
+            "type": "string"
+          },
+          "unit_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "line_no",
+          "product_id",
+          "product_code",
+          "product_name",
+          "spec",
+          "sku_id",
+          "unit_id",
+          "unit_name",
+          "qty_per",
+          "scrap_rate",
+          "is_optional",
+          "remark"
+        ],
+        "type": "object"
+      },
+      "BOMNodeDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "bom_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bom_version": {
+            "type": "string"
+          },
+          "has_bom": {
+            "type": "boolean"
+          },
+          "level": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "parent_code": {
+            "type": "string"
+          },
+          "product_code": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": "string"
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "qty_per": {
+            "type": "string"
+          },
+          "required_qty": {
+            "type": "string"
+          },
+          "scrap_rate": {
+            "type": "string"
+          },
+          "sku_id": {
+            "type": "string"
+          },
+          "spec": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unit_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "level",
+          "parent_code",
+          "product_id",
+          "product_code",
+          "product_name",
+          "spec",
+          "sku_id",
+          "unit_name",
+          "bom_id",
+          "qty_per",
+          "scrap_rate",
+          "required_qty",
+          "has_bom"
+        ],
+        "type": "object"
+      },
+      "BOMOperationDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "cost_mode": {
+            "type": "string"
+          },
+          "cost_rate": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "operation_type": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "run_minutes": {
+            "type": "string"
+          },
+          "seq_no": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "setup_minutes": {
+            "type": "string"
+          },
+          "work_center": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "seq_no",
+          "operation_type",
+          "name",
+          "work_center",
+          "setup_minutes",
+          "run_minutes",
+          "cost_mode",
+          "cost_rate",
+          "remark"
+        ],
+        "type": "object"
+      },
+      "BOMRequirementDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "product_code": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": "string"
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "required_qty": {
+            "type": "string"
+          },
+          "sku_id": {
+            "type": "string"
+          },
+          "spec": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unit_cost": {
+            "type": "string"
+          },
+          "unit_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_id",
+          "product_code",
+          "product_name",
+          "spec",
+          "sku_id",
+          "unit_name",
+          "required_qty"
+        ],
+        "type": "object"
+      },
+      "BOMSummaryDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "base_qty": {
+            "type": "string"
+          },
+          "effective_from": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "effective_to": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "line_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "operation_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "product_code": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": "string"
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "product_type": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "version_no": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "product_id",
+          "product_code",
+          "product_name",
+          "product_type",
+          "version",
+          "name",
+          "base_qty",
+          "status",
+          "effective_from",
+          "effective_to",
+          "line_count",
+          "operation_count",
+          "updated_at",
+          "version_no"
+        ],
+        "type": "object"
+      },
+      "BatchRenderDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "content_type": {
+            "type": "string"
+          },
+          "copies": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "doc_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "page_count": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "pdf_base64": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file_name",
+          "content_type",
+          "sha256",
+          "size_bytes",
+          "pdf_base64",
+          "doc_count",
+          "copies",
+          "page_count"
+        ],
+        "type": "object"
+      },
+      "BatchRenderRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "copies": {
+            "description": "1-99 copies of each document, default 1",
+            "format": "int64",
+            "type": "integer"
+          },
+          "doc_ids": {
+            "description": "1-50 document ids, merged in order",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "doc_type": {
+            "type": "string"
+          },
+          "template_id": {
+            "description": "Optional template applied to every document",
+            "type": "string"
+          }
+        },
+        "required": [
+          "doc_type",
+          "doc_ids"
+        ],
+        "type": "object"
+      },
       "BillDTO": {
         "additionalProperties": false,
         "properties": {
@@ -263,6 +830,308 @@
           "open_debt",
           "due_date",
           "status"
+        ],
+        "type": "object"
+      },
+      "BindingDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "doc_type": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "is_default": {
+            "type": "boolean"
+          },
+          "partner_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "partner_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "priority": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "template_code": {
+            "type": "string"
+          },
+          "template_id": {
+            "type": "string"
+          },
+          "template_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "template_id",
+          "template_code",
+          "template_name",
+          "doc_type",
+          "partner_id",
+          "partner_type",
+          "priority",
+          "is_default"
+        ],
+        "type": "object"
+      },
+      "BindingInput": {
+        "additionalProperties": false,
+        "properties": {
+          "doc_type": {
+            "type": "string"
+          },
+          "is_default": {
+            "type": "boolean"
+          },
+          "partner_id": {
+            "type": "string"
+          },
+          "partner_type": {
+            "type": "string"
+          },
+          "priority": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "template_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "template_id",
+          "doc_type"
+        ],
+        "type": "object"
+      },
+      "Block": {
+        "additionalProperties": false,
+        "properties": {
+          "align": {
+            "type": "string"
+          },
+          "angle": {
+            "format": "double",
+            "type": "number"
+          },
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/Block"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "color": {
+            "type": "string"
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/Column"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "content": {
+            "type": "string"
+          },
+          "fit": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "gap": {
+            "format": "double",
+            "type": "number"
+          },
+          "header_repeat": {
+            "type": "boolean"
+          },
+          "height": {
+            "format": "double",
+            "type": "number"
+          },
+          "left": {
+            "$ref": "#/components/schemas/SignatureSlot"
+          },
+          "opacity": {
+            "format": "double",
+            "type": "number"
+          },
+          "right": {
+            "$ref": "#/components/schemas/SignatureSlot"
+          },
+          "row_height": {
+            "format": "double",
+            "type": "number"
+          },
+          "source": {
+            "type": "string"
+          },
+          "style": {
+            "$ref": "#/components/schemas/TextStyle"
+          },
+          "text": {
+            "type": "string"
+          },
+          "thickness": {
+            "format": "double",
+            "type": "number"
+          },
+          "type": {
+            "type": "string"
+          },
+          "width": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "BomBody": {
+        "additionalProperties": false,
+        "properties": {
+          "base_qty": {
+            "type": "string"
+          },
+          "effective_from": {
+            "type": "string"
+          },
+          "effective_to": {
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/BomLineBody"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "operations": {
+            "items": {
+              "$ref": "#/components/schemas/BomOperationBody"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "product_id": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "version_no": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "product_id",
+          "name",
+          "lines"
+        ],
+        "type": "object"
+      },
+      "BomLineBody": {
+        "additionalProperties": false,
+        "properties": {
+          "is_optional": {
+            "type": "boolean"
+          },
+          "product_id": {
+            "type": "string"
+          },
+          "qty_per": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "scrap_rate": {
+            "description": "0.02 = 2%",
+            "type": "string"
+          },
+          "sku_id": {
+            "type": "string"
+          },
+          "substitute_group": {
+            "type": "string"
+          },
+          "unit_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_id",
+          "qty_per"
+        ],
+        "type": "object"
+      },
+      "BomOperationBody": {
+        "additionalProperties": false,
+        "properties": {
+          "cost_mode": {
+            "description": "TIME / PIECE / FIXED",
+            "type": "string"
+          },
+          "cost_rate": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "operation_type": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "run_minutes": {
+            "type": "string"
+          },
+          "seq_no": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "setup_minutes": {
+            "type": "string"
+          },
+          "work_center": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_type",
+          "name"
         ],
         "type": "object"
       },
@@ -375,6 +1244,171 @@
         ],
         "type": "object"
       },
+      "Column": {
+        "additionalProperties": false,
+        "properties": {
+          "align": {
+            "type": "string"
+          },
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/Block"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "field": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "width": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CompletionBody": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_no": {
+            "type": "string"
+          },
+          "occurred_at": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "warehouse_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "quantity",
+          "warehouse_id"
+        ],
+        "type": "object"
+      },
+      "CostLineDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "cost_mode": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "run_minutes": {
+            "type": "string"
+          },
+          "scrap_rate": {
+            "type": "string"
+          },
+          "setup_minutes": {
+            "type": "string"
+          },
+          "unit_cost": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "quantity",
+          "unit_cost",
+          "amount"
+        ],
+        "type": "object"
+      },
+      "CostSimulationDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "base_qty": {
+            "type": "string"
+          },
+          "basis": {
+            "type": "string"
+          },
+          "bom_id": {
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/CostLineDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "material_cost": {
+            "type": "string"
+          },
+          "operation_cost": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "total_cost": {
+            "type": "string"
+          },
+          "unit_cost": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bom_id",
+          "product_id",
+          "version",
+          "quantity",
+          "base_qty",
+          "basis",
+          "material_cost",
+          "operation_cost",
+          "total_cost",
+          "unit_cost",
+          "lines"
+        ],
+        "type": "object"
+      },
       "CreateCategoryRequestBody": {
         "additionalProperties": false,
         "properties": {
@@ -391,6 +1425,34 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "CreateJobRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "copies": {
+            "description": "1-99, default 1",
+            "format": "int64",
+            "type": "integer"
+          },
+          "doc_id": {
+            "type": "string"
+          },
+          "doc_type": {
+            "type": "string"
+          },
+          "printer_name": {
+            "description": "Optional printer name understood by the dispatch command",
+            "type": "string"
+          },
+          "template_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "doc_type",
+          "doc_id"
         ],
         "type": "object"
       },
@@ -467,6 +1529,16 @@
         ],
         "type": "object"
       },
+      "DeactivateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "version_no": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "DocumentBody": {
         "additionalProperties": false,
         "properties": {
@@ -488,6 +1560,10 @@
             ]
           },
           "partner_id": {
+            "type": "string"
+          },
+          "payment_method": {
+            "description": "CASH / WECHAT / ALIPAY / BANK (retail documents only)",
             "type": "string"
           },
           "remark": {
@@ -560,8 +1636,14 @@
               "null"
             ]
           },
+          "paid_amount": {
+            "type": "string"
+          },
           "partner": {
             "$ref": "#/components/schemas/PartnerRef"
+          },
+          "payment_method": {
+            "type": "string"
           },
           "remark": {
             "type": "string"
@@ -621,6 +1703,7 @@
           "total_amount",
           "discount_amount",
           "tax_amount",
+          "paid_amount",
           "debt_amount",
           "remark",
           "created_by",
@@ -697,8 +1780,14 @@
           "id": {
             "type": "string"
           },
+          "paid_amount": {
+            "type": "string"
+          },
           "partner": {
             "$ref": "#/components/schemas/PartnerRef"
+          },
+          "payment_method": {
+            "type": "string"
           },
           "remark": {
             "type": "string"
@@ -746,6 +1835,7 @@
           "total_amount",
           "discount_amount",
           "tax_amount",
+          "paid_amount",
           "debt_amount",
           "remark",
           "created_by",
@@ -847,6 +1937,70 @@
         ],
         "type": "object"
       },
+      "EnvelopeBOMDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/BOMDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeBOMExplosionDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/BOMExplosionDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeBatchRenderDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/BatchRenderDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeBindingDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/BindingDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "EnvelopeCapabilitiesDTO": {
         "additionalProperties": false,
         "properties": {
@@ -868,6 +2022,22 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/CategoryDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeCostSimulationDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CostSimulationDTO"
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
@@ -927,6 +2097,66 @@
         ],
         "type": "object"
       },
+      "EnvelopeJobDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/JobDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeListBOMSummaryDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/BOMSummaryDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeListBindingDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/BindingDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "EnvelopeListCategoryDTO": {
         "additionalProperties": false,
         "properties": {
@@ -955,6 +2185,50 @@
           "data": {
             "items": {
               "$ref": "#/components/schemas/DocumentType"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeListJobDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/JobDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeListLogDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/LogDTO"
             },
             "type": [
               "array",
@@ -1147,6 +2421,72 @@
         ],
         "type": "object"
       },
+      "EnvelopeListReverseUsageDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ReverseUsageDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeListShortageRowDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ShortageRowDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeListTemplateDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "EnvelopeListUnitDTO": {
         "additionalProperties": false,
         "properties": {
@@ -1191,6 +2531,28 @@
         ],
         "type": "object"
       },
+      "EnvelopeListWorkOrderSummaryDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/WorkOrderSummaryDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "EnvelopeLoginResult": {
         "additionalProperties": false,
         "properties": {
@@ -1207,11 +2569,46 @@
         ],
         "type": "object"
       },
+      "EnvelopeMapStringString": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "EnvelopePartnerDTO": {
         "additionalProperties": false,
         "properties": {
           "data": {
             "$ref": "#/components/schemas/PartnerDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopePreviewDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PreviewDTO"
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
@@ -1319,6 +2716,54 @@
         ],
         "type": "object"
       },
+      "EnvelopeRenderDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RenderDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeRetailDailyCloseDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RetailDailyCloseDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeTemplateDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TemplateDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "EnvelopeUnitDTO": {
         "additionalProperties": false,
         "properties": {
@@ -1356,6 +2801,22 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/WarehouseDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeWorkOrderDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/WorkOrderDTO"
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
@@ -1434,6 +2895,15 @@
           },
           "min": {
             "type": "string"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/OptionDef"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "partner_type": {
             "type": "string"
@@ -1529,6 +2999,79 @@
           "schema_version",
           "permission_catalog_version",
           "min_client_version"
+        ],
+        "type": "object"
+      },
+      "JobDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "attempts": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "copies": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "doc_id": {
+            "type": "string"
+          },
+          "doc_no": {
+            "type": "string"
+          },
+          "doc_type": {
+            "type": "string"
+          },
+          "error_message": {
+            "type": "string"
+          },
+          "finished_at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "printer_name": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "started_at": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "template_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "doc_type",
+          "doc_id",
+          "doc_no",
+          "template_id",
+          "copies",
+          "status",
+          "attempts",
+          "sha256",
+          "size_bytes",
+          "created_at"
         ],
         "type": "object"
       },
@@ -1749,6 +3292,81 @@
         ],
         "type": "object"
       },
+      "LogDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "copies": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "doc_id": {
+            "type": "string"
+          },
+          "doc_no": {
+            "type": "string"
+          },
+          "doc_type": {
+            "type": "string"
+          },
+          "error_message": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "page_count": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "result": {
+            "type": "string"
+          },
+          "template_id": {
+            "type": "string"
+          },
+          "template_name": {
+            "type": "string"
+          },
+          "template_version": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "user_id": {
+            "type": "string"
+          },
+          "user_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "user_id",
+          "user_name",
+          "template_id",
+          "template_name",
+          "template_version",
+          "doc_type",
+          "doc_id",
+          "doc_no",
+          "copies",
+          "page_count",
+          "result",
+          "created_at"
+        ],
+        "type": "object"
+      },
       "LoginRequestBody": {
         "additionalProperties": false,
         "properties": {
@@ -1807,6 +3425,80 @@
         ],
         "type": "object"
       },
+      "Margin": {
+        "additionalProperties": false,
+        "properties": {
+          "bottom": {
+            "format": "double",
+            "type": "number"
+          },
+          "left": {
+            "format": "double",
+            "type": "number"
+          },
+          "right": {
+            "format": "double",
+            "type": "number"
+          },
+          "top": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "top",
+          "right",
+          "bottom",
+          "left"
+        ],
+        "type": "object"
+      },
+      "MaterialLineBody": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_no": {
+            "type": "string"
+          },
+          "material_id": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "material_id",
+          "quantity"
+        ],
+        "type": "object"
+      },
+      "MaterialMovementBody": {
+        "additionalProperties": false,
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/MaterialLineBody"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "occurred_at": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "warehouse_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "lines"
+        ],
+        "type": "object"
+      },
       "Meta": {
         "additionalProperties": false,
         "properties": {
@@ -1826,6 +3518,50 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "OptionDef": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "label"
+        ],
+        "type": "object"
+      },
+      "PageSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "footer_height": {
+            "format": "double",
+            "type": "number"
+          },
+          "header_height": {
+            "format": "double",
+            "type": "number"
+          },
+          "margin": {
+            "$ref": "#/components/schemas/Margin"
+          },
+          "orientation": {
+            "type": "string"
+          },
+          "size": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "size",
+          "orientation",
+          "margin"
+        ],
         "type": "object"
       },
       "PartnerAgingDTO": {
@@ -2125,6 +3861,40 @@
         ],
         "type": "object"
       },
+      "PaymentMethodTotalDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "net_amount": {
+            "type": "string"
+          },
+          "payment_method": {
+            "type": "string"
+          },
+          "return_amount": {
+            "type": "string"
+          },
+          "return_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sale_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sales_amount": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "payment_method",
+          "sale_count",
+          "sales_amount",
+          "return_count",
+          "return_amount",
+          "net_amount"
+        ],
+        "type": "object"
+      },
       "PaymentSummaryDTO": {
         "additionalProperties": false,
         "properties": {
@@ -2198,6 +3968,57 @@
           "created_at",
           "version"
         ],
+        "type": "object"
+      },
+      "PreviewDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "content_type": {
+            "type": "string"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "html": {
+            "type": "string"
+          },
+          "pdf_base64": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "template_id": {
+            "type": "string"
+          },
+          "template_version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file_name",
+          "content_type",
+          "template_id",
+          "template_version"
+        ],
+        "type": "object"
+      },
+      "PreviewTemplateRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "doc_id": {
+            "type": "string"
+          },
+          "format": {
+            "description": "html (default) or pdf",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "PrintInfo": {
@@ -2428,6 +4249,38 @@
         ],
         "type": "object"
       },
+      "ProductionDocDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "doc_date": {
+            "type": "string"
+          },
+          "doc_no": {
+            "type": "string"
+          },
+          "doc_type": {
+            "type": "string"
+          },
+          "doc_type_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "total_qty": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "doc_type",
+          "doc_type_name",
+          "doc_no",
+          "doc_date",
+          "total_qty"
+        ],
+        "type": "object"
+      },
       "RefreshRequestBody": {
         "additionalProperties": false,
         "properties": {
@@ -2445,6 +4298,289 @@
         "required": [
           "refresh_token"
         ],
+        "type": "object"
+      },
+      "RenderDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "cached": {
+            "type": "boolean"
+          },
+          "content_type": {
+            "type": "string"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "page_count": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "pdf_base64": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "template_id": {
+            "type": "string"
+          },
+          "template_version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file_name",
+          "content_type",
+          "sha256",
+          "size_bytes",
+          "pdf_base64",
+          "page_count",
+          "template_id",
+          "template_version",
+          "cached"
+        ],
+        "type": "object"
+      },
+      "RenderRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "copies": {
+            "description": "1-99, default 1",
+            "format": "int64",
+            "type": "integer"
+          },
+          "doc_id": {
+            "type": "string"
+          },
+          "doc_type": {
+            "type": "string"
+          },
+          "template_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "doc_type",
+          "doc_id"
+        ],
+        "type": "object"
+      },
+      "ReportBody": {
+        "additionalProperties": false,
+        "properties": {
+          "custom_fields": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "finished_at": {
+            "type": "string"
+          },
+          "good_qty": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string"
+          },
+          "operator_id": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "scrap_qty": {
+            "type": "string"
+          },
+          "started_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id"
+        ],
+        "type": "object"
+      },
+      "RetailDailyCloseDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "methods": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentMethodTotalDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "totals": {
+            "$ref": "#/components/schemas/RetailDailyCloseTotalsDTO"
+          },
+          "warehouse_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "methods",
+          "totals"
+        ],
+        "type": "object"
+      },
+      "RetailDailyCloseTotalsDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "cash_expected": {
+            "type": "string"
+          },
+          "net_amount": {
+            "type": "string"
+          },
+          "return_amount": {
+            "type": "string"
+          },
+          "return_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sale_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sales_amount": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sale_count",
+          "sales_amount",
+          "return_count",
+          "return_amount",
+          "net_amount",
+          "cash_expected"
+        ],
+        "type": "object"
+      },
+      "ReverseUsageDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "base_qty": {
+            "type": "string"
+          },
+          "bom_id": {
+            "type": "string"
+          },
+          "product_code": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": "string"
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "qty_per": {
+            "type": "string"
+          },
+          "scrap_rate": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bom_id",
+          "product_id",
+          "product_code",
+          "product_name",
+          "version",
+          "qty_per",
+          "scrap_rate",
+          "base_qty"
+        ],
+        "type": "object"
+      },
+      "ShortageRowDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "available_qty": {
+            "type": "string"
+          },
+          "issued_qty": {
+            "type": "string"
+          },
+          "product_code": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": "string"
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "required_qty": {
+            "type": "string"
+          },
+          "shortage_qty": {
+            "type": "string"
+          },
+          "sku_id": {
+            "type": "string"
+          },
+          "spec": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "warehouse_id": {
+            "type": "string"
+          },
+          "warehouse_name": {
+            "type": "string"
+          },
+          "work_order_count": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "product_id",
+          "product_code",
+          "product_name",
+          "spec",
+          "sku_id",
+          "warehouse_id",
+          "warehouse_name",
+          "required_qty",
+          "issued_qty",
+          "available_qty",
+          "shortage_qty",
+          "work_order_count"
+        ],
+        "type": "object"
+      },
+      "SignatureSlot": {
+        "additionalProperties": false,
+        "properties": {
+          "image": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "StockDTO": {
@@ -2518,6 +4654,211 @@
           "avg_cost",
           "stock_amount",
           "updated_at"
+        ],
+        "type": "object"
+      },
+      "TemplateDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "current_version": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "doc_type": {
+            "type": "string"
+          },
+          "engine": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "is_default": {
+            "type": "boolean"
+          },
+          "model": {
+            "$ref": "#/components/schemas/TemplateModel"
+          },
+          "name": {
+            "type": "string"
+          },
+          "orientation": {
+            "type": "string"
+          },
+          "page_size": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "doc_type",
+          "engine",
+          "status",
+          "current_version",
+          "is_default",
+          "page_size",
+          "orientation",
+          "model",
+          "created_by",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "TemplateInput": {
+        "additionalProperties": false,
+        "properties": {
+          "change_note": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "doc_type": {
+            "type": "string"
+          },
+          "engine": {
+            "type": "string"
+          },
+          "is_default": {
+            "type": "boolean"
+          },
+          "model": {
+            "$ref": "#/components/schemas/TemplateModel"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "doc_type",
+          "model"
+        ],
+        "type": "object"
+      },
+      "TemplateModel": {
+        "additionalProperties": false,
+        "properties": {
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/Block"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageSpec"
+          },
+          "schema_version": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "theme": {
+            "$ref": "#/components/schemas/ThemeSpec"
+          }
+        },
+        "required": [
+          "schema_version",
+          "page",
+          "theme",
+          "blocks"
+        ],
+        "type": "object"
+      },
+      "TemplateUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "change_note": {
+            "type": "string"
+          },
+          "is_default": {
+            "type": "boolean"
+          },
+          "model": {
+            "$ref": "#/components/schemas/TemplateModel"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "TextStyle": {
+        "additionalProperties": false,
+        "properties": {
+          "align": {
+            "type": "string"
+          },
+          "bold": {
+            "type": "boolean"
+          },
+          "color": {
+            "type": "string"
+          },
+          "font_size": {
+            "format": "double",
+            "type": "number"
+          },
+          "italic": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "ThemeSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "accent_color": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "font_family": {
+            "type": "string"
+          },
+          "font_size": {
+            "format": "double",
+            "type": "number"
+          },
+          "line_height": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "font_family",
+          "font_size",
+          "line_height",
+          "color",
+          "accent_color"
         ],
         "type": "object"
       },
@@ -2686,6 +5027,514 @@
           "code",
           "name"
         ],
+        "type": "object"
+      },
+      "WorkOrderBody": {
+        "additionalProperties": false,
+        "properties": {
+          "bom_id": {
+            "type": "string"
+          },
+          "custom_fields": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "partner_id": {
+            "type": "string"
+          },
+          "planned_end": {
+            "type": "string"
+          },
+          "planned_qty": {
+            "type": "string"
+          },
+          "planned_start": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "source_doc_id": {
+            "type": "string"
+          },
+          "warehouse_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "planned_qty"
+        ],
+        "type": "object"
+      },
+      "WorkOrderCostDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "completed_qty": {
+            "type": "string"
+          },
+          "material_cost": {
+            "type": "string"
+          },
+          "operation_cost": {
+            "type": "string"
+          },
+          "planned_qty": {
+            "type": "string"
+          },
+          "total_cost": {
+            "type": "string"
+          },
+          "unit_cost": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "material_cost",
+          "operation_cost",
+          "total_cost",
+          "completed_qty",
+          "unit_cost",
+          "planned_qty"
+        ],
+        "type": "object"
+      },
+      "WorkOrderDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "actual_end": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "actual_start": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bom_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bom_version": {
+            "type": "string"
+          },
+          "completed_qty": {
+            "type": "string"
+          },
+          "cost": {
+            "$ref": "#/components/schemas/WorkOrderCostDTO"
+          },
+          "custom_fields": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "doc_no": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "issue_doc_id": {
+            "type": "string"
+          },
+          "materials": {
+            "items": {
+              "$ref": "#/components/schemas/WorkOrderMaterialDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "operations": {
+            "items": {
+              "$ref": "#/components/schemas/WorkOrderOperationDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "partner_id": {
+            "type": "string"
+          },
+          "partner_name": {
+            "type": "string"
+          },
+          "planned_end": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "planned_qty": {
+            "type": "string"
+          },
+          "planned_start": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "product_code": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": "string"
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "production_docs": {
+            "items": {
+              "$ref": "#/components/schemas/ProductionDocDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "receipt_doc_id": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "return_doc_id": {
+            "type": "string"
+          },
+          "source_doc_id": {
+            "type": "string"
+          },
+          "source_doc_no": {
+            "type": "string"
+          },
+          "spec": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "remark",
+          "materials",
+          "operations",
+          "cost",
+          "production_docs",
+          "id",
+          "doc_no",
+          "product_id",
+          "product_code",
+          "product_name",
+          "spec",
+          "bom_id",
+          "planned_qty",
+          "completed_qty",
+          "status",
+          "planned_start",
+          "planned_end",
+          "actual_start",
+          "actual_end",
+          "updated_at",
+          "version"
+        ],
+        "type": "object"
+      },
+      "WorkOrderMaterialDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "issued_amount": {
+            "type": "string"
+          },
+          "issued_qty": {
+            "type": "string"
+          },
+          "line_no": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "product_code": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": "string"
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "remaining_qty": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "required_qty": {
+            "type": "string"
+          },
+          "sku_id": {
+            "type": "string"
+          },
+          "spec": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unit_id": {
+            "type": "string"
+          },
+          "unit_name": {
+            "type": "string"
+          },
+          "warehouse_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "line_no",
+          "product_id",
+          "product_code",
+          "product_name",
+          "spec",
+          "sku_id",
+          "unit_id",
+          "unit_name",
+          "required_qty",
+          "issued_qty",
+          "remaining_qty",
+          "issued_amount",
+          "warehouse_id",
+          "remark"
+        ],
+        "type": "object"
+      },
+      "WorkOrderOperationDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "cost": {
+            "type": "string"
+          },
+          "cost_mode": {
+            "type": "string"
+          },
+          "cost_rate": {
+            "type": "string"
+          },
+          "custom_fields": {},
+          "finished_at": {
+            "type": "string"
+          },
+          "good_qty": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "operation_type": {
+            "type": "string"
+          },
+          "operator_id": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "run_minutes": {
+            "type": "string"
+          },
+          "scrap_qty": {
+            "type": "string"
+          },
+          "seq_no": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "setup_minutes": {
+            "type": "string"
+          },
+          "started_at": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "work_center": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "seq_no",
+          "operation_type",
+          "name",
+          "work_center",
+          "status",
+          "good_qty",
+          "scrap_qty",
+          "setup_minutes",
+          "run_minutes",
+          "cost_mode",
+          "cost_rate",
+          "cost",
+          "remark"
+        ],
+        "type": "object"
+      },
+      "WorkOrderSummaryDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "actual_end": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "actual_start": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bom_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bom_version": {
+            "type": "string"
+          },
+          "completed_qty": {
+            "type": "string"
+          },
+          "doc_no": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "partner_id": {
+            "type": "string"
+          },
+          "partner_name": {
+            "type": "string"
+          },
+          "planned_end": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "planned_qty": {
+            "type": "string"
+          },
+          "planned_start": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "product_code": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": "string"
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "source_doc_id": {
+            "type": "string"
+          },
+          "source_doc_no": {
+            "type": "string"
+          },
+          "spec": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "doc_no",
+          "product_id",
+          "product_code",
+          "product_name",
+          "spec",
+          "bom_id",
+          "planned_qty",
+          "completed_qty",
+          "status",
+          "planned_start",
+          "planned_end",
+          "actual_start",
+          "actual_end",
+          "updated_at",
+          "version"
+        ],
+        "type": "object"
+      },
+      "WorkOrderUpdateBody": {
+        "additionalProperties": false,
+        "properties": {
+          "custom_fields": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "planned_end": {
+            "type": "string"
+          },
+          "planned_qty": {
+            "type": "string"
+          },
+          "planned_start": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
         "type": "object"
       }
     },
@@ -3318,6 +6167,505 @@
         "summary": "Rotate a refresh token",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/v1/bom": {
+      "get": {
+        "operationId": "manufacturing.bom.list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "product_id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "component_id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeListBOMSummaryDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List BOMs",
+        "tags": [
+          "manufacturing"
+        ]
+      },
+      "post": {
+        "operationId": "manufacturing.bom.create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BomBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeBOMDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Create a BOM",
+        "tags": [
+          "manufacturing"
+        ]
+      }
+    },
+    "/api/v1/bom/usage": {
+      "get": {
+        "operationId": "manufacturing.bom.usage",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "component_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeListReverseUsageDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Find active BOMs using a component",
+        "tags": [
+          "manufacturing"
+        ]
+      }
+    },
+    "/api/v1/bom/{id}": {
+      "get": {
+        "operationId": "manufacturing.bom.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeBOMDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get a BOM",
+        "tags": [
+          "manufacturing"
+        ]
+      },
+      "put": {
+        "operationId": "manufacturing.bom.update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BomBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeBOMDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Update a draft BOM",
+        "tags": [
+          "manufacturing"
+        ]
+      }
+    },
+    "/api/v1/bom/{id}/activate": {
+      "post": {
+        "operationId": "manufacturing.bom.activate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeBOMDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Activate a BOM version",
+        "tags": [
+          "manufacturing"
+        ]
+      }
+    },
+    "/api/v1/bom/{id}/cost": {
+      "get": {
+        "operationId": "manufacturing.bom.cost",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "quantity",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "basis",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeCostSimulationDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Simulate BOM cost",
+        "tags": [
+          "manufacturing"
+        ]
+      }
+    },
+    "/api/v1/bom/{id}/deactivate": {
+      "post": {
+        "operationId": "manufacturing.bom.deactivate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeactivateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeBOMDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Deactivate a BOM version",
+        "tags": [
+          "manufacturing"
+        ]
+      }
+    },
+    "/api/v1/bom/{id}/explode": {
+      "get": {
+        "operationId": "manufacturing.bom.explode",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "quantity",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "1-5, default 5",
+            "explode": false,
+            "in": "query",
+            "name": "max_depth",
+            "schema": {
+              "description": "1-5, default 5",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeBOMExplosionDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Explode a multi-level BOM",
+        "tags": [
+          "manufacturing"
         ]
       }
     },
@@ -4048,6 +7396,199 @@
         "summary": "List stock balances (data-scoped, costs masked by policy)",
         "tags": [
           "inventory"
+        ]
+      }
+    },
+    "/api/v1/manufacturing/documents": {
+      "get": {
+        "operationId": "manufacturing.documents.list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "doc_type",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "warehouse_id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeListProjectedDocumentSummaryDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List production documents",
+        "tags": [
+          "manufacturing"
+        ]
+      }
+    },
+    "/api/v1/manufacturing/documents/{id}": {
+      "get": {
+        "operationId": "manufacturing.documents.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "doc_type",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeProjectedDocumentDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get a production document",
+        "tags": [
+          "manufacturing"
+        ]
+      }
+    },
+    "/api/v1/manufacturing/shortage": {
+      "get": {
+        "operationId": "manufacturing.shortage.list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeListShortageRowDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Component shortage analysis",
+        "tags": [
+          "manufacturing"
         ]
       }
     },
@@ -4854,6 +8395,840 @@
         ]
       }
     },
+    "/api/v1/print/bindings": {
+      "get": {
+        "operationId": "print.bindings.list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "doc_type",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeListBindingDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List print template bindings",
+        "tags": [
+          "printing"
+        ]
+      },
+      "post": {
+        "operationId": "print.bindings.create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BindingInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeBindingDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Create a template binding",
+        "tags": [
+          "printing"
+        ]
+      }
+    },
+    "/api/v1/print/bindings/{id}": {
+      "delete": {
+        "operationId": "print.bindings.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeEmpty"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Delete a template binding",
+        "tags": [
+          "printing"
+        ]
+      },
+      "put": {
+        "operationId": "print.bindings.update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BindingInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeBindingDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Update a template binding",
+        "tags": [
+          "printing"
+        ]
+      }
+    },
+    "/api/v1/print/jobs": {
+      "get": {
+        "operationId": "print.jobs.list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeListJobDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List print jobs",
+        "tags": [
+          "printing"
+        ]
+      },
+      "post": {
+        "operationId": "print.jobs.create",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "User-Agent",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Device-Id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateJobRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeJobDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Queue a server-side print job",
+        "tags": [
+          "printing"
+        ]
+      }
+    },
+    "/api/v1/print/jobs/{id}": {
+      "get": {
+        "operationId": "print.jobs.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeJobDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get a print job",
+        "tags": [
+          "printing"
+        ]
+      }
+    },
+    "/api/v1/print/logs": {
+      "get": {
+        "operationId": "print.logs.list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "doc_type",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "doc_id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeListLogDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List print logs",
+        "tags": [
+          "printing"
+        ]
+      }
+    },
+    "/api/v1/print/render": {
+      "post": {
+        "operationId": "print.render",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "User-Agent",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Device-Id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenderRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeRenderDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Render a document to PDF",
+        "tags": [
+          "printing"
+        ]
+      }
+    },
+    "/api/v1/print/render-batch": {
+      "post": {
+        "operationId": "print.render_batch",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "User-Agent",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Device-Id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchRenderRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeBatchRenderDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Render multiple documents into one PDF",
+        "tags": [
+          "printing"
+        ]
+      }
+    },
+    "/api/v1/print/templates": {
+      "get": {
+        "operationId": "print.templates.list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "doc_type",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeListTemplateDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List print templates",
+        "tags": [
+          "printing"
+        ]
+      },
+      "post": {
+        "operationId": "print.templates.create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeTemplateDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Create a print template",
+        "tags": [
+          "printing"
+        ]
+      }
+    },
+    "/api/v1/print/templates/{id}": {
+      "delete": {
+        "operationId": "print.templates.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeEmpty"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Soft-delete a print template",
+        "tags": [
+          "printing"
+        ]
+      },
+      "get": {
+        "operationId": "print.templates.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeTemplateDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get a print template",
+        "tags": [
+          "printing"
+        ]
+      },
+      "put": {
+        "operationId": "print.templates.update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeTemplateDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Update a print template (writes a new version)",
+        "tags": [
+          "printing"
+        ]
+      }
+    },
+    "/api/v1/print/templates/{id}/preview": {
+      "post": {
+        "operationId": "print.templates.preview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewTemplateRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopePreviewDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Preview a template with sample or current document data",
+        "tags": [
+          "printing"
+        ]
+      }
+    },
     "/api/v1/products": {
       "get": {
         "operationId": "masterdata.product.list",
@@ -5132,6 +9507,65 @@
         ]
       }
     },
+    "/api/v1/retail/daily-close": {
+      "get": {
+        "operationId": "retail.daily-close",
+        "parameters": [
+          {
+            "description": "Business date YYYY-MM-DD",
+            "explode": false,
+            "in": "query",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "description": "Business date YYYY-MM-DD",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional warehouse filter",
+            "explode": false,
+            "in": "query",
+            "name": "warehouse_id",
+            "schema": {
+              "description": "Optional warehouse filter",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeRetailDailyCloseDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Retail daily close by payment method (data-scoped)",
+        "tags": [
+          "retail"
+        ]
+      }
+    },
     "/api/v1/units": {
       "get": {
         "operationId": "masterdata.unit.list",
@@ -5389,6 +9823,642 @@
         "summary": "Update a warehouse",
         "tags": [
           "masterdata"
+        ]
+      }
+    },
+    "/api/v1/work-orders": {
+      "get": {
+        "operationId": "manufacturing.work_orders.list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "product_id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "source_doc_id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeListWorkOrderSummaryDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List work orders",
+        "tags": [
+          "manufacturing"
+        ]
+      },
+      "post": {
+        "operationId": "manufacturing.work_orders.create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkOrderBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeWorkOrderDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Create a work order",
+        "tags": [
+          "manufacturing"
+        ]
+      }
+    },
+    "/api/v1/work-orders/{id}": {
+      "delete": {
+        "operationId": "manufacturing.work_orders.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeMapStringString"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Delete a draft work order",
+        "tags": [
+          "manufacturing"
+        ]
+      },
+      "get": {
+        "operationId": "manufacturing.work_orders.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeWorkOrderDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get a work order",
+        "tags": [
+          "manufacturing"
+        ]
+      },
+      "put": {
+        "operationId": "manufacturing.work_orders.update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkOrderUpdateBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeWorkOrderDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Update a draft work order",
+        "tags": [
+          "manufacturing"
+        ]
+      }
+    },
+    "/api/v1/work-orders/{id}/close": {
+      "post": {
+        "operationId": "manufacturing.work_orders.close",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeWorkOrderDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "manufacturing.work_orders.close",
+        "tags": [
+          "manufacturing"
+        ]
+      }
+    },
+    "/api/v1/work-orders/{id}/complete": {
+      "post": {
+        "operationId": "manufacturing.work_orders.complete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompletionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeWorkOrderDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Post finished goods",
+        "tags": [
+          "manufacturing"
+        ]
+      }
+    },
+    "/api/v1/work-orders/{id}/issue": {
+      "post": {
+        "operationId": "manufacturing.work_orders.issue",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaterialMovementBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeWorkOrderDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Issue materials to a work order",
+        "tags": [
+          "manufacturing"
+        ]
+      }
+    },
+    "/api/v1/work-orders/{id}/release": {
+      "post": {
+        "operationId": "manufacturing.work_orders.release",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeWorkOrderDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "manufacturing.work_orders.release",
+        "tags": [
+          "manufacturing"
+        ]
+      }
+    },
+    "/api/v1/work-orders/{id}/report": {
+      "post": {
+        "operationId": "manufacturing.work_orders.report",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeWorkOrderDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Report operation progress",
+        "tags": [
+          "manufacturing"
+        ]
+      }
+    },
+    "/api/v1/work-orders/{id}/return": {
+      "post": {
+        "operationId": "manufacturing.work_orders.return",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaterialMovementBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeWorkOrderDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Return materials from a work order",
+        "tags": [
+          "manufacturing"
+        ]
+      }
+    },
+    "/api/v1/work-orders/{id}/start": {
+      "post": {
+        "operationId": "manufacturing.work_orders.start",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeWorkOrderDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "manufacturing.work_orders.start",
+        "tags": [
+          "manufacturing"
         ]
       }
     }

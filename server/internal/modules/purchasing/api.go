@@ -34,14 +34,15 @@ type documentLineBody struct {
 }
 
 type documentBody struct {
-	DocType     string             `json:"doc_type,omitempty" doc:"PURCHASE_RECEIPT / SALES_ORDER / ..."`
-	DocDate     string             `json:"doc_date" required:"true" doc:"YYYY-MM-DD"`
-	PartnerID   string             `json:"partner_id,omitempty"`
-	WarehouseID string             `json:"warehouse_id" required:"true"`
-	SourceDocID string             `json:"source_doc_id,omitempty"`
-	Remark      string             `json:"remark,omitempty"`
-	Version     int                `json:"version,omitempty" doc:"Required on update"`
-	Lines       []documentLineBody `json:"lines" required:"true"`
+	DocType       string             `json:"doc_type,omitempty" doc:"PURCHASE_RECEIPT / SALES_ORDER / ..."`
+	DocDate       string             `json:"doc_date" required:"true" doc:"YYYY-MM-DD"`
+	PartnerID     string             `json:"partner_id,omitempty"`
+	WarehouseID   string             `json:"warehouse_id" required:"true"`
+	SourceDocID   string             `json:"source_doc_id,omitempty"`
+	PaymentMethod string             `json:"payment_method,omitempty" doc:"CASH / WECHAT / ALIPAY / BANK (retail documents only)"`
+	Remark        string             `json:"remark,omitempty"`
+	Version       int                `json:"version,omitempty" doc:"Required on update"`
+	Lines         []documentLineBody `json:"lines" required:"true"`
 }
 
 type createDocumentRequest struct{ Body documentBody }
@@ -256,6 +257,46 @@ func Register(api huma.API, svc *Service) {
 	}, func(ctx context.Context, in *documentIDRequest) (*httpx.Item[httpx.Projected[DocumentDTO]], error) {
 		return transitionDocument(ctx, svc, proj, in.ID, "void")
 	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "retail.daily-close",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/retail/daily-close",
+		Summary:     "Retail daily close by payment method (data-scoped)",
+		Tags:        []string{"retail"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
+	}, func(ctx context.Context, in *retailDailyCloseRequest) (*httpx.Item[RetailDailyCloseDTO], error) {
+		if svc == nil {
+			return nil, apperr.Internal("document service is not configured")
+		}
+		caps := authx.CapabilitiesFrom(ctx)
+		if err := requireAction(caps, DocTypeRetailSale, "view"); err != nil {
+			return nil, err
+		}
+		day, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(in.Date), time.UTC)
+		if err != nil {
+			return nil, apperr.Validation("date must be YYYY-MM-DD")
+		}
+		warehouseID, err := parseOptionalID(in.WarehouseID)
+		if err != nil {
+			return nil, apperr.Validation("warehouse_id is invalid")
+		}
+		tenantID, err := tenantFrom(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out, err := svc.RetailDailyClose(ctx, tenantID, caps, day, warehouseID)
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewItem(httpx.TraceFrom(ctx), *out), nil
+	})
+}
+
+type retailDailyCloseRequest struct {
+	Date        string `query:"date" required:"true" doc:"Business date YYYY-MM-DD"`
+	WarehouseID string `query:"warehouse_id" doc:"Optional warehouse filter"`
 }
 
 func getDocument(ctx context.Context, svc *Service, proj *policy.Projector, rawID string) (*httpx.Item[httpx.Projected[DocumentDTO]], error) {
@@ -425,14 +466,15 @@ func documentInput(body documentBody) (DocumentInput, error) {
 		lines = append(lines, line)
 	}
 	return DocumentInput{
-		DocType:     normalizeDocType(body.DocType),
-		DocDate:     docDate,
-		PartnerID:   partnerID,
-		WarehouseID: warehouseID,
-		SourceDocID: sourceDocID,
-		Remark:      strings.TrimSpace(body.Remark),
-		Version:     body.Version,
-		Lines:       lines,
+		DocType:       normalizeDocType(body.DocType),
+		DocDate:       docDate,
+		PartnerID:     partnerID,
+		WarehouseID:   warehouseID,
+		SourceDocID:   sourceDocID,
+		PaymentMethod: strings.TrimSpace(body.PaymentMethod),
+		Remark:        strings.TrimSpace(body.Remark),
+		Version:       body.Version,
+		Lines:         lines,
 	}, nil
 }
 

@@ -28,6 +28,16 @@ const (
 	DocTypeStocktakeAdjust = "STOCKTAKE_ADJUST"
 	DocTypeOtherIn         = "OTHER_IN"
 	DocTypeOtherOut        = "OTHER_OUT"
+	DocTypeRetailSale      = "RETAIL_SALE"
+	DocTypeRetailReturn    = "RETAIL_RETURN"
+)
+
+// Retail payment methods persisted in biz_document.custom_fields.
+const (
+	PaymentCash   = "CASH"
+	PaymentWechat = "WECHAT"
+	PaymentAlipay = "ALIPAY"
+	PaymentBank   = "BANK"
 )
 
 // PolicyResource is the field/data policy resource for purchase receipts. Use
@@ -76,7 +86,9 @@ type Document struct {
 	TotalAmount       decimal.Decimal
 	Discount          decimal.Decimal
 	Tax               decimal.Decimal
+	PaidAmount        decimal.Decimal
 	DebtAmount        decimal.Decimal
+	PaymentMethod     string
 	Remark            string
 	CreatedBy         int64
 	ApprovedBy        *int64
@@ -120,6 +132,7 @@ type SourceLine struct {
 	UnitID       int64
 	Quantity     decimal.Decimal
 	BaseQuantity decimal.Decimal
+	UnitPrice    decimal.Decimal
 	Fulfilled    decimal.Decimal
 	Returned     decimal.Decimal
 }
@@ -140,14 +153,15 @@ type LineInput struct {
 
 // DocumentInput is the use-case input for create/update.
 type DocumentInput struct {
-	DocType     string
-	DocDate     time.Time
-	PartnerID   int64
-	WarehouseID int64
-	SourceDocID int64
-	Remark      string
-	Version     int
-	Lines       []LineInput
+	DocType       string
+	DocDate       time.Time
+	PartnerID     int64
+	WarehouseID   int64
+	SourceDocID   int64
+	PaymentMethod string
+	Remark        string
+	Version       int
+	Lines         []LineInput
 }
 
 // ListFilter holds validated list query options.
@@ -215,7 +229,9 @@ type DocumentSummaryDTO struct {
 	TotalAmount       string        `json:"total_amount"`
 	DiscountAmount    string        `json:"discount_amount"`
 	TaxAmount         string        `json:"tax_amount"`
+	PaidAmount        string        `json:"paid_amount"`
 	DebtAmount        string        `json:"debt_amount"`
+	PaymentMethod     string        `json:"payment_method,omitempty"`
 	Remark            string        `json:"remark"`
 	CreatedBy         string        `json:"created_by"`
 	UpdatedAt         string        `json:"updated_at"`

@@ -6,17 +6,24 @@ import "strings"
 
 // FieldDef describes one editable header or line field.
 type FieldDef struct {
-	Key         string `json:"key"`
-	Label       string `json:"label"`
-	Type        string `json:"type"`
-	Required    bool   `json:"required,omitempty"`
-	MaxLength   int    `json:"max_length,omitempty"`
-	Min         string `json:"min,omitempty"`
-	DependsOn   string `json:"depends_on,omitempty"`
-	FieldPolicy string `json:"field_policy,omitempty"`
-	Computed    string `json:"computed,omitempty"`
-	VisibleWhen string `json:"visible_when,omitempty"`
-	PartnerType string `json:"partner_type,omitempty"`
+	Key         string      `json:"key"`
+	Label       string      `json:"label"`
+	Type        string      `json:"type"`
+	Required    bool        `json:"required,omitempty"`
+	MaxLength   int         `json:"max_length,omitempty"`
+	Min         string      `json:"min,omitempty"`
+	DependsOn   string      `json:"depends_on,omitempty"`
+	FieldPolicy string      `json:"field_policy,omitempty"`
+	Computed    string      `json:"computed,omitempty"`
+	VisibleWhen string      `json:"visible_when,omitempty"`
+	PartnerType string      `json:"partner_type,omitempty"`
+	Options     []OptionDef `json:"options,omitempty"`
+}
+
+// OptionDef is one choice of a select field.
+type OptionDef struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
 }
 
 // PrintInfo binds a document type to a print template type.
@@ -55,6 +62,8 @@ var registry = map[string]DocumentType{
 	"STOCKTAKE_ADJUST": stocktakeAdjust(),
 	"OTHER_IN":         otherIn(),
 	"OTHER_OUT":        otherOut(),
+	"RETAIL_SALE":      retailSale(),
+	"RETAIL_RETURN":    retailReturn(),
 }
 
 // order controls list output.
@@ -63,6 +72,7 @@ var order = []string{
 	"SALES_ORDER", "SALES_DELIVERY", "SALES_RETURN",
 	"TRANSFER", "STOCKTAKE_ENTRY", "STOCKTAKE_ADJUST",
 	"OTHER_IN", "OTHER_OUT",
+	"RETAIL_SALE", "RETAIL_RETURN",
 }
 
 // List returns all document types in stable order.
@@ -269,5 +279,66 @@ func otherOut() DocumentType {
 	return baseDoc("OTHER_OUT", "其他出库", "OUT", "inventory.other_out",
 		header("单据日期", nil, "仓库", false),
 		pricedLine("cost_price", false),
+	)
+}
+
+func paymentMethodField(required bool) FieldDef {
+	return FieldDef{
+		Key:      "payment_method",
+		Label:    "支付方式",
+		Type:     "select",
+		Required: required,
+		Options: []OptionDef{
+			{Value: "CASH", Label: "现金"},
+			{Value: "WECHAT", Label: "微信"},
+			{Value: "ALIPAY", Label: "支付宝"},
+			{Value: "BANK", Label: "银行"},
+		},
+	}
+}
+
+// retailHeader renders a store counter document. Retail documents never carry
+// a partner; returns reference the original retail sale through source_doc_id.
+func retailHeader(source bool) []FieldDef {
+	fields := []FieldDef{
+		{Key: "doc_date", Label: "单据日期", Type: "date", Required: true},
+		{Key: "warehouse_id", Label: "仓库", Type: "warehouse", Required: true},
+		paymentMethodField(!source),
+	}
+	if source {
+		fields = append(fields, FieldDef{Key: "source_doc_id", Label: "源零售单", Type: "document"})
+	}
+	fields = append(fields, FieldDef{Key: "remark", Label: "备注", Type: "text", MaxLength: 1000})
+	return fields
+}
+
+// retailLine is the priced line with a mandatory positive retail price. The
+// sale price field policy still lets an operator mask prices for non-retail
+// roles; the seeded warehouse role deliberately has no retail mask so store
+// staff can operate the counter.
+func retailLine(source bool) []FieldDef {
+	fields := pricedLine("sale_price", source)
+	for i := range fields {
+		if fields[i].Key == "unit_price" {
+			fields[i].Required = true
+			fields[i].Min = "0.000001"
+		}
+	}
+	return fields
+}
+
+func retailSale() DocumentType {
+	dt := baseDoc("RETAIL_SALE", "零售出库", "OUT", "sales.retail_sale",
+		retailHeader(false),
+		retailLine(false),
+	)
+	dt.Defaults["payment_method"] = "CASH"
+	return dt
+}
+
+func retailReturn() DocumentType {
+	return baseDoc("RETAIL_RETURN", "零售退货", "IN", "sales.retail_return",
+		retailHeader(true),
+		retailLine(true),
 	)
 }

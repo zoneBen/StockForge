@@ -131,6 +131,143 @@ func TestModelValidation(t *testing.T) {
 	}
 }
 
+func TestReceiptPageSizesValidateAndNormalize(t *testing.T) {
+	for _, tc := range []struct {
+		input string
+		want  string
+	}{
+		{"58MM", "58MM"},
+		{"80mm", "80MM"},
+		{" 58mm ", "58MM"},
+	} {
+		model := baseModel(Block{Type: BlockText, Content: "x"})
+		model.Page.Size = tc.input
+		if err := model.Validate(); err != nil {
+			t.Fatalf("size %q rejected: %v", tc.input, err)
+		}
+		if model.Page.Size != tc.want {
+			t.Fatalf("size %q normalized to %q, want %q", tc.input, model.Page.Size, tc.want)
+		}
+	}
+
+	for _, bad := range []string{"58", "80", "58mmx", "100MM"} {
+		model := baseModel(Block{Type: BlockText, Content: "x"})
+		model.Page.Size = bad
+		if err := model.Validate(); err == nil {
+			t.Fatalf("invalid size %q was accepted", bad)
+		} else if !strings.Contains(err.Error(), "page.size") {
+			t.Fatalf("size %q error = %v, want page.size", bad, err)
+		}
+	}
+}
+
+func TestReceiptPageCSSUsesFixedLongHeight(t *testing.T) {
+	// Chromium rejects `size: 58mm auto` and falls back to Letter, so the
+	// renderer must emit a fixed long height.
+	for _, tc := range []struct {
+		size string
+		css  string
+	}{
+		{"58mm", "@page { size: 58mm 297mm;"},
+		{"80MM", "@page { size: 80mm 297mm;"},
+	} {
+		model := baseModel(Block{Type: BlockText, Content: "x"})
+		model.Page.Size = tc.size
+		out, err := RenderHTML(&model, nil)
+		if err != nil {
+			t.Fatalf("render %s: %v", tc.size, err)
+		}
+		if !strings.Contains(out, tc.css) {
+			t.Fatalf("size %s CSS missing %q:\n%s", tc.size, tc.css, out)
+		}
+		if strings.Contains(out, "size: 58mm portrait") || strings.Contains(out, "size: 80mm portrait") {
+			t.Fatalf("size %s must not emit an orientation keyword", tc.size)
+		}
+	}
+
+	model := baseModel(Block{Type: BlockText, Content: "x"})
+	model.Page.Size = "58MM"
+	model.Page.Orientation = "LANDSCAPE"
+	out, err := RenderHTML(&model, nil)
+	if err != nil {
+		t.Fatalf("render landscape receipt: %v", err)
+	}
+	if !strings.Contains(out, "@page { size: 297mm 58mm;") {
+		t.Fatalf("landscape receipt CSS missing swapped size:\n%s", out)
+	}
+}
+
+func TestRetailBuiltinTemplatesValidateAndRender(t *testing.T) {
+	company := CompanyProfile{Name: "测试零售有限公司", Address: "测试市", Phone: "010-00000000", TaxNo: "TAX-1"}
+	now := time.Date(2026, 11, 28, 10, 30, 0, 0, time.UTC)
+	cases := []struct {
+		code    string
+		docType string
+		title   string
+	}{
+		{BuiltinRetailSaleCode, DocTypeRetailSale, "零售小票"},
+		{BuiltinRetailReturnCode, DocTypeRetailReturn, "零售退货小票"},
+	}
+	found := 0
+	for _, builtin := range builtinTemplates() {
+		for _, tc := range cases {
+			if builtin.code != tc.code {
+				continue
+			}
+			found++
+			model := builtin.model
+			if model.Page.Size != "58MM" {
+				t.Fatalf("%s page size = %q, want 58MM", tc.code, model.Page.Size)
+			}
+			if err := model.Validate(); err != nil {
+				t.Fatalf("%s does not validate: %v", tc.code, err)
+			}
+			out, err := RenderHTML(&model, SampleData(company, "收银员", tc.docType, now))
+			if err != nil {
+				t.Fatalf("%s render: %v", tc.code, err)
+			}
+			if !strings.Contains(out, "<title>"+tc.title) {
+				t.Fatalf("%s HTML title does not contain %q:\n%s", tc.code, tc.title, out)
+			}
+			if !strings.Contains(out, "金属书签") {
+				t.Fatalf("%s did not render sample lines", tc.code)
+			}
+			if !strings.Contains(out, "￥156.00") {
+				t.Fatalf("%s did not render the total", tc.code)
+			}
+			if strings.Contains(out, "10.000000") {
+				t.Fatalf("%s rendered an unformatted quantity:\n%s", tc.code, out)
+			}
+			if !strings.Contains(out, "数量合计：12") {
+				t.Fatalf("%s did not render the compact total quantity", tc.code)
+			}
+			if strings.Contains(out, "{{") {
+				t.Fatalf("%s left an unrendered expression:\n%s", tc.code, out)
+			}
+		}
+	}
+	if found != len(cases) {
+		t.Fatalf("found %d retail built-ins, want %d", found, len(cases))
+	}
+}
+
+func TestRetailDocTypesSupported(t *testing.T) {
+	for _, docType := range []string{DocTypeRetailSale, DocTypeRetailReturn, "retail_sale", " RETAIL_RETURN "} {
+		if !supportedDocType(docType) {
+			t.Fatalf("supportedDocType(%q) = false, want true", docType)
+		}
+	}
+	if supportedDocType("RETAIL_UNKNOWN") {
+		t.Fatal("unsupported retail doc type was accepted")
+	}
+	if got := docTypeName(DocTypeRetailSale); got != "零售小票" {
+		t.Fatalf("docTypeName(RETAIL_SALE) = %q", got)
+	}
+	if got := docTypeName(DocTypeRetailReturn); got != "零售退货小票" {
+		t.Fatalf("docTypeName(RETAIL_RETURN) = %q", got)
+	}
+}
+
 func TestBuiltinTemplatesValidateAndRender(t *testing.T) {
 	company := CompanyProfile{Name: "测试制造有限公司", Address: "测试市", Phone: "010-00000000", TaxNo: "TAX-1"}
 	data := SampleData(company, "张三", purchasing.DocTypeSalesDelivery, time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC))

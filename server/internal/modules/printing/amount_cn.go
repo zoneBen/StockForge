@@ -137,6 +137,19 @@ func cnFour(n int64) string {
 	return b.String()
 }
 
+// FormatQuantity renders a quantity without trailing decimal zeros, so a
+// receipt shows "10" rather than "10.000000". Masked values render as "***".
+func FormatQuantity(value any) string {
+	if isMasked(value) {
+		return MaskedText
+	}
+	d, ok := toDecimal(value)
+	if !ok {
+		return ""
+	}
+	return d.String()
+}
+
 // FormatMoney renders a value with thousands separators and fixed decimals.
 func FormatMoney(value any, scale int32) string {
 	if isMasked(value) {

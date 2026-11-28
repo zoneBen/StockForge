@@ -32,6 +32,9 @@ func (s *Service) prepare(ctx context.Context, tenantID int64, caps *authx.Capab
 	if in.WarehouseID <= 0 {
 		return nil, nil, apperr.Validation("warehouse_id is required")
 	}
+	if docType == DocTypeRetailReturn && in.SourceDocID == 0 {
+		return nil, nil, apperr.Validation("source_doc_id is required for " + docType)
+	}
 	if len(in.Lines) == 0 {
 		return nil, nil, apperr.Validation("at least one line is required")
 	}
@@ -111,10 +114,18 @@ func (s *Service) prepare(ctx context.Context, tenantID int64, caps *authx.Capab
 			sourceLines[line.ID] = SourceLine{
 				ID: line.ID, ProductID: line.ProductID, SKUID: line.SKUID,
 				UnitID: line.UnitID, Quantity: line.Quantity, BaseQuantity: line.BaseQuantity,
+				UnitPrice: line.UnitPrice,
 				Fulfilled: line.FulfilledQuantity, Returned: line.ReturnedQuantity,
 			}
 		}
 		sourceDoc = source
+	}
+	if docType == DocTypeRetailReturn && sourceDoc != nil && sourceDoc.WarehouseID != in.WarehouseID {
+		return nil, nil, apperr.Validation("retail return warehouse must match the source sale warehouse")
+	}
+	paymentMethod, err := resolvePaymentMethod(docType, in.PaymentMethod, sourceDoc)
+	if err != nil {
+		return nil, nil, err
 	}
 
 	doc := &Document{
@@ -127,6 +138,7 @@ func (s *Service) prepare(ctx context.Context, tenantID int64, caps *authx.Capab
 		Status:            StatusDraft,
 		FulfillmentStatus: FulfillmentNone,
 		SourceDocID:       in.SourceDocID,
+		PaymentMethod:     paymentMethod,
 		Remark:            strings.TrimSpace(in.Remark),
 		TotalQty:          decimal.Zero,
 		TotalAmount:       decimal.Zero,
@@ -218,12 +230,29 @@ func (s *Service) prepare(ctx context.Context, tenantID int64, caps *authx.Capab
 			}
 			seenCounted[key] = struct{}{}
 		} else {
-			baseQty, amount, err = ComputeLine(raw.Quantity, raw.UnitPrice, ratio)
+			effectivePrice := raw.UnitPrice
+			if docType == DocTypeRetailReturn {
+				// Refund at the original retail sale price. A caller may omit
+				// the price to inherit it; a supplied price must match so a
+				// return cannot be rung up at an arbitrary amount.
+				if sourceLine, exists := sourceLines[raw.SourceLineID]; exists {
+					if effectivePrice.IsZero() {
+						effectivePrice = sourceLine.UnitPrice
+					} else if !effectivePrice.Equal(sourceLine.UnitPrice) {
+						return nil, nil, apperr.Validation("line " + strconv.Itoa(lineNo) +
+							": unit_price must match the source sale line")
+					}
+				}
+			}
+			baseQty, amount, err = ComputeLine(raw.Quantity, effectivePrice, ratio)
 			if err != nil {
 				return nil, nil, err
 			}
 			quantity = dec.Round(raw.Quantity, dec.ScaleQty)
-			unitPrice = dec.Round(raw.UnitPrice, dec.ScaleCost)
+			unitPrice = dec.Round(effectivePrice, dec.ScaleCost)
+			if isRetailDocType(docType) && !unitPrice.IsPositive() {
+				return nil, nil, apperr.Validation("line " + strconv.Itoa(lineNo) + ": unit_price must be > 0")
+			}
 		}
 
 		targetWarehouseID := raw.TargetWarehouseID
@@ -295,7 +324,8 @@ func (s *Service) prepare(ctx context.Context, tenantID int64, caps *authx.Capab
 	}
 
 	if sourceDoc != nil {
-		isReturn := docType == DocTypeSalesReturn || docType == DocTypePurchaseReturn
+		isReturn := docType == DocTypeSalesReturn || docType == DocTypePurchaseReturn ||
+			docType == DocTypeRetailReturn
 		for lineID, qty := range requested {
 			sourceLine := sourceLines[lineID]
 			already := sourceLine.Fulfilled

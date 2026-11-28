@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
@@ -96,6 +97,7 @@ func Build(opts Options) *App {
 		auth := authx.NewAuthenticator(opts.JWT, opts.CapabilityLoader, logger)
 		router.Use(auth.Middleware)
 	}
+	router.Use(newPrintRateLimiter(30, time.Minute).middleware)
 
 	hcfg := huma.DefaultConfig("StockForge API", version)
 	hcfg.Info.Description = "StockForge ERP server API (M1 vertical slice). All responses use the {data,meta} or {error} envelope."
