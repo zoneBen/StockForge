@@ -28,6 +28,7 @@ import (
 	"stockforge/server/internal/modules/manufacturing"
 	"stockforge/server/internal/modules/masterdata"
 	"stockforge/server/internal/modules/printing"
+	"stockforge/server/internal/modules/printjobs"
 	"stockforge/server/internal/modules/purchasing"
 )
 
@@ -189,6 +190,27 @@ func run(args []string) error {
 	)
 	printingService.SetProductionDocuments(manufacturingService)
 
+	var printDispatcher printjobs.Dispatcher
+	if cfg.Print.DispatchEnabled {
+		dispatcher, err := printjobs.NewCommandDispatcher(cfg.Print.DispatchCommand, logger)
+		if err != nil {
+			return fmt.Errorf("init print dispatcher: %w", err)
+		}
+		printDispatcher = dispatcher
+	}
+	printJobService := printjobs.NewService(
+		printjobs.NewStore(db, ids, clock.System{}),
+		printingService,
+		printDispatcher,
+		cfg.Print.SpoolDir,
+		time.Duration(cfg.Print.PollSeconds)*time.Second,
+		time.Duration(cfg.Print.RetentionDays)*24*time.Hour,
+		cfg.Print.DispatchEnabled,
+		clock.System{},
+		logger,
+	)
+	printJobService.Start(rootCtx)
+
 	a := app.Build(app.Options{
 		Config:            cfg,
 		Logger:            logger,
@@ -202,6 +224,7 @@ func run(args []string) error {
 		Finance:           financeService,
 		Manufacturing:     manufacturingService,
 		Printing:          printingService,
+		PrintJobs:         printJobService,
 		ServerVersion:     cfg.App.ServerVersion,
 		MinClientVersions: cfg.App.MinClientVersions,
 	})

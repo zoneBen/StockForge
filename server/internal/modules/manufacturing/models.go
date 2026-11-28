@@ -148,6 +148,7 @@ type WorkOrder struct {
 	PartnerName  string
 	PlannedQty   decimal.Decimal
 	CompletedQty decimal.Decimal
+	CostPosted   decimal.Decimal
 	Status       string
 	PlannedStart *time.Time
 	PlannedEnd   *time.Time

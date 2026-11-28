@@ -3,6 +3,7 @@ package manufacturing
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strconv"
@@ -57,6 +58,7 @@ func (s *Service) GetWorkOrder(ctx context.Context, tenantID int64, caps *authx.
 			DocNo: doc.DocNo, DocDate: doc.DocDate, TotalQty: dec.FormatQty(doc.TotalQty),
 		})
 	}
+	maskWorkOrderCost(caps, &out)
 	return &out, nil
 }
 
@@ -89,7 +91,7 @@ func (s *Service) CreateWorkOrder(ctx context.Context, actor audit.Actor, caps *
 	if err := tx.Commit(); err != nil {
 		return nil, internal(err)
 	}
-	return s.getWorkOrder(ctx, actor.TenantID, w.ID)
+	return s.getWorkOrder(ctx, actor.TenantID, caps, w.ID)
 }
 
 func (s *Service) prepareWorkOrder(ctx context.Context, actor audit.Actor, caps *authx.Capabilities, in WorkOrderInput) (*WorkOrder, error) {
@@ -307,7 +309,7 @@ func (s *Service) UpdateWorkOrder(ctx context.Context, actor audit.Actor, caps *
 	if err := tx.Commit(); err != nil {
 		return nil, internal(err)
 	}
-	return s.getWorkOrder(ctx, actor.TenantID, id)
+	return s.getWorkOrder(ctx, actor.TenantID, caps, id)
 }
 
 // DeleteWorkOrder removes a DRAFT work order.
@@ -352,7 +354,7 @@ func (s *Service) ReleaseWorkOrder(ctx context.Context, tenantID int64, caps *au
 	if err := tx.Commit(); err != nil {
 		return nil, internal(err)
 	}
-	return s.getWorkOrder(ctx, tenantID, id)
+	return s.getWorkOrder(ctx, tenantID, caps, id)
 }
 
 // StartWorkOrder moves RELEASED → IN_PROGRESS.
@@ -371,7 +373,7 @@ func (s *Service) StartWorkOrder(ctx context.Context, tenantID int64, caps *auth
 	if err := tx.Commit(); err != nil {
 		return nil, internal(err)
 	}
-	return s.getWorkOrder(ctx, tenantID, id)
+	return s.getWorkOrder(ctx, tenantID, caps, id)
 }
 
 // CloseWorkOrder moves COMPLETED → CLOSED.
@@ -390,7 +392,7 @@ func (s *Service) CloseWorkOrder(ctx context.Context, tenantID int64, caps *auth
 	if err := tx.Commit(); err != nil {
 		return nil, internal(err)
 	}
-	return s.getWorkOrder(ctx, tenantID, id)
+	return s.getWorkOrder(ctx, tenantID, caps, id)
 }
 
 /* ------------------------------------------------------------------ */
@@ -408,6 +410,9 @@ func (s *Service) ReturnMaterials(ctx context.Context, actor audit.Actor, caps *
 }
 
 func (s *Service) moveMaterials(ctx context.Context, actor audit.Actor, caps *authx.Capabilities, id int64, in MaterialMovementInput, issue bool) (*WorkOrderDTO, error) {
+	if _, err := s.GetWorkOrder(ctx, actor.TenantID, caps, id); err != nil {
+		return nil, err
+	}
 	if len(in.Lines) == 0 {
 		return nil, apperr.Validation("at least one material line is required")
 	}
@@ -570,7 +575,7 @@ func (s *Service) moveMaterials(ctx context.Context, actor audit.Actor, caps *au
 	if err := tx.Commit(); err != nil {
 		return nil, internal(err)
 	}
-	return s.getWorkOrder(ctx, actor.TenantID, id)
+	return s.getWorkOrder(ctx, actor.TenantID, caps, id)
 }
 
 /* ------------------------------------------------------------------ */
@@ -606,12 +611,22 @@ func (s *Service) ReportOperation(ctx context.Context, actor audit.Actor, caps *
 	if w.Status != WOStatusReleased && w.Status != WOStatusInProgress {
 		return nil, apperr.Conflict("reporting requires a RELEASED or IN_PROGRESS work order")
 	}
-	op, err := s.store.LockWorkOrderOperation(ctx, tx, actor.TenantID, id, in.OperationID)
+	operations, err := s.store.loadWorkOrderOperationsQuery(ctx, tx, actor.TenantID, id, true)
 	if err != nil {
 		return nil, internal(err)
 	}
+	var op *WorkOrderOperation
+	for i := range operations {
+		if operations[i].ID == in.OperationID {
+			op = &operations[i]
+			break
+		}
+	}
 	if op == nil {
 		return nil, apperr.Validation("operation not found").WithField("operation_id", "not found")
+	}
+	if err := ensurePriorOperationsDone(operations, op); err != nil {
+		return nil, err
 	}
 	newGood := op.GoodQty.Add(in.GoodQty)
 	if newGood.GreaterThan(w.PlannedQty) {
@@ -649,6 +664,9 @@ func (s *Service) ReportOperation(ctx context.Context, actor audit.Actor, caps *
 	op.OperatorID = operatorID
 	op.StartedAt = started
 	op.FinishedAt = finished
+	if err := validateCustomFields(in.CustomFields); err != nil {
+		return nil, err
+	}
 	if len(in.CustomFields) > 0 {
 		if op.CustomFields == nil {
 			op.CustomFields = make(map[string]any)
@@ -671,7 +689,7 @@ func (s *Service) ReportOperation(ctx context.Context, actor audit.Actor, caps *
 	if err := tx.Commit(); err != nil {
 		return nil, internal(err)
 	}
-	return s.getWorkOrder(ctx, actor.TenantID, id)
+	return s.getWorkOrder(ctx, actor.TenantID, caps, id)
 }
 
 /* ------------------------------------------------------------------ */
@@ -680,6 +698,9 @@ func (s *Service) ReportOperation(ctx context.Context, actor audit.Actor, caps *
 
 // CompleteWorkOrder posts finished goods at (material + operation) / planned.
 func (s *Service) CompleteWorkOrder(ctx context.Context, actor audit.Actor, caps *authx.Capabilities, id int64, in CompletionInput) (*WorkOrderDTO, error) {
+	if _, err := s.GetWorkOrder(ctx, actor.TenantID, caps, id); err != nil {
+		return nil, err
+	}
 	if !in.Quantity.IsPositive() {
 		return nil, apperr.Validation("quantity must be > 0")
 	}
@@ -755,16 +776,14 @@ func (s *Service) CompleteWorkOrder(ctx context.Context, actor audit.Actor, caps
 	for _, op := range operations {
 		operationCost = operationCost.Add(op.Cost)
 	}
-	unitCost := decimal.Zero
-	if w.PlannedQty.IsPositive() {
-		unitCost = materialCost.Add(operationCost).DivRound(w.PlannedQty, dec.ScaleCost)
-	}
+	totalCost := materialCost.Add(operationCost)
+	unitCost, postedCost := completionAllocation(totalCost, w.CostPosted, w.PlannedQty, w.CompletedQty, in.Quantity)
 
 	doc := &ProductionDocument{
 		TenantID: actor.TenantID, DocType: DocTypeProductionReceipt, DocDate: in.OccurredAt,
 		WorkOrderID: w.ID, WorkOrderNo: w.DocNo, WarehouseID: in.WarehouseID,
 		PartnerID: w.PartnerID, CreatedBy: actor.UserID, Remark: in.Remark,
-		TotalQty: in.Quantity, TotalAmount: in.Quantity.Mul(unitCost),
+		TotalQty: in.Quantity, TotalAmount: postedCost,
 		Lines: []ProductionLine{{
 			ProductID: w.ProductID, SKUID: w.SKUID, UnitID: w.UnitID, Quantity: in.Quantity,
 			UnitCost: unitCost, WarehouseID: in.WarehouseID, BatchNo: strings.TrimSpace(in.BatchNo),
@@ -788,7 +807,7 @@ func (s *Service) CompleteWorkOrder(ctx context.Context, actor audit.Actor, caps
 		status = WOStatusCompleted
 		ended = true
 	}
-	if err := s.store.IncrementCompleted(ctx, tx, actor.TenantID, id, in.Quantity, status, ended); err != nil {
+	if err := s.store.IncrementCompleted(ctx, tx, actor.TenantID, id, in.Quantity, postedCost, status, ended); err != nil {
 		return nil, internal(err)
 	}
 	if err := s.store.SetWorkOrderDoc(ctx, tx, actor.TenantID, id, "receipt_doc_id", doc.ID); err != nil {
@@ -797,7 +816,7 @@ func (s *Service) CompleteWorkOrder(ctx context.Context, actor audit.Actor, caps
 	if err := tx.Commit(); err != nil {
 		return nil, internal(err)
 	}
-	return s.getWorkOrder(ctx, actor.TenantID, id)
+	return s.getWorkOrder(ctx, actor.TenantID, caps, id)
 }
 
 /* ------------------------------------------------------------------ */
@@ -873,6 +892,45 @@ func (s *Service) ShortageReport(ctx context.Context, tenantID int64, caps *auth
 /* Helpers                                                            */
 /* ------------------------------------------------------------------ */
 
+// ensurePriorOperationsDone enforces the routing order: an operation may only
+// be reported once every operation with a lower seq_no is DONE.
+func ensurePriorOperationsDone(operations []WorkOrderOperation, target *WorkOrderOperation) error {
+	for i := range operations {
+		prior := &operations[i]
+		if prior.ID == target.ID || prior.SeqNo >= target.SeqNo {
+			continue
+		}
+		if prior.Status != OpStatusDone {
+			return apperr.Conflict(fmt.Sprintf(
+				"operation %q (seq %d) must be DONE before reporting operation %q (seq %d)",
+				prior.Name, prior.SeqNo, target.Name, target.SeqNo))
+		}
+	}
+	return nil
+}
+
+// completionAllocation splits the current work-order cost across completion
+// receipts. Until the last receipt it keeps the planned-quantity unit cost so
+// early receipts stay stable; the receipt that reaches the plan absorbs the
+// remainder (current total cost minus everything already posted). This keeps
+// the sum of receipt amounts equal to the final total even when material or
+// operation cost changes between receipts.
+func completionAllocation(totalCost, costPosted, plannedQty, completedBefore, quantity decimal.Decimal) (unitCost, postedCost decimal.Decimal) {
+	remainingQty := plannedQty.Sub(completedBefore)
+	if remainingQty.IsPositive() && quantity.GreaterThanOrEqual(remainingQty) {
+		remainingCost := totalCost.Sub(costPosted)
+		if remainingCost.IsNegative() {
+			remainingCost = decimal.Zero
+		}
+		unitCost = remainingCost.Div(quantity)
+		return unitCost, remainingCost
+	}
+	if plannedQty.IsPositive() {
+		unitCost = totalCost.DivRound(plannedQty, dec.ScaleCost)
+	}
+	return unitCost, quantity.Mul(unitCost).Round(dec.ScaleAmount)
+}
+
 func productionDocTypeName(docType string) string {
 	switch docType {
 	case DocTypeProductionIssue:
@@ -898,7 +956,7 @@ func mapPostingError(err error) error {
 
 // getWorkOrder loads a work order after a state change. Scope is checked by
 // the public read path and by issue/complete warehouse checks.
-func (s *Service) getWorkOrder(ctx context.Context, tenantID, id int64) (*WorkOrderDTO, error) {
+func (s *Service) getWorkOrder(ctx context.Context, tenantID int64, caps *authx.Capabilities, id int64) (*WorkOrderDTO, error) {
 	w, err := s.store.GetWorkOrder(ctx, tenantID, id)
 	if err != nil {
 		return nil, internal(err)
@@ -918,7 +976,28 @@ func (s *Service) getWorkOrder(ctx context.Context, tenantID, id int64) (*WorkOr
 			DocNo: doc.DocNo, DocDate: doc.DocDate, TotalQty: dec.FormatQty(doc.TotalQty),
 		})
 	}
+	maskWorkOrderCost(caps, &out)
 	return &out, nil
+}
+
+// maskWorkOrderCost hides cost fields from roles without bom.view_cost. The
+// desktop/mobile UI already hides the cost card, but the API must not send it.
+func maskWorkOrderCost(caps *authx.Capabilities, dto *WorkOrderDTO) {
+	if dto == nil || (caps != nil && caps.Has(PermBOMViewCost)) {
+		return
+	}
+	dto.Cost = WorkOrderCostDTO{
+		MaterialCost: "***", OperationCost: "***", TotalCost: "***",
+		CompletedQty: dto.Cost.CompletedQty, PlannedQty: dto.Cost.PlannedQty,
+		UnitCost: "***",
+	}
+	for index := range dto.Materials {
+		dto.Materials[index].IssuedAmount = "***"
+	}
+	for index := range dto.Operations {
+		dto.Operations[index].CostRate = "***"
+		dto.Operations[index].Cost = "***"
+	}
 }
 
 // workOrderVisible applies warehouse data scope; a restricted user sees a work
@@ -949,6 +1028,25 @@ const maxLogoBytes = 1 << 20 // 1 MiB
 func validateCustomFields(fields map[string]any) error {
 	if fields == nil {
 		return nil
+	}
+	if len(fields) > 20 {
+		return apperr.Validation("custom_fields supports at most 20 keys")
+	}
+	for key, value := range fields {
+		if len(key) > 64 {
+			return apperr.Validation("custom_fields keys must be <= 64 characters")
+		}
+		if text, ok := value.(string); ok && key != "logo_file" && len([]rune(text)) > 2000 {
+			return apperr.Validation("custom_fields string values must be <= 2000 characters").
+				WithField("custom_fields."+key, "too long")
+		}
+	}
+	raw, err := json.Marshal(fields)
+	if err != nil {
+		return apperr.Validation("custom_fields must be valid JSON")
+	}
+	if len(raw) > 2<<20 {
+		return apperr.Validation("custom_fields exceeds 2 MiB")
 	}
 	if raw, ok := fields["laser_text"]; ok {
 		text, isString := raw.(string)

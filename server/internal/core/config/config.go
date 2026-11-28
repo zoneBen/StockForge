@@ -78,6 +78,12 @@ type PrintConfig struct {
 	CacheDir       string `yaml:"cache_dir"`
 	TimeoutSeconds int    `yaml:"timeout_seconds"`
 	Enabled        bool   `yaml:"enabled"`
+	// Server-side print dispatch (mobile enqueues, server prints).
+	SpoolDir        string   `yaml:"spool_dir"`
+	DispatchEnabled bool     `yaml:"dispatch_enabled"`
+	DispatchCommand []string `yaml:"dispatch_command"`
+	PollSeconds     int      `yaml:"poll_seconds"`
+	RetentionDays   int      `yaml:"retention_days"`
 }
 
 // Default returns the built-in defaults.
@@ -174,6 +180,15 @@ func (c *Config) ValidateForServer() error {
 		if c.Print.TimeoutSeconds <= 0 {
 			return errors.New("print.timeout_seconds must be > 0")
 		}
+		if strings.TrimSpace(c.Print.SpoolDir) == "" {
+			c.Print.SpoolDir = "./data/print-spool"
+		}
+		if c.Print.PollSeconds <= 0 {
+			c.Print.PollSeconds = 5
+		}
+		if c.Print.RetentionDays <= 0 {
+			c.Print.RetentionDays = 30
+		}
 		if strings.TrimSpace(c.Print.CacheDir) == "" {
 			return errors.New("print.cache_dir must not be empty")
 		}
@@ -240,6 +255,11 @@ func applyEnv(cfg *Config) {
 	setString(&cfg.Print.CacheDir, "PRINT_CACHE_DIR")
 	setInt(&cfg.Print.TimeoutSeconds, "PRINT_TIMEOUT_SECONDS")
 	setBool(&cfg.Print.Enabled, "PRINT_ENABLED")
+	setString(&cfg.Print.SpoolDir, "PRINT_SPOOL_DIR")
+	setBool(&cfg.Print.DispatchEnabled, "PRINT_DISPATCH_ENABLED")
+	setCSV(&cfg.Print.DispatchCommand, "PRINT_DISPATCH_COMMAND")
+	setInt(&cfg.Print.PollSeconds, "PRINT_POLL_SECONDS")
+	setInt(&cfg.Print.RetentionDays, "PRINT_RETENTION_DAYS")
 }
 
 func env(key string) (string, bool) {

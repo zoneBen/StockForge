@@ -45,3 +45,14 @@ print:
   cache_dir: ./data/pdf-cache
   timeout_seconds: 15
   enabled: true
+  # Server-side print queue (mobile/desktop can enqueue instead of opening the
+  # OS print dialog). Disabled by default; jobs stay PENDING until enabled.
+  spool_dir: ./data/print-spool
+  dispatch_enabled: false
+  # argv template; {file} = absolute PDF path, {printer} = requested printer.
+  # Examples:
+  #   Linux/macOS: ["lp", "-d", "{printer}", "{file}"]
+  #   Windows:     ["C:/Program Files/SumatraPDF/SumatraPDF.exe", "-print-to", "{printer}", "{file}"]
+  dispatch_command: []
+  poll_seconds: 5
+  retention_days: 30

@@ -14,6 +14,9 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/pdfcpu/pdfcpu/pkg/api"
+	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
 )
 
 // ErrRendererUnavailable means no usable Chrome/Edge binary is configured.
@@ -173,6 +176,23 @@ func (r *ChromeRenderer) Render(ctx context.Context, cacheKey, htmlDoc string) (
 		r.logger.Warn("could not write pdf cache", slog.String("path", finalPath), slog.Any("error", err))
 	}
 	return PDFResult{Data: data, Cached: false}, nil
+}
+
+// pdfPageCount returns the number of pages in data. It is called for both
+// freshly rendered and cache-hit PDFs so RenderDTO and doc_print_log always
+// carry a real page count.
+func pdfPageCount(data []byte) (int, error) {
+	if len(data) == 0 {
+		return 0, errors.New("empty PDF")
+	}
+	count, err := api.PageCount(bytes.NewReader(data), model.NewDefaultConfiguration())
+	if err != nil {
+		return 0, fmt.Errorf("read PDF page count: %w", err)
+	}
+	if count <= 0 {
+		return 0, fmt.Errorf("PDF reports %d pages", count)
+	}
+	return count, nil
 }
 
 func readCachedPDF(path string) ([]byte, bool) {

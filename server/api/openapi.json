@@ -712,12 +712,23 @@
           "content_type": {
             "type": "string"
           },
+          "copies": {
+            "format": "int64",
+            "type": "integer"
+          },
           "doc_count": {
             "format": "int64",
             "type": "integer"
           },
           "file_name": {
             "type": "string"
+          },
+          "page_count": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "pdf_base64": {
             "type": "string"
@@ -736,13 +747,20 @@
           "sha256",
           "size_bytes",
           "pdf_base64",
-          "doc_count"
+          "doc_count",
+          "copies",
+          "page_count"
         ],
         "type": "object"
       },
       "BatchRenderRequestBody": {
         "additionalProperties": false,
         "properties": {
+          "copies": {
+            "description": "1-99 copies of each document, default 1",
+            "format": "int64",
+            "type": "integer"
+          },
           "doc_ids": {
             "description": "1-50 document ids, merged in order",
             "items": {
@@ -1410,6 +1428,34 @@
         ],
         "type": "object"
       },
+      "CreateJobRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "copies": {
+            "description": "1-99, default 1",
+            "format": "int64",
+            "type": "integer"
+          },
+          "doc_id": {
+            "type": "string"
+          },
+          "doc_type": {
+            "type": "string"
+          },
+          "printer_name": {
+            "description": "Optional printer name understood by the dispatch command",
+            "type": "string"
+          },
+          "template_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "doc_type",
+          "doc_id"
+        ],
+        "type": "object"
+      },
       "CreateUnitRequestBody": {
         "additionalProperties": false,
         "properties": {
@@ -2033,6 +2079,22 @@
         ],
         "type": "object"
       },
+      "EnvelopeJobDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/JobDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "EnvelopeListBOMSummaryDTO": {
         "additionalProperties": false,
         "properties": {
@@ -2105,6 +2167,28 @@
           "data": {
             "items": {
               "$ref": "#/components/schemas/DocumentType"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeListJobDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/JobDTO"
             },
             "type": [
               "array",
@@ -2872,6 +2956,79 @@
           "schema_version",
           "permission_catalog_version",
           "min_client_version"
+        ],
+        "type": "object"
+      },
+      "JobDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "attempts": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "copies": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "doc_id": {
+            "type": "string"
+          },
+          "doc_no": {
+            "type": "string"
+          },
+          "doc_type": {
+            "type": "string"
+          },
+          "error_message": {
+            "type": "string"
+          },
+          "finished_at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "printer_name": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "started_at": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "template_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "doc_type",
+          "doc_id",
+          "doc_no",
+          "template_id",
+          "copies",
+          "status",
+          "attempts",
+          "sha256",
+          "size_bytes",
+          "created_at"
         ],
         "type": "object"
       },
@@ -8272,6 +8429,166 @@
         ]
       }
     },
+    "/api/v1/print/jobs": {
+      "get": {
+        "operationId": "print.jobs.list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeListJobDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List print jobs",
+        "tags": [
+          "printing"
+        ]
+      },
+      "post": {
+        "operationId": "print.jobs.create",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "User-Agent",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Device-Id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateJobRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeJobDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Queue a server-side print job",
+        "tags": [
+          "printing"
+        ]
+      }
+    },
+    "/api/v1/print/jobs/{id}": {
+      "get": {
+        "operationId": "print.jobs.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeJobDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get a print job",
+        "tags": [
+          "printing"
+        ]
+      }
+    },
     "/api/v1/print/logs": {
       "get": {
         "operationId": "print.logs.list",
@@ -8557,6 +8874,50 @@
       }
     },
     "/api/v1/print/templates/{id}": {
+      "delete": {
+        "operationId": "print.templates.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeEmpty"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Soft-delete a print template",
+        "tags": [
+          "printing"
+        ]
+      },
       "get": {
         "operationId": "print.templates.get",
         "parameters": [

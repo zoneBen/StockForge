@@ -20,6 +20,7 @@ const (
 	PermTemplateView = "printing.template.view"
 	PermTemplateEdit = "printing.template.edit"
 	PermPrintExecute = "printing.print.execute"
+	PermJobManage    = "printing.job.manage"
 )
 
 type templateListRequest struct {
@@ -198,6 +199,35 @@ func Register(api huma.API, svc *Service) {
 	})
 
 	huma.Register(api, huma.Operation{
+		OperationID: "print.templates.delete",
+		Method:      http.MethodDelete,
+		Path:        "/api/v1/print/templates/{id}",
+		Summary:     "Soft-delete a print template",
+		Tags:        []string{"printing"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
+	}, func(ctx context.Context, in *templateIDRequest) (*httpx.Item[httpx.Empty], error) {
+		if err := ensureService(svc); err != nil {
+			return nil, err
+		}
+		caps, tenantID, err := callerIdentity(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := requirePerm(caps, PermTemplateEdit); err != nil {
+			return nil, err
+		}
+		id, err := parseID(in.ID, "id")
+		if err != nil {
+			return nil, err
+		}
+		if err := svc.DeleteTemplate(ctx, actor(ctx, tenantID, "", ""), tenantID, id); err != nil {
+			return nil, err
+		}
+		return httpx.NewItem(httpx.TraceFrom(ctx), httpx.Empty{OK: true}), nil
+	})
+
+	huma.Register(api, huma.Operation{
 		OperationID: "print.templates.preview",
 		Method:      http.MethodPost,
 		Path:        "/api/v1/print/templates/{id}/preview",
@@ -339,7 +369,7 @@ func Register(api huma.API, svc *Service) {
 		if err != nil {
 			return nil, err
 		}
-		if err := svc.DeleteBinding(ctx, tenantID, id); err != nil {
+		if err := svc.DeleteBindingAs(ctx, actor(ctx, tenantID, "", ""), tenantID, id); err != nil {
 			return nil, err
 		}
 		return httpx.NewItem(httpx.TraceFrom(ctx), httpx.Empty{OK: true}), nil
@@ -401,7 +431,11 @@ func Register(api huma.API, svc *Service) {
 		if err != nil {
 			return nil, err
 		}
-		out, total, err := svc.ListLogs(ctx, tenantID, in.DocType, in.DocID, in.Page, in.PageSize)
+		userID := int64(0)
+		if !caps.Has(PermJobManage) && !caps.Has("system.role.manage") {
+			userID = caps.UserID
+		}
+		out, total, err := svc.ListLogs(ctx, tenantID, userID, in.DocType, in.DocID, in.Page, in.PageSize)
 		if err != nil {
 			return nil, err
 		}
@@ -453,6 +487,7 @@ type batchRenderRequest struct {
 		DocType    string   `json:"doc_type" required:"true"`
 		DocIDs     []string `json:"doc_ids" required:"true" doc:"1-50 document ids, merged in order"`
 		TemplateID string   `json:"template_id,omitempty" doc:"Optional template applied to every document"`
+		Copies     int      `json:"copies,omitempty" doc:"1-99 copies of each document, default 1"`
 	}
 	UserAgent string `header:"User-Agent"`
 	DeviceID  string `header:"X-Device-Id"`
@@ -484,7 +519,7 @@ func registerBatchRender(api huma.API, svc *Service) {
 		}
 		out, err := svc.RenderBatch(ctx, tenantID, caps, actor(ctx, tenantID, "", device), BatchRenderInput{
 			DocType: in.Body.DocType, DocIDs: in.Body.DocIDs,
-			TemplateID: in.Body.TemplateID, Device: device,
+			TemplateID: in.Body.TemplateID, Copies: in.Body.Copies, Device: device,
 		})
 		if err != nil {
 			return nil, err

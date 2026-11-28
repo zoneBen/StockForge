@@ -247,6 +247,11 @@ func Register(api huma.API, svc *Service) {
 		if err != nil {
 			return nil, err
 		}
+		if caps := authx.CapabilitiesFrom(ctx); caps == nil || !caps.Has(PermBOMViewCost) {
+			for index := range out.Operations {
+				out.Operations[index].CostRate = "***"
+			}
+		}
 		return httpx.NewItem(httpx.TraceFrom(ctx), *out), nil
 	})
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:printing/printing.dart';
@@ -57,12 +59,60 @@ class _PrintDocumentSheetState extends ConsumerState<PrintDocumentSheet> {
   int _copies = 1;
   bool _rendering = false;
   PrintRenderResult? _result;
+  PrintJob? _job;
+  bool _queueing = false;
   String? _actionError;
 
   @override
   void initState() {
     super.initState();
     _loadTemplates();
+  }
+
+  Future<void> _queueServerPrint() async {
+    if (_queueing) return;
+    setState(() {
+      _queueing = true;
+      _actionError = null;
+      _job = null;
+    });
+    try {
+      final job = await ref
+          .read(printingRepositoryProvider)
+          .createJob(
+            docType: widget.docType,
+            docId: widget.docId,
+            copies: _copies,
+            templateId: _templateId,
+          );
+      if (!mounted) return;
+      setState(() => _job = job);
+      unawaited(_pollJob(job.id));
+    } on ApiException catch (error) {
+      if (mounted) {
+        setState(() => _actionError = _describe(error));
+      }
+    } finally {
+      if (mounted) setState(() => _queueing = false);
+    }
+  }
+
+  Future<void> _pollJob(String id) async {
+    for (var attempt = 0; attempt < 20; attempt += 1) {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (!mounted) return;
+      try {
+        final job = await ref.read(printingRepositoryProvider).getJob(id);
+        if (!mounted) return;
+        setState(() => _job = job);
+        if (job.isTerminal) return;
+      } on ApiException catch (error) {
+        if (mounted) {
+          setState(() => _actionError = _describe(error));
+        }
+        return;
+      }
+    }
   }
 
   Future<void> _loadTemplates() async {
@@ -324,6 +374,54 @@ class _PrintDocumentSheetState extends ConsumerState<PrintDocumentSheet> {
                 ),
               ],
             ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                key: const ValueKey('print_server_job'),
+                onPressed: _queueing ? null : _queueServerPrint,
+                icon: const Icon(Icons.dns_outlined, size: 18),
+                label: Text(_queueing ? '提交中…' : '发送到后台打印（服务器）'),
+              ),
+            ),
+            if (_job case final job?) ...[
+              const SizedBox(height: 10),
+              Container(
+                key: const ValueKey('print_server_job_status'),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerLowest,
+                  border: Border.all(color: scheme.outlineVariant),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      job.status == 'FAILED'
+                          ? Icons.error_outline
+                          : job.status == 'SUCCESS'
+                          ? Icons.check_circle_outline
+                          : Icons.schedule_outlined,
+                      size: 18,
+                      color: job.status == 'FAILED'
+                          ? scheme.error
+                          : job.status == 'SUCCESS'
+                          ? scheme.primary
+                          : scheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '后台打印：${job.statusLabel}'
+                        '${job.copies > 1 ? ' · ${job.copies} 份' : ''}'
+                        '${job.errorMessage == null ? '' : ' · ${job.errorMessage}'}',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             if (_result case final result?) ...[
               const SizedBox(height: 14),
               Container(
@@ -368,7 +466,8 @@ class _PrintDocumentSheetState extends ConsumerState<PrintDocumentSheet> {
           const SizedBox(height: 14),
           Text(
             'PDF 由服务端按当前账号的字段策略生成；仓库等受限角色看到的金额已脱敏。'
-            '打印与分享均调用系统能力，不会绕过服务端权限。',
+            '“预览/分享”调用系统能力；手机无法直连打印机时可用“发送到后台打印”，'
+            '由服务端打印队列分发。',
             style: theme.textTheme.bodySmall?.copyWith(
               color: scheme.onSurfaceVariant,
               height: 1.5,

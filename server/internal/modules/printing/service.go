@@ -278,7 +278,7 @@ func (s *Service) CreateTemplate(ctx context.Context, actor audit.Actor, in Temp
 	if status != StatusActive {
 		t.IsDefault = false
 	}
-	if err := s.store.InsertTemplate(ctx, t); err != nil {
+	if err := s.store.InsertTemplate(ctx, actor, t); err != nil {
 		return nil, mapStoreError(err)
 	}
 	out := toTemplateDTO(*t)
@@ -291,6 +291,7 @@ func (s *Service) UpdateTemplate(ctx context.Context, actor audit.Actor, id int6
 	if err != nil {
 		return nil, mapStoreError(err)
 	}
+	before := *current
 	if name := strings.TrimSpace(in.Name); name != "" {
 		if len(name) > 128 {
 			return nil, apperr.Validation("name must be <= 128 characters")
@@ -322,7 +323,7 @@ func (s *Service) UpdateTemplate(ctx context.Context, actor audit.Actor, id int6
 	// the exact model that was used.
 	current.CurrentVersion++
 	current.CreatedBy = actor.UserID
-	if err := s.store.UpdateTemplate(ctx, current, in.ChangeNote); err != nil {
+	if err := s.store.UpdateTemplate(ctx, actor, current, before, in.ChangeNote); err != nil {
 		return nil, mapStoreError(err)
 	}
 	out := toTemplateDTO(*current)
@@ -349,7 +350,7 @@ func (s *Service) CreateBinding(ctx context.Context, actor audit.Actor, in Bindi
 		return nil, err
 	}
 	b.ID = 0
-	if err := s.store.InsertBinding(ctx, b); err != nil {
+	if err := s.store.InsertBinding(ctx, actor, b); err != nil {
 		return nil, mapStoreError(err)
 	}
 	out := toBindingDTO(*b)
@@ -362,25 +363,56 @@ func (s *Service) UpdateBinding(ctx context.Context, actor audit.Actor, id int64
 	if err != nil {
 		return nil, mapStoreError(err)
 	}
+	before := *existing
 	b, err := s.validateBinding(ctx, actor.TenantID, in)
 	if err != nil {
 		return nil, err
 	}
 	b.ID = existing.ID
 	b.TenantID = existing.TenantID
-	if err := s.store.UpdateBinding(ctx, b); err != nil {
+	if err := s.store.UpdateBinding(ctx, actor, b, before); err != nil {
 		return nil, mapStoreError(err)
 	}
 	out := toBindingDTO(*b)
 	return &out, nil
 }
 
-// DeleteBinding removes a binding.
+// DeleteBinding removes a binding. It keeps the original signature and derives
+// the audit actor from the request context; HTTP handlers should call
+// DeleteBindingAs so the audit row carries the full actor.
 func (s *Service) DeleteBinding(ctx context.Context, tenantID, id int64) error {
-	if err := s.store.DeleteBinding(ctx, tenantID, id); err != nil {
+	return s.DeleteBindingAs(ctx, actorFromContext(ctx, tenantID), tenantID, id)
+}
+
+// DeleteBindingAs removes a binding and writes its audit row atomically.
+func (s *Service) DeleteBindingAs(ctx context.Context, actor audit.Actor, tenantID, id int64) error {
+	if err := s.store.DeleteBinding(ctx, actor, tenantID, id); err != nil {
 		return mapStoreError(err)
 	}
 	return nil
+}
+
+// DeleteTemplate soft-deletes a template and writes its audit row.
+func (s *Service) DeleteTemplate(ctx context.Context, actor audit.Actor, tenantID, id int64) error {
+	if err := s.store.DeleteTemplate(ctx, actor, tenantID, id); err != nil {
+		return mapStoreError(err)
+	}
+	return nil
+}
+
+// actorFromContext builds an audit actor from the authenticated caller. It is
+// only used by the signature-preserving DeleteBinding wrapper; the HTTP layer
+// passes a fully populated actor to the *As methods.
+func actorFromContext(ctx context.Context, tenantID int64) audit.Actor {
+	ac := authx.FromContext(ctx)
+	out := audit.Actor{TenantID: tenantID}
+	if ac != nil {
+		out.UserID = ac.UserID
+		if out.TenantID == 0 {
+			out.TenantID = ac.TenantID
+		}
+	}
+	return out
 }
 
 func (s *Service) validateBinding(ctx context.Context, tenantID int64, in BindingInput) (*Binding, error) {
@@ -584,6 +616,11 @@ func (s *Service) Render(ctx context.Context, tenantID int64, caps *authx.Capabi
 		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", "pdf exceeds size limit")
 		return nil, apperr.Internal("rendered PDF exceeds the response size limit")
 	}
+	pageCount, err := pdfPageCount(result.Data)
+	if err != nil {
+		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", "cannot read PDF page count: "+err.Error())
+		return nil, apperr.Internal("cannot read the rendered PDF").WithCause(err)
+	}
 	sum := sha256.Sum256(result.Data)
 	dto := &RenderDTO{
 		FileName:        pdfFileName(doc),
@@ -591,6 +628,7 @@ func (s *Service) Render(ctx context.Context, tenantID int64, caps *authx.Capabi
 		SHA256:          hex.EncodeToString(sum[:]),
 		SizeBytes:       int64(len(result.Data)),
 		PDFBase64:       base64.StdEncoding.EncodeToString(result.Data),
+		PageCount:       &pageCount,
 		TemplateID:      idString(t.ID),
 		TemplateVersion: t.CurrentVersion,
 		Cached:          result.Cached,
@@ -598,7 +636,7 @@ func (s *Service) Render(ctx context.Context, tenantID int64, caps *authx.Capabi
 	if err := s.store.InsertPrintLog(ctx, PrintLog{
 		TenantID: tenantID, UserID: actor.UserID, TemplateID: t.ID,
 		TemplateVersion: t.CurrentVersion, DocType: doc.DocType, DocID: documentNumericID(doc),
-		DocNo: doc.DocNo, Copies: copies, Result: "SUCCESS",
+		DocNo: doc.DocNo, Copies: copies, PageCount: &pageCount, Result: "SUCCESS",
 		IP: in.IP, Device: in.Device,
 	}); err != nil {
 		return nil, internal(err)
@@ -607,7 +645,7 @@ func (s *Service) Render(ctx context.Context, tenantID int64, caps *authx.Capabi
 }
 
 // ListLogs returns the print audit trail.
-func (s *Service) ListLogs(ctx context.Context, tenantID int64, docType, docIDRaw, pageRaw, sizeRaw string) ([]LogDTO, int64, error) {
+func (s *Service) ListLogs(ctx context.Context, tenantID, userID int64, docType, docIDRaw, pageRaw, sizeRaw string) ([]LogDTO, int64, error) {
 	page, err := httpxPagination(pageRaw, sizeRaw)
 	if err != nil {
 		return nil, 0, err
@@ -619,7 +657,7 @@ func (s *Service) ListLogs(ctx context.Context, tenantID int64, docType, docIDRa
 			return nil, 0, err
 		}
 	}
-	list, total, err := s.store.ListPrintLogs(ctx, tenantID, docType, docID, page.PageSize, page.Offset())
+	list, total, err := s.store.ListPrintLogs(ctx, tenantID, userID, docType, docID, page.PageSize, page.Offset())
 	if err != nil {
 		return nil, 0, internal(err)
 	}

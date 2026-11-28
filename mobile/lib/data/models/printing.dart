@@ -121,3 +121,53 @@ String sanitizePdfFileName(String raw) {
   final name = cleaned.isEmpty ? 'print.pdf' : cleaned;
   return name.toLowerCase().endsWith('.pdf') ? name : '$name.pdf';
 }
+
+/// Server-side print job (mobile enqueues, the server dispatches to a printer).
+class PrintJob {
+  const PrintJob({
+    required this.id,
+    required this.status,
+    required this.docType,
+    required this.docId,
+    required this.docNo,
+    required this.copies,
+    required this.errorMessage,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String status;
+  final String docType;
+  final String docId;
+  final String docNo;
+  final int copies;
+  final String? errorMessage;
+  final String createdAt;
+
+  bool get isTerminal =>
+      status == 'SUCCESS' || status == 'FAILED' || status == 'CANCELED';
+
+  String get statusLabel => switch (status) {
+    'PENDING' => '排队中',
+    'PRINTING' => '打印中',
+    'SUCCESS' => '已发送到打印机',
+    'FAILED' => '打印失败',
+    'CANCELED' => '已取消',
+    _ => status,
+  };
+
+  factory PrintJob.fromJson(Object? json) {
+    final map = asJsonMap(json);
+    if (map == null) throw const FormatException('打印任务数据格式不正确');
+    return PrintJob(
+      id: asJsonString(map['id']),
+      status: asJsonString(map['status'], fallback: 'PENDING').toUpperCase(),
+      docType: asJsonString(map['doc_type']),
+      docId: asJsonString(map['doc_id']),
+      docNo: asJsonString(map['doc_no']),
+      copies: asJsonInt(map['copies'], fallback: 1),
+      errorMessage: asJsonStringOrNull(map['error_message']),
+      createdAt: asJsonString(map['created_at']),
+    );
+  }
+}

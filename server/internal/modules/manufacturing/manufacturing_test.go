@@ -68,6 +68,37 @@ func TestOperationCost(t *testing.T) {
 	}
 }
 
+func TestCompletionAllocation(t *testing.T) {
+	tests := []struct {
+		name            string
+		total           string
+		posted          string
+		planned         string
+		completedBefore string
+		quantity        string
+		wantUnit        string
+		wantPosted      string
+	}{
+		{"non-final uses planned quantity", "100", "0", "10", "0", "4", "10", "40"},
+		{"final absorbs remainder", "112", "40", "10", "4", "6", "12", "72"},
+		{"single full receipt", "112", "0", "10", "0", "10", "11.2", "112"},
+		{"rounding stays on planned cost", "100", "0", "3", "0", "1", "33.333333", "33.3333"},
+		{"negative remainder clamps to zero", "50", "60", "10", "9", "1", "0", "0"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			unit, posted := completionAllocation(decOf(tt.total), decOf(tt.posted),
+				decOf(tt.planned), decOf(tt.completedBefore), decOf(tt.quantity))
+			if !unit.Equal(decOf(tt.wantUnit)) {
+				t.Fatalf("unit cost = %s, want %s", unit, tt.wantUnit)
+			}
+			if !posted.Equal(decOf(tt.wantPosted)) {
+				t.Fatalf("posted cost = %s, want %s", posted, tt.wantPosted)
+			}
+		})
+	}
+}
+
 func TestProductionDocTypeName(t *testing.T) {
 	cases := map[string]string{
 		DocTypeProductionIssue:   "生产领料",

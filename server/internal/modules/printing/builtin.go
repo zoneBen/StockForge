@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"stockforge/server/internal/core/audit"
 	"stockforge/server/internal/core/clock"
 	"stockforge/server/internal/core/idgen"
 	"stockforge/server/internal/modules/identity"
@@ -44,7 +45,7 @@ func Seed(ctx context.Context, db *sql.DB, ids *idgen.Generator, logger *slog.Lo
 						Priority:   100,
 						IsDefault:  true,
 					}
-					if err := store.InsertBinding(ctx, binding); err != nil {
+					if err := store.InsertBinding(ctx, audit.Actor{TenantID: identity.TenantID}, binding); err != nil {
 						return fmt.Errorf("printing seed: repair binding %s: %w", builtin.code, err)
 					}
 				}
@@ -80,7 +81,7 @@ func Seed(ctx context.Context, db *sql.DB, ids *idgen.Generator, logger *slog.Lo
 			IsDefault:      isDefault,
 			CreatedBy:      0,
 		}
-		if err := store.InsertTemplate(ctx, t); err != nil {
+		if err := store.InsertTemplate(ctx, audit.Actor{TenantID: identity.TenantID}, t); err != nil {
 			return fmt.Errorf("printing seed: insert %s: %w", builtin.code, err)
 		}
 		created++

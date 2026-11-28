@@ -160,6 +160,7 @@ func Seed(ctx context.Context, db *sql.DB, ids *idgen.Generator, logger *slog.Lo
 		"inventory.ledger",
 		"manufacturing.bom",
 		"manufacturing.work_order",
+		"manufacturing.bom",
 	}
 	for _, dt := range meta.List() {
 		scopeResources = append(scopeResources, meta.PolicyResource(dt))
@@ -262,6 +263,7 @@ func seedWarehouseFieldPolicies(ctx context.Context, tx *sql.Tx, roleID int64) e
 		"purchase_price", "retail_price", "wholesale_price", "min_price",
 		"avg_cost", "stock_amount", "unit_cost", "unit_price", "amount",
 		"total_amount", "discount_amount", "tax_amount", "debt_amount", "paid_amount",
+		"material_cost", "operation_cost", "total_cost", "issued_amount", "cost", "cost_rate",
 	}
 	resources := []string{
 		"masterdata.product",
@@ -277,6 +279,7 @@ func seedWarehouseFieldPolicies(ctx context.Context, tx *sql.Tx, roleID int64) e
 		"inventory.other_in",
 		"inventory.other_out",
 		"manufacturing.work_order",
+		"manufacturing.bom",
 	}
 	for _, resource := range resources {
 		for _, field := range fields {

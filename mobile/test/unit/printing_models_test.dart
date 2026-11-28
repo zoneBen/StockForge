@@ -73,4 +73,25 @@ void main() {
     expect(sanitizePdfFileName(' report.PDF '), 'report.PDF');
     expect(sanitizePdfFileName(''), 'print.pdf');
   });
+
+  test('PrintJob parses status and terminal state', () {
+    final job = PrintJob.fromJson(<String, Object?>{
+      'id': '99',
+      'status': 'printing',
+      'doc_type': 'PRODUCTION_ISSUE',
+      'doc_id': '1',
+      'doc_no': 'GDL-202611-00001',
+      'copies': 2,
+      'error_message': null,
+      'created_at': '2026-11-28T10:00:00Z',
+    });
+    expect(job.status, 'PRINTING');
+    expect(job.statusLabel, '打印中');
+    expect(job.copies, 2);
+    expect(job.isTerminal, isFalse);
+    expect(
+      PrintJob.fromJson(<String, Object?>{'status': 'SUCCESS'}).isTerminal,
+      isTrue,
+    );
+  });
 }

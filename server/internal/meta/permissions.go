@@ -2,7 +2,7 @@ package meta
 
 // CatalogVersion increments whenever permission codes change; it is exposed
 // to clients so they can detect a stale capability cache.
-const CatalogVersion = 5
+const CatalogVersion = 6
 
 // Permission is one row of the permission catalog seeded into sys_permission.
 type Permission struct {
@@ -137,6 +137,7 @@ func Catalog() []Permission {
 		{"printing.template.view", "查看打印模板", "MENU", "", "", 710},
 		{"printing.template.edit", "编辑打印模板", "ACTION", "printing.template.view", "", 711},
 		{"printing.print.execute", "执行打印", "ACTION", "printing.template.view", "", 712},
+		{"printing.job.manage", "管理后台打印任务", "ACTION", "printing.print.execute", "", 713},
 
 		// Reporting.
 		{"reporting.stock.view", "查看库存报表", "MENU", "", "", 800},

@@ -35,6 +35,21 @@ class _FakePrintingRepository implements PrintingRepository {
   }) async {
     throw StateError('renderBatch should not run in this test');
   }
+
+  @override
+  Future<PrintJob> createJob({
+    required String docType,
+    required String docId,
+    int copies = 1,
+    String? templateId,
+  }) async {
+    throw StateError('createJob should not run in this test');
+  }
+
+  @override
+  Future<PrintJob> getJob(String id) async {
+    throw StateError('getJob should not run in this test');
+  }
 }
 
 void main() {

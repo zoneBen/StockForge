@@ -9,16 +9,24 @@ import (
 	"strings"
 	"time"
 
+	"stockforge/server/internal/core/audit"
 	"stockforge/server/internal/core/clock"
 	"stockforge/server/internal/core/idgen"
 )
 
+// auditActionDelete is used for soft-deleted rows. The audit package exposes
+// named constants for the other actions; deletes are rare enough here that a
+// local constant keeps this module from widening the shared API.
+const auditActionDelete = "DELETE"
+
 // Store owns all printing SQL. Templates, bindings and the print log live in
-// the doc_* tables created by migration 00006.
+// the doc_* tables created by migration 00006. Audit rows are written in the
+// same transaction as the change (docs/03 §13.1).
 type Store struct {
-	db  *sql.DB
-	ids *idgen.Generator
-	now clock.Clock
+	db    *sql.DB
+	ids   *idgen.Generator
+	now   clock.Clock
+	audit *audit.Writer
 }
 
 // NewStore builds the store.
@@ -26,7 +34,7 @@ func NewStore(db *sql.DB, ids *idgen.Generator, now clock.Clock) *Store {
 	if now == nil {
 		now = clock.System{}
 	}
-	return &Store{db: db, ids: ids, now: now}
+	return &Store{db: db, ids: ids, now: now, audit: audit.New(ids, now)}
 }
 
 // ErrNotFound is returned when a template or binding does not exist.
@@ -197,7 +205,7 @@ func (s *Store) FirstActiveTemplate(ctx context.Context, tenantID int64, docType
 }
 
 // InsertTemplate creates a template and its version 1 snapshot.
-func (s *Store) InsertTemplate(ctx context.Context, t *Template) error {
+func (s *Store) InsertTemplate(ctx context.Context, actor audit.Actor, t *Template) error {
 	modelJSON, err := json.Marshal(t.Model)
 	if err != nil {
 		return fmt.Errorf("marshal template model: %w", err)
@@ -209,6 +217,7 @@ func (s *Store) InsertTemplate(ctx context.Context, t *Template) error {
 	defer func() { _ = tx.Rollback() }()
 
 	now := s.now.Now()
+	t.CreatedAt, t.UpdatedAt = now, now
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO doc_template
 		    (id, tenant_id, code, name, doc_type, engine, model_json, page_size,
@@ -238,15 +247,20 @@ func (s *Store) InsertTemplate(ctx context.Context, t *Template) error {
 			return err
 		}
 	}
+	if err := s.audit.Write(ctx, tx, actor, audit.Entry{
+		Action: audit.ActionCreate, EntityType: "doc_template", EntityID: t.ID,
+		After: toTemplateDTO(*t),
+	}); err != nil {
+		return err
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit template insert: %w", err)
 	}
-	t.CreatedAt, t.UpdatedAt = now, now
 	return nil
 }
 
 // UpdateTemplate writes a new version and (optionally) makes it default.
-func (s *Store) UpdateTemplate(ctx context.Context, t *Template, changeNote string) error {
+func (s *Store) UpdateTemplate(ctx context.Context, actor audit.Actor, t *Template, before Template, changeNote string) error {
 	modelJSON, err := json.Marshal(t.Model)
 	if err != nil {
 		return fmt.Errorf("marshal template model: %w", err)
@@ -295,10 +309,55 @@ func (s *Store) UpdateTemplate(ctx context.Context, t *Template, changeNote stri
 			return err
 		}
 	}
+	t.UpdatedAt = now
+	if err := s.audit.Write(ctx, tx, actor, audit.Entry{
+		Action: audit.ActionUpdate, EntityType: "doc_template", EntityID: t.ID,
+		Before: toTemplateDTO(before), After: toTemplateDTO(*t),
+	}); err != nil {
+		return err
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit template update: %w", err)
 	}
-	t.UpdatedAt = now
+	return nil
+}
+
+// DeleteTemplate soft-deletes a template and appends an audit row.
+func (s *Store) DeleteTemplate(ctx context.Context, actor audit.Actor, tenantID, id int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin template delete: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	row := tx.QueryRowContext(ctx, templateSelect+`
+		WHERE t.tenant_id = ? AND t.id = ? AND t.deleted_at IS NULL`, tenantID, id)
+	t, err := scanTemplate(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	now := s.now.Now()
+	res, err := tx.ExecContext(ctx, `
+		UPDATE doc_template SET deleted_at = ?, is_default = 0, updated_at = ?
+		WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL`, now, now, tenantID, id)
+	if err != nil {
+		return fmt.Errorf("delete template: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	if err := s.audit.Write(ctx, tx, actor, audit.Entry{
+		Action: auditActionDelete, EntityType: "doc_template", EntityID: id,
+		Before: toTemplateDTO(t),
+	}); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit template delete: %w", err)
+	}
 	return nil
 }
 
@@ -437,7 +496,7 @@ func (s *Store) GetBinding(ctx context.Context, tenantID, id int64) (*Binding, e
 }
 
 // InsertBinding creates a binding.
-func (s *Store) InsertBinding(ctx context.Context, b *Binding) error {
+func (s *Store) InsertBinding(ctx context.Context, actor audit.Actor, b *Binding) error {
 	b.ID = s.ids.Next()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -457,6 +516,12 @@ func (s *Store) InsertBinding(ctx context.Context, b *Binding) error {
 		nullStringPtr(b.PartnerType), b.Priority, boolInt(b.IsDefault)); err != nil {
 		return fmt.Errorf("insert binding: %w", err)
 	}
+	if err := s.audit.Write(ctx, tx, actor, audit.Entry{
+		Action: audit.ActionCreate, EntityType: "doc_template_binding", EntityID: b.ID,
+		After: toBindingDTO(*b),
+	}); err != nil {
+		return err
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit binding insert: %w", err)
 	}
@@ -464,7 +529,7 @@ func (s *Store) InsertBinding(ctx context.Context, b *Binding) error {
 }
 
 // UpdateBinding updates a binding.
-func (s *Store) UpdateBinding(ctx context.Context, b *Binding) error {
+func (s *Store) UpdateBinding(ctx context.Context, actor audit.Actor, b *Binding, before Binding) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin binding update: %w", err)
@@ -488,15 +553,31 @@ func (s *Store) UpdateBinding(ctx context.Context, b *Binding) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
+	if err := s.audit.Write(ctx, tx, actor, audit.Entry{
+		Action: audit.ActionUpdate, EntityType: "doc_template_binding", EntityID: b.ID,
+		Before: toBindingDTO(before), After: toBindingDTO(*b),
+	}); err != nil {
+		return err
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit binding update: %w", err)
 	}
 	return nil
 }
 
-// DeleteBinding removes a binding.
-func (s *Store) DeleteBinding(ctx context.Context, tenantID, id int64) error {
-	res, err := s.db.ExecContext(ctx, `
+// DeleteBinding removes a binding and appends an audit row.
+func (s *Store) DeleteBinding(ctx context.Context, actor audit.Actor, tenantID, id int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin binding delete: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	before, err := getBindingTx(ctx, tx, tenantID, id)
+	if err != nil {
+		return err
+	}
+	res, err := tx.ExecContext(ctx, `
 		DELETE FROM doc_template_binding WHERE tenant_id = ? AND id = ?`, tenantID, id)
 	if err != nil {
 		return fmt.Errorf("delete binding: %w", err)
@@ -504,7 +585,33 @@ func (s *Store) DeleteBinding(ctx context.Context, tenantID, id int64) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
+	if err := s.audit.Write(ctx, tx, actor, audit.Entry{
+		Action: auditActionDelete, EntityType: "doc_template_binding", EntityID: id,
+		Before: toBindingDTO(before),
+	}); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit binding delete: %w", err)
+	}
 	return nil
+}
+
+func getBindingTx(ctx context.Context, tx *sql.Tx, tenantID, id int64) (Binding, error) {
+	row := tx.QueryRowContext(ctx, `
+		SELECT b.id, b.tenant_id, b.template_id, t.code, t.name, b.doc_type,
+		       b.partner_id, b.partner_type, b.priority, b.is_default
+		FROM doc_template_binding b
+		JOIN doc_template t ON t.id = b.template_id AND t.tenant_id = b.tenant_id
+		WHERE b.tenant_id = ? AND b.id = ? AND t.deleted_at IS NULL`, tenantID, id)
+	b, err := scanBinding(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Binding{}, ErrNotFound
+	}
+	if err != nil {
+		return Binding{}, err
+	}
+	return b, nil
 }
 
 // InsertPrintLog appends one print audit row. Failures are logged too.
@@ -528,9 +635,13 @@ func (s *Store) InsertPrintLog(ctx context.Context, entry PrintLog) error {
 }
 
 // ListPrintLogs returns a page of print logs and the total count.
-func (s *Store) ListPrintLogs(ctx context.Context, tenantID int64, docType string, docID int64, limit, offset int) ([]PrintLog, int64, error) {
+func (s *Store) ListPrintLogs(ctx context.Context, tenantID int64, userID int64, docType string, docID int64, limit, offset int) ([]PrintLog, int64, error) {
 	where := ` WHERE l.tenant_id = ?`
 	args := []any{tenantID}
+	if userID > 0 {
+		where += ` AND l.user_id = ?`
+		args = append(args, userID)
+	}
 	if strings.TrimSpace(docType) != "" {
 		where += ` AND l.doc_type = ?`
 		args = append(args, strings.ToUpper(strings.TrimSpace(docType)))

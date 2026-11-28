@@ -253,11 +253,35 @@ func TestPrintPipelineIntegration(t *testing.T) {
 		if dto.SHA256 == "" || dto.SizeBytes != int64(len(data)) {
 			t.Fatalf("%s pdf metadata mismatch: %+v", name, dto)
 		}
+		wantPages, err := pdfPageCount(data)
+		if err != nil {
+			t.Fatalf("count %s PDF pages: %v", name, err)
+		}
+		if dto.PageCount == nil {
+			t.Fatalf("%s page_count is nil", name)
+		}
+		if *dto.PageCount != wantPages {
+			t.Fatalf("%s page_count = %d, want %d", name, *dto.PageCount, wantPages)
+		}
 	}
 	// Second identical render is a cache hit but still logs the print attempt.
 	again := render(adminCaps, delivery, "")
 	if !again.Cached || again.SHA256 != adminDelivery.SHA256 {
 		t.Fatalf("second render was not a cache hit: cached=%v", again.Cached)
+	}
+	// Cached PDFs must also carry a real page count.
+	if again.PageCount == nil || adminDelivery.PageCount == nil || *again.PageCount != *adminDelivery.PageCount {
+		t.Fatalf("cached page_count mismatch: cached=%v fresh=%v", again.PageCount, adminDelivery.PageCount)
+	}
+	var loggedPages sql.NullInt64
+	if err := db.QueryRowContext(ctx, `
+		SELECT page_count FROM doc_print_log
+		WHERE tenant_id = 1 AND doc_id = ? AND result = 'SUCCESS'
+		ORDER BY created_at DESC, id DESC LIMIT 1`, mustInt(t, delivery.ID)).Scan(&loggedPages); err != nil {
+		t.Fatalf("load logged page_count: %v", err)
+	}
+	if !loggedPages.Valid || int(loggedPages.Int64) != *adminDelivery.PageCount {
+		t.Fatalf("doc_print_log.page_count = %v, want %d", loggedPages, *adminDelivery.PageCount)
 	}
 
 	logCount := func(docID int64) int {
@@ -351,6 +375,107 @@ func TestPrintPipelineIntegration(t *testing.T) {
 	if batch.SizeBytes != int64(len(batchData)) || batch.SHA256 == "" {
 		t.Fatalf("batch metadata mismatch: %+v", batch)
 	}
+	wantBatchPages, err := pdfPageCount(batchData)
+	if err != nil {
+		t.Fatalf("count batch PDF pages: %v", err)
+	}
+	if batch.PageCount == nil || *batch.PageCount != wantBatchPages {
+		t.Fatalf("batch page_count = %v, want %d", batch.PageCount, wantBatchPages)
+	}
+
+	// Copies duplicate each selected document's stream while merging.
+	if adminDelivery.PageCount == nil {
+		t.Fatal("delivery page count missing")
+	}
+	perCopyPages := *adminDelivery.PageCount
+	copiedBatch, err := printSvc.RenderBatch(ctx, identity.TenantID, adminCaps, actor, BatchRenderInput{
+		DocType: purchasing.DocTypeSalesDelivery,
+		DocIDs:  []string{delivery.ID}, Copies: 2, Device: "go-test",
+	})
+	if err != nil {
+		t.Fatalf("batch render with copies: %v", err)
+	}
+	if copiedBatch.DocCount != 1 || copiedBatch.Copies != 2 {
+		t.Fatalf("copied batch metadata: %+v", copiedBatch)
+	}
+	if copiedBatch.PageCount == nil || *copiedBatch.PageCount != perCopyPages*2 {
+		t.Fatalf("copied batch page_count = %v, want %d", copiedBatch.PageCount, perCopyPages*2)
+	}
+	if !strings.Contains(copiedBatch.FileName, "2份") {
+		t.Fatalf("copied batch file name %q should reflect 2 copies", copiedBatch.FileName)
+	}
+
+	// Template and binding CRUD must append sys_audit_log rows. The created
+	// template is soft-deleted and then hard-deleted during cleanup.
+	auditModel := deliveryTemplate.Model
+	auditTemplate, err := printSvc.CreateTemplate(ctx, actor, TemplateInput{
+		Code: "AUDIT_TPL_" + suffix, Name: "审计模板" + suffix,
+		DocType: purchasing.DocTypeSalesDelivery, Status: StatusActive, Model: &auditModel,
+	})
+	if err != nil {
+		t.Fatalf("create audit template: %v", err)
+	}
+	auditTemplateID := mustInt(t, auditTemplate.ID)
+	if _, err := printSvc.UpdateTemplate(ctx, actor, auditTemplateID, TemplateUpdate{
+		Name: "审计模板-改" + suffix, ChangeNote: "audit test",
+	}); err != nil {
+		t.Fatalf("update audit template: %v", err)
+	}
+	auditBinding, err := printSvc.CreateBinding(ctx, actor, BindingInput{
+		TemplateID: auditTemplate.ID, DocType: purchasing.DocTypeSalesDelivery, Priority: 50,
+	})
+	if err != nil {
+		t.Fatalf("create audit binding: %v", err)
+	}
+	auditBindingID := mustInt(t, auditBinding.ID)
+	defer func() {
+		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cleanupCancel()
+		_, _ = db.ExecContext(cleanupCtx, `DELETE FROM doc_template_binding WHERE tenant_id = 1 AND template_id = ?`, auditTemplateID)
+		_, _ = db.ExecContext(cleanupCtx, `DELETE FROM doc_template_version WHERE tenant_id = 1 AND template_id = ?`, auditTemplateID)
+		_, _ = db.ExecContext(cleanupCtx, `DELETE FROM doc_template WHERE tenant_id = 1 AND id = ?`, auditTemplateID)
+		_, _ = db.ExecContext(cleanupCtx, `
+			DELETE FROM sys_audit_log
+			WHERE tenant_id = 1
+			  AND ((entity_type = 'doc_template' AND entity_id = ?)
+			       OR (entity_type = 'doc_template_binding' AND entity_id = ?))`, auditTemplateID, auditBindingID)
+	}()
+	if _, err := printSvc.UpdateBinding(ctx, actor, auditBindingID, BindingInput{
+		TemplateID: auditTemplate.ID, DocType: purchasing.DocTypeSalesDelivery, Priority: 60,
+	}); err != nil {
+		t.Fatalf("update audit binding: %v", err)
+	}
+	if err := printSvc.DeleteBindingAs(ctx, actor, identity.TenantID, auditBindingID); err != nil {
+		t.Fatalf("delete audit binding: %v", err)
+	}
+	if err := printSvc.DeleteTemplate(ctx, actor, identity.TenantID, auditTemplateID); err != nil {
+		t.Fatalf("delete audit template: %v", err)
+	}
+	var templateAudit, bindingAudit int
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM sys_audit_log
+		WHERE tenant_id = 1 AND entity_type = 'doc_template' AND entity_id = ?`,
+		auditTemplateID).Scan(&templateAudit); err != nil {
+		t.Fatalf("count template audit: %v", err)
+	}
+	if templateAudit != 3 {
+		t.Fatalf("template audit rows = %d, want 3 (create/update/delete)", templateAudit)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM sys_audit_log
+		WHERE tenant_id = 1 AND entity_type = 'doc_template_binding' AND entity_id = ?`,
+		auditBindingID).Scan(&bindingAudit); err != nil {
+		t.Fatalf("count binding audit: %v", err)
+	}
+	if bindingAudit != 3 {
+		t.Fatalf("binding audit rows = %d, want 3 (create/update/delete)", bindingAudit)
+	}
+
+	// Print logs are owner-scoped unless the caller can manage jobs.
+	if _, total, err := printSvc.ListLogs(ctx, identity.TenantID, 2, purchasing.DocTypeSalesDelivery, "", "1", "20"); err != nil || total != 0 {
+		t.Fatalf("other user's print logs visible: total=%d err=%v", total, err)
+	}
+
 	// M3: production receipts are printed through the manufacturing adapter.
 	mfgSvc := manufacturing.NewService(
 		manufacturing.NewStore(db, ids, now), mdSvc, docSvc, posting, now,

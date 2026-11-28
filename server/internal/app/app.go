@@ -26,6 +26,7 @@ import (
 	"stockforge/server/internal/modules/manufacturing"
 	"stockforge/server/internal/modules/masterdata"
 	"stockforge/server/internal/modules/printing"
+	"stockforge/server/internal/modules/printjobs"
 	"stockforge/server/internal/modules/purchasing"
 )
 
@@ -43,6 +44,7 @@ type Options struct {
 	Finance           *finance.Service
 	Manufacturing     *manufacturing.Service
 	Printing          *printing.Service
+	PrintJobs         *printjobs.Service
 	ServerVersion     string
 	MinClientVersions map[string]string
 }
@@ -78,6 +80,14 @@ func Build(opts Options) *App {
 	httpx.InstallHumaErrorHook()
 
 	router := chi.NewRouter()
+	router.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Body != nil {
+				r.Body = http.MaxBytesReader(w, r.Body, 4<<20)
+			}
+			next.ServeHTTP(w, r)
+		})
+	})
 	router.Use(Recover(logger))
 	router.Use(Trace)
 	router.Use(AccessLog(logger))
@@ -125,6 +135,7 @@ func Build(opts Options) *App {
 	finance.Register(api, opts.Finance)
 	manufacturing.Register(api, opts.Manufacturing)
 	printing.Register(api, opts.Printing)
+	printjobs.Register(api, opts.PrintJobs)
 
 	a := &App{router: router, api: api, logger: logger, db: opts.DB}
 	router.Get("/healthz", a.healthz)

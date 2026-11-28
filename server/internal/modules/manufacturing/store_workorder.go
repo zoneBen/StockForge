@@ -149,7 +149,7 @@ func (s *Store) loadWorkOrderHeader(ctx context.Context, q queryer, tenantID, id
 		       COALESCE(w.bom_id, 0), COALESCE(w.bom_version, ''),
 		       COALESCE(w.source_doc_id, 0), COALESCE(w.source_doc_no, ''),
 		       COALESCE(w.partner_id, 0), COALESCE(pa.name, ''),
-		       w.planned_qty, w.completed_qty, w.status, w.planned_start, w.planned_end,
+		       w.planned_qty, w.completed_qty, w.cost_posted, w.status, w.planned_start, w.planned_end,
 		       w.actual_start, w.actual_end, w.custom_fields, COALESCE(w.remark, ''),
 		       COALESCE(w.issue_doc_id, 0), COALESCE(w.return_doc_id, 0),
 		       COALESCE(w.receipt_doc_id, 0), w.created_by, w.created_at, w.updated_at, w.version
@@ -164,6 +164,7 @@ func (s *Store) loadWorkOrderHeader(ctx context.Context, q queryer, tenantID, id
 	var (
 		w                        WorkOrder
 		plannedQty, completedQty string
+		costPosted               string
 		plannedStart, plannedEnd sql.NullTime
 		actualStart, actualEnd   sql.NullTime
 		customRaw                sql.NullString
@@ -171,7 +172,7 @@ func (s *Store) loadWorkOrderHeader(ctx context.Context, q queryer, tenantID, id
 	err := q.QueryRowContext(ctx, query, tenantID, id).Scan(
 		&w.ID, &w.TenantID, &w.DocNo, &w.ProductID, &w.ProductCode, &w.ProductName, &w.Spec,
 		&w.SKUID, &w.UnitID, &w.UnitName, &w.BOMID, &w.BOMVersion, &w.SourceDocID, &w.SourceDocNo,
-		&w.PartnerID, &w.PartnerName, &plannedQty, &completedQty, &w.Status,
+		&w.PartnerID, &w.PartnerName, &plannedQty, &completedQty, &costPosted, &w.Status,
 		&plannedStart, &plannedEnd, &actualStart, &actualEnd, &customRaw, &w.Remark,
 		&w.IssueDocID, &w.ReturnDocID, &w.ReceiptDocID, &w.CreatedBy, &w.CreatedAt,
 		&w.UpdatedAt, &w.Version)
@@ -185,6 +186,9 @@ func (s *Store) loadWorkOrderHeader(ctx context.Context, q queryer, tenantID, id
 		return nil, err
 	}
 	if w.CompletedQty, err = dec.FromDB(completedQty); err != nil {
+		return nil, err
+	}
+	if w.CostPosted, err = dec.FromDB(costPosted); err != nil {
 		return nil, err
 	}
 	w.PlannedStart = nullTimePtr(plannedStart)
@@ -527,10 +531,14 @@ func (s *Store) UpdateOperationReport(ctx context.Context, tx *sql.Tx, op *WorkO
 	return nil
 }
 
-// IncrementCompleted posts a completion quantity and updates status.
-func (s *Store) IncrementCompleted(ctx context.Context, tx *sql.Tx, tenantID, id int64, quantity decimal.Decimal, status string, ended bool) error {
-	args := []any{dec.FormatQty(quantity), status}
-	set := []string{"completed_qty = completed_qty + ?", "status = ?", "version = version + 1"}
+// IncrementCompleted posts a completion quantity, accumulates the cost posted
+// to the receipt and updates status.
+func (s *Store) IncrementCompleted(ctx context.Context, tx *sql.Tx, tenantID, id int64, quantity, postedCost decimal.Decimal, status string, ended bool) error {
+	args := []any{dec.FormatQty(quantity), dec.FormatAmount(postedCost), status}
+	set := []string{
+		"completed_qty = completed_qty + ?", "cost_posted = cost_posted + ?",
+		"status = ?", "version = version + 1",
+	}
 	if ended {
 		set = append(set, "actual_end = ?")
 		args = append(args, s.now.Now())

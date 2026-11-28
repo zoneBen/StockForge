@@ -94,13 +94,15 @@ func (s *Service) CreateBOM(ctx context.Context, actor audit.Actor, in BOMInput)
 		return nil, internal(err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := s.store.InsertBOM(ctx, tx, bom); err != nil {
-		return nil, mapStoreError(err)
-	}
 	if bom.Status == BOMStatusActive {
-		if err := s.store.DeactivateOtherActive(ctx, tx, bom.TenantID, bom.ProductID, bom.ID); err != nil {
+		// Deactivate existing ACTIVE versions before inserting, otherwise the
+		// unique uk_bom_active key rejects the new row.
+		if err := s.store.DeactivateOtherActive(ctx, tx, bom.TenantID, bom.ProductID, 0); err != nil {
 			return nil, internal(err)
 		}
+	}
+	if err := s.store.InsertBOM(ctx, tx, bom); err != nil {
+		return nil, mapStoreError(err)
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, internal(err)
@@ -386,11 +388,17 @@ func (s *Service) prepareBOM(ctx context.Context, tenantID int64, in BOMInput, f
 	if !baseQty.IsPositive() {
 		return nil, apperr.Validation("base_qty must be > 0").WithField("base_qty", "must be > 0")
 	}
+	if baseQty.GreaterThan(decimal.NewFromInt(1_000_000_000)) {
+		return nil, apperr.Validation("base_qty is out of range").WithField("base_qty", "too large")
+	}
 	if in.EffectiveFrom != nil && in.EffectiveTo != nil && in.EffectiveTo.Before(*in.EffectiveFrom) {
 		return nil, apperr.Validation("effective_to must be after effective_from")
 	}
 	if len(in.Lines) == 0 {
 		return nil, apperr.Validation("BOM requires at least one component")
+	}
+	if len(in.Lines) > 200 || len(in.Operations) > 50 {
+		return nil, apperr.Validation("a BOM supports at most 200 components and 50 operations")
 	}
 
 	seen := make(map[string]struct{})
@@ -422,6 +430,9 @@ func (s *Service) prepareBOM(ctx context.Context, tenantID int64, in BOMInput, f
 		}
 		if !raw.QtyPer.IsPositive() {
 			return nil, apperr.Validation("qty_per must be > 0").WithField(fmt.Sprintf("lines[%d].qty_per", index), "must be > 0")
+		}
+		if raw.QtyPer.GreaterThan(decimal.NewFromInt(1_000_000_000)) {
+			return nil, apperr.Validation("qty_per is out of range").WithField(fmt.Sprintf("lines[%d].qty_per", index), "too large")
 		}
 		if raw.ScrapRate.IsNegative() || raw.ScrapRate.GreaterThan(decimal.NewFromInt(1)) {
 			return nil, apperr.Validation("scrap_rate must be between 0 and 1").WithField(fmt.Sprintf("lines[%d].scrap_rate", index), "must be 0..1")
@@ -602,7 +613,7 @@ func internal(err error) error {
 	if err == nil {
 		return nil
 	}
-	return apperr.Internal(err.Error())
+	return apperr.Internal("manufacturing operation failed").WithCause(err)
 }
 
 func derefString(value *string) string {

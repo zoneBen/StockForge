@@ -64,7 +64,7 @@ func TestManufacturingIntegration(t *testing.T) {
 			"purchasing.purchase_receipt.create",
 			"purchasing.purchase_receipt.edit",
 			"purchasing.purchase_receipt.approve",
-			PermWOView,
+			PermWOView, PermBOMViewCost,
 		},
 	}
 	suffix := strconv.FormatInt(time.Now().UnixNano()%1_000_000_000, 10)
@@ -80,18 +80,39 @@ func TestManufacturingIntegration(t *testing.T) {
 	defer func() {
 		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cleanupCancel()
+		deleteProductionDoc := func(docID int64) {
+			_, _ = db.ExecContext(cleanupCtx, `DELETE FROM inv_stock_ledger WHERE tenant_id = 1 AND document_id = ?`, docID)
+			_, _ = db.ExecContext(cleanupCtx, `DELETE FROM inv_stock_posting WHERE tenant_id = 1 AND document_id = ?`, docID)
+			_, _ = db.ExecContext(cleanupCtx, `DELETE FROM biz_document_line WHERE tenant_id = 1 AND document_id = ?`, docID)
+			_, _ = db.ExecContext(cleanupCtx, `DELETE FROM biz_document WHERE tenant_id = 1 AND id = ?`, docID)
+		}
 		for _, woID := range workOrderIDs {
 			var prodDocID sql.NullInt64
 			for _, column := range []string{"issue_doc_id", "return_doc_id", "receipt_doc_id"} {
 				_ = db.QueryRowContext(cleanupCtx, `SELECT `+column+` FROM mfg_work_order WHERE id = ?`, woID).Scan(&prodDocID)
-				if !prodDocID.Valid {
-					continue
+				if prodDocID.Valid {
+					deleteProductionDoc(prodDocID.Int64)
 				}
-				docID := prodDocID.Int64
-				_, _ = db.ExecContext(cleanupCtx, `DELETE FROM inv_stock_ledger WHERE tenant_id = 1 AND document_id = ?`, docID)
-				_, _ = db.ExecContext(cleanupCtx, `DELETE FROM inv_stock_posting WHERE tenant_id = 1 AND document_id = ?`, docID)
-				_, _ = db.ExecContext(cleanupCtx, `DELETE FROM biz_document_line WHERE tenant_id = 1 AND document_id = ?`, docID)
-				_, _ = db.ExecContext(cleanupCtx, `DELETE FROM biz_document WHERE tenant_id = 1 AND id = ?`, docID)
+			}
+			// A work order can carry several production documents of one type
+			// (for example repeated partial receipts), and only the latest id is
+			// linked on the header, so clean every document sourced by it.
+			docs, err := db.QueryContext(cleanupCtx, `
+				SELECT id FROM biz_document
+				WHERE tenant_id = 1 AND source_doc_id = ?
+				  AND doc_type IN ('PRODUCTION_ISSUE', 'PRODUCTION_RETURN', 'PRODUCTION_RECEIPT')`, woID)
+			if err == nil {
+				var sourceDocIDs []int64
+				for docs.Next() {
+					var docID int64
+					if docs.Scan(&docID) == nil {
+						sourceDocIDs = append(sourceDocIDs, docID)
+					}
+				}
+				_ = docs.Close()
+				for _, docID := range sourceDocIDs {
+					deleteProductionDoc(docID)
+				}
 			}
 			_, _ = db.ExecContext(cleanupCtx, `DELETE FROM mfg_work_order_material WHERE work_order_id = ?`, woID)
 			_, _ = db.ExecContext(cleanupCtx, `DELETE FROM mfg_work_order_operation WHERE work_order_id = ?`, woID)
@@ -220,6 +241,22 @@ func TestManufacturingIntegration(t *testing.T) {
 	if activated.Status != BOMStatusActive {
 		t.Fatalf("BOM status = %s", activated.Status)
 	}
+	replacement, err := svc.CreateBOM(ctx, actor, BOMInput{
+		ProductID: finishedID, Version: "VA", Name: "替换生效 BOM", BaseQty: decOf("1"),
+		Status: BOMStatusActive,
+		Lines:  []BOMLineInput{{ProductID: component1ID, QtyPer: decOf("1")}},
+	})
+	if err != nil {
+		t.Fatalf("create replacement active BOM: %v", err)
+	}
+	extraBOMIDs = append(extraBOMIDs, mustInt(t, replacement.ID))
+	oldBOM, err := svc.GetBOM(ctx, identity.TenantID, bomID)
+	if err != nil || oldBOM.Status == BOMStatusActive {
+		t.Fatalf("old BOM should be inactive, status=%s err=%v", oldBOM.Status, err)
+	}
+	if _, err := svc.ActivateBOM(ctx, actor, bomID, 0); err != nil {
+		t.Fatalf("reactivate original BOM: %v", err)
+	}
 
 	cost, err := svc.SimulateCost(ctx, identity.TenantID, bomID, CostSimulationInput{Quantity: 10})
 	if err != nil {
@@ -248,10 +285,22 @@ func TestManufacturingIntegration(t *testing.T) {
 	if order.Materials[0].RequiredQty != "11.000000" || order.Materials[1].RequiredQty != "20.000000" {
 		t.Fatalf("material requirements = %s / %s", order.Materials[0].RequiredQty, order.Materials[1].RequiredQty)
 	}
-	if _, err := svc.ReleaseWorkOrder(ctx, identity.TenantID, nil, woID); err != nil {
+	maskedCaps := &authx.Capabilities{
+		UserID: 3, TenantID: identity.TenantID, DisplayName: "仓库领料员",
+		Permissions: []string{PermWOView},
+	}
+	masked, err := svc.GetWorkOrder(ctx, identity.TenantID, maskedCaps, woID)
+	if err != nil {
+		t.Fatalf("get masked work order: %v", err)
+	}
+	if masked.Cost.TotalCost != "***" || masked.Cost.UnitCost != "***" ||
+		masked.Materials[0].IssuedAmount != "***" || masked.Operations[0].CostRate != "***" {
+		t.Fatalf("work order cost not masked: %+v", masked.Cost)
+	}
+	if _, err := svc.ReleaseWorkOrder(ctx, identity.TenantID, caps, woID); err != nil {
 		t.Fatalf("release: %v", err)
 	}
-	if _, err := svc.IssueMaterials(ctx, actor, nil, woID, MaterialMovementInput{
+	if _, err := svc.IssueMaterials(ctx, actor, caps, woID, MaterialMovementInput{
 		WarehouseID: warehouseID,
 		Lines: []IssueLineInput{
 			{MaterialID: mustInt(t, order.Materials[0].ID), Quantity: decOf("11")},
@@ -260,17 +309,17 @@ func TestManufacturingIntegration(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("issue materials: %v", err)
 	}
-	if _, err := svc.ReportOperation(ctx, actor, nil, woID, ReportInput{
+	if _, err := svc.ReportOperation(ctx, actor, caps, woID, ReportInput{
 		OperationID: mustInt(t, order.Operations[0].ID), GoodQty: decOf("10"),
 	}); err != nil {
 		t.Fatalf("report assembly: %v", err)
 	}
-	if _, err := svc.ReportOperation(ctx, actor, nil, woID, ReportInput{
+	if _, err := svc.ReportOperation(ctx, actor, caps, woID, ReportInput{
 		OperationID: mustInt(t, order.Operations[1].ID), GoodQty: decOf("10"),
 	}); err != nil {
 		t.Fatalf("report laser: %v", err)
 	}
-	completed, err := svc.CompleteWorkOrder(ctx, actor, nil, woID, CompletionInput{
+	completed, err := svc.CompleteWorkOrder(ctx, actor, caps, woID, CompletionInput{
 		Quantity: decOf("10"), WarehouseID: warehouseID,
 	})
 	if err != nil {
@@ -296,6 +345,94 @@ func TestManufacturingIntegration(t *testing.T) {
 		t.Fatalf("finished stock = %s @ %s", finishedQty, finishedAvg)
 	}
 
+	// Partial completion with a cost change between receipts. Reporting a
+	// later operation first must be rejected, and the final receipt must
+	// absorb the remainder so receipt ledger amounts sum to the final total.
+	batch, err := svc.CreateWorkOrder(ctx, actor, caps, WorkOrderInput{
+		ProductID: finishedID, WarehouseID: warehouseID, PlannedQty: decOf("10"),
+		CustomFields: map[string]any{"laser_text": "分批完工"},
+	})
+	if err != nil {
+		t.Fatalf("create batch work order: %v", err)
+	}
+	batchID := mustInt(t, batch.ID)
+	workOrderIDs = append(workOrderIDs, batchID)
+	if _, err := svc.ReleaseWorkOrder(ctx, identity.TenantID, caps, batchID); err != nil {
+		t.Fatalf("release batch work order: %v", err)
+	}
+	if _, err := svc.ReportOperation(ctx, actor, caps, batchID, ReportInput{
+		OperationID: mustInt(t, batch.Operations[1].ID), GoodQty: decOf("4"),
+	}); err == nil {
+		t.Fatalf("reporting a later operation before its predecessor is DONE should fail")
+	}
+	if _, err := svc.IssueMaterials(ctx, actor, caps, batchID, MaterialMovementInput{
+		WarehouseID: warehouseID,
+		Lines: []IssueLineInput{
+			{MaterialID: mustInt(t, batch.Materials[0].ID), Quantity: decOf("11")},
+			{MaterialID: mustInt(t, batch.Materials[1].ID), Quantity: decOf("20")},
+		},
+	}); err != nil {
+		t.Fatalf("issue batch materials: %v", err)
+	}
+	if _, err := svc.ReportOperation(ctx, actor, caps, batchID, ReportInput{
+		OperationID: mustInt(t, batch.Operations[0].ID), GoodQty: decOf("10"),
+	}); err != nil {
+		t.Fatalf("report batch assembly: %v", err)
+	}
+	if _, err := svc.ReportOperation(ctx, actor, caps, batchID, ReportInput{
+		OperationID: mustInt(t, batch.Operations[1].ID), GoodQty: decOf("4"),
+	}); err != nil {
+		t.Fatalf("report batch laser first batch: %v", err)
+	}
+	if _, err := svc.CompleteWorkOrder(ctx, actor, caps, batchID, CompletionInput{
+		Quantity: decOf("4"), WarehouseID: warehouseID,
+	}); err != nil {
+		t.Fatalf("first batch completion: %v", err)
+	}
+	// More operation cost lands after the first receipt.
+	if _, err := svc.ReportOperation(ctx, actor, caps, batchID, ReportInput{
+		OperationID: mustInt(t, batch.Operations[1].ID), GoodQty: decOf("6"),
+	}); err != nil {
+		t.Fatalf("report batch laser second batch: %v", err)
+	}
+	batchDone, err := svc.CompleteWorkOrder(ctx, actor, caps, batchID, CompletionInput{
+		Quantity: decOf("6"), WarehouseID: warehouseID,
+	})
+	if err != nil {
+		t.Fatalf("second batch completion: %v", err)
+	}
+	if batchDone.Status != WOStatusCompleted {
+		t.Fatalf("batch work order status = %s", batchDone.Status)
+	}
+	if batchDone.Cost.TotalCost != "112.0000" {
+		t.Fatalf("batch total cost = %s, want 112.0000", batchDone.Cost.TotalCost)
+	}
+	var receiptSum, receiptCount string
+	if err := db.QueryRowContext(ctx, `
+		SELECT COALESCE(SUM(l.amount), 0), COUNT(*)
+		FROM inv_stock_ledger l
+		JOIN biz_document d ON d.id = l.document_id AND d.tenant_id = l.tenant_id
+		WHERE l.tenant_id = 1 AND d.source_doc_id = ? AND d.doc_type = 'PRODUCTION_RECEIPT'`,
+		batchID).Scan(&receiptSum, &receiptCount); err != nil {
+		t.Fatalf("read receipt ledger amounts: %v", err)
+	}
+	if receiptCount != "2" {
+		t.Fatalf("receipt ledger rows = %s, want 2", receiptCount)
+	}
+	receiptSumValue, _ := decimal.NewFromString(receiptSum)
+	finalTotal := decOf(batchDone.Cost.TotalCost)
+	if receiptSumValue.Sub(finalTotal).Abs().GreaterThan(decOf("0.0001")) {
+		t.Fatalf("receipt ledger sum = %s, final total = %s", receiptSum, batchDone.Cost.TotalCost)
+	}
+	var costPosted string
+	if err := db.QueryRowContext(ctx, `SELECT cost_posted FROM mfg_work_order WHERE id = ?`, batchID).Scan(&costPosted); err != nil {
+		t.Fatalf("read cost_posted: %v", err)
+	}
+	postedValue, _ := decimal.NewFromString(costPosted)
+	if !postedValue.Equal(receiptSumValue) || !postedValue.Equal(finalTotal) {
+		t.Fatalf("cost_posted = %s, ledger sum = %s, final total = %s", costPosted, receiptSum, batchDone.Cost.TotalCost)
+	}
+
 	second, err := svc.CreateWorkOrder(ctx, actor, caps, WorkOrderInput{
 		ProductID: finishedID, WarehouseID: warehouseID, PlannedQty: decOf("5"),
 		CustomFields: map[string]any{"laser_text": "缺料"},
@@ -305,7 +442,7 @@ func TestManufacturingIntegration(t *testing.T) {
 	}
 	secondID := mustInt(t, second.ID)
 	workOrderIDs = append(workOrderIDs, secondID)
-	if _, err := svc.ReleaseWorkOrder(ctx, identity.TenantID, nil, secondID); err != nil {
+	if _, err := svc.ReleaseWorkOrder(ctx, identity.TenantID, caps, secondID); err != nil {
 		t.Fatalf("release second: %v", err)
 	}
 	// Production documents are visible through the read-only document center.
@@ -382,7 +519,7 @@ func TestManufacturingIntegration(t *testing.T) {
 	if _, err := svc.GetWorkOrder(ctx, identity.TenantID, restricted, secondID); err == nil {
 		t.Fatalf("restricted work order get should be hidden")
 	}
-	secondDetail, err := svc.GetWorkOrder(ctx, identity.TenantID, nil, secondID)
+	secondDetail, err := svc.GetWorkOrder(ctx, identity.TenantID, caps, secondID)
 	if err != nil {
 		t.Fatalf("get second work order: %v", err)
 	}

@@ -21,8 +21,11 @@ import (
 
 // Batch limits keep one response bounded for the base64 transport.
 const (
-	MaxBatchDocuments = 50
-	MaxBatchPDFBytes  = 50 << 20
+	MaxBatchDocuments  = 50
+	MaxBatchPDFBytes   = 50 << 20
+	MaxBatchInputBytes = 100 << 20
+	// MaxBatchPrintUnits caps the expanded document count (documents * copies).
+	MaxBatchPrintUnits = 200
 )
 
 // BatchRenderInput is one merged print request.
@@ -30,6 +33,7 @@ type BatchRenderInput struct {
 	DocType    string
 	DocIDs     []string
 	TemplateID string
+	Copies     int
 	Device     string
 }
 
@@ -41,6 +45,8 @@ type BatchRenderDTO struct {
 	SizeBytes   int64  `json:"size_bytes"`
 	PDFBase64   string `json:"pdf_base64"`
 	DocCount    int    `json:"doc_count"`
+	Copies      int    `json:"copies"`
+	PageCount   *int   `json:"page_count"`
 }
 
 // RenderBatch renders each document with the normal per-document pipeline
@@ -57,8 +63,21 @@ func (s *Service) RenderBatch(ctx context.Context, tenantID int64, caps *authx.C
 	if len(in.DocIDs) > MaxBatchDocuments {
 		return nil, apperr.Validation(fmt.Sprintf("at most %d documents can be merged at once", MaxBatchDocuments))
 	}
+	copies := in.Copies
+	if copies == 0 {
+		copies = 1
+	}
+	if copies < 1 || copies > 99 {
+		return nil, apperr.Validation("copies must be between 1 and 99")
+	}
+	totalCopies := len(in.DocIDs) * copies
+	if totalCopies > MaxBatchPrintUnits {
+		return nil, apperr.Validation(fmt.Sprintf("documents × copies must not exceed %d", MaxBatchPrintUnits))
+	}
+
 	seen := make(map[string]struct{}, len(in.DocIDs))
-	readers := make([]io.ReadSeeker, 0, len(in.DocIDs))
+	readers := make([]io.ReadSeeker, 0, totalCopies)
+	totalInputBytes := 0
 	for index, raw := range in.DocIDs {
 		docID := strings.TrimSpace(raw)
 		if docID == "" {
@@ -71,7 +90,7 @@ func (s *Service) RenderBatch(ctx context.Context, tenantID int64, caps *authx.C
 
 		rendered, err := s.Render(ctx, tenantID, caps, actor, RenderInput{
 			DocType: docType, DocID: docID, TemplateID: in.TemplateID,
-			Copies: 1, Device: in.Device,
+			Copies: copies, Device: in.Device,
 		})
 		if err != nil {
 			return nil, err
@@ -80,13 +99,29 @@ func (s *Service) RenderBatch(ctx context.Context, tenantID int64, caps *authx.C
 		if err != nil {
 			return nil, apperr.Internal("rendered PDF is not valid base64")
 		}
-		readers = append(readers, bytes.NewReader(data))
+		if len(data) > MaxPDFBytes {
+			return nil, apperr.Validation(fmt.Sprintf("document %s PDF exceeds %d MiB", docID, MaxPDFBytes>>20))
+		}
+		totalInputBytes += len(data)
+		if totalInputBytes > MaxBatchInputBytes {
+			return nil, apperr.Validation(fmt.Sprintf("batch input PDFs exceed %d MiB", MaxBatchInputBytes>>20))
+		}
+		// MergeRaw consumes each reader, so every copy needs its own cursor over
+		// the shared decoded bytes.
+		for i := 0; i < copies; i++ {
+			readers = append(readers, bytes.NewReader(data))
+		}
 	}
 
+	// Merged output is roughly unique input × copies; reject before pdfcpu
+	// allocates the whole buffer.
+	if int64(totalInputBytes)*int64(copies) > int64(MaxBatchPDFBytes) {
+		return nil, apperr.Validation(fmt.Sprintf("merged PDF would exceed %d MiB; reduce documents or copies", MaxBatchPDFBytes>>20))
+	}
 	conf := model.NewDefaultConfiguration()
-	var merged bytes.Buffer
-	if err := api.MergeRaw(readers, &merged, false, conf); err != nil {
-		return nil, apperr.Internal("merge PDF failed: " + err.Error())
+	merged := &limitedBuffer{limit: MaxBatchPDFBytes}
+	if err := api.MergeRaw(readers, merged, false, conf); err != nil {
+		return nil, apperr.Internal("merge PDF failed").WithCause(err)
 	}
 	data := merged.Bytes()
 	if len(data) == 0 {
@@ -95,11 +130,29 @@ func (s *Service) RenderBatch(ctx context.Context, tenantID int64, caps *authx.C
 	if len(data) > MaxBatchPDFBytes {
 		return nil, apperr.Validation(fmt.Sprintf("merged PDF exceeds %d MiB", MaxBatchPDFBytes>>20))
 	}
+	pageCount, err := pdfPageCount(data)
+	if err != nil {
+		return nil, apperr.Internal("cannot read the merged PDF").WithCause(err)
+	}
 	sum := sha256.Sum256(data)
-	fileName := fmt.Sprintf("%s_%d份_%s.pdf", docTypeName(docType), len(in.DocIDs), time.Now().Format("20060102"))
+	fileName := fmt.Sprintf("%s_%d份_%s.pdf", docTypeName(docType), totalCopies, time.Now().Format("20060102"))
 	return &BatchRenderDTO{
 		FileName: fileName, ContentType: "application/pdf",
 		SHA256: hex.EncodeToString(sum[:]), SizeBytes: int64(len(data)),
 		PDFBase64: base64.StdEncoding.EncodeToString(data), DocCount: len(in.DocIDs),
+		Copies: copies, PageCount: &pageCount,
 	}, nil
+}
+
+// limitedBuffer caps the merge output before the final size check.
+type limitedBuffer struct {
+	bytes.Buffer
+	limit int
+}
+
+func (b *limitedBuffer) Write(p []byte) (int, error) {
+	if b.Len()+len(p) > b.limit {
+		return 0, fmt.Errorf("merged PDF exceeds %d bytes", b.limit)
+	}
+	return b.Buffer.Write(p)
 }

@@ -22,6 +22,15 @@ abstract interface class PrintingRepository {
     required List<String> docIds,
     String? templateId,
   });
+
+  Future<PrintJob> createJob({
+    required String docType,
+    required String docId,
+    int copies,
+    String? templateId,
+  });
+
+  Future<PrintJob> getJob(String id);
 }
 
 class ApiPrintingRepository implements PrintingRepository {
@@ -81,6 +90,37 @@ class ApiPrintingRepository implements PrintingRepository {
       },
       decode: PrintRenderResult.fromJson,
       idempotencyKey: _idempotencyKey('batch'),
+    );
+    return envelope.data;
+  }
+
+  @override
+  Future<PrintJob> createJob({
+    required String docType,
+    required String docId,
+    int copies = 1,
+    String? templateId,
+  }) async {
+    final envelope = await _api.post<PrintJob>(
+      '/api/v1/print/jobs',
+      body: <String, Object?>{
+        'doc_type': docType,
+        'doc_id': docId,
+        'copies': copies,
+        if (templateId != null && templateId.isNotEmpty)
+          'template_id': templateId,
+      },
+      decode: PrintJob.fromJson,
+      idempotencyKey: _idempotencyKey('print-job'),
+    );
+    return envelope.data;
+  }
+
+  @override
+  Future<PrintJob> getJob(String id) async {
+    final envelope = await _api.get<PrintJob>(
+      '/api/v1/print/jobs/${Uri.encodeComponent(id)}',
+      decode: PrintJob.fromJson,
     );
     return envelope.data;
   }

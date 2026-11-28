@@ -72,6 +72,9 @@ func (s *Service) ExplodeBOM(ctx context.Context, tenantID int64, caps *authx.Ca
 				node.BOMVersion = child.Version
 			}
 			nodes = append(nodes, node)
+			if len(nodes) > 5000 {
+				return apperr.Validation("BOM explosion exceeds 5000 nodes")
+			}
 			if expand {
 				if path[line.ProductID] {
 					warnings = append(warnings, fmt.Sprintf("%s 存在循环 BOM，已停止展开", line.ProductName))
