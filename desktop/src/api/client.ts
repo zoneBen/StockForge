@@ -498,7 +498,7 @@ export async function listLedger(
 /* Shared request helpers                                             */
 /* ------------------------------------------------------------------ */
 
-async function requestPage<T>(
+export async function requestPage<T>(
   path: string,
   query: Record<string, string>,
 ): Promise<PaginatedResult<T>> {
@@ -518,14 +518,14 @@ async function requestPage<T>(
   };
 }
 
-function paginationQuery(page?: number, pageSize?: number): Record<string, string> {
+export function paginationQuery(page?: number, pageSize?: number): Record<string, string> {
   return {
     page: String(page && page > 0 ? page : 1),
     page_size: String(pageSize && pageSize > 0 ? pageSize : 20),
   };
 }
 
-function addQuery(
+export function addQuery(
   query: Record<string, string>,
   key: string,
   value: string | undefined,
@@ -535,7 +535,7 @@ function addQuery(
   }
 }
 
-function idempotencyKey(prefix: string): string {
+export function idempotencyKey(prefix: string): string {
   const random =
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
       ? crypto.randomUUID()
@@ -557,12 +557,12 @@ export async function getSystemInfo(): Promise<SystemInfo> {
   };
 }
 
-async function requestData<T>(request: TransportRequest): Promise<T> {
+export async function requestData<T>(request: TransportRequest): Promise<T> {
   const envelope = await requestEnvelope<T>(request);
   return unwrapEnvelope<T>(envelope);
 }
 
-async function requestEnvelope<T>(
+export async function requestEnvelope<T>(
   request: TransportRequest,
   allowRefresh = true,
 ): Promise<Envelope<T>> {
@@ -699,7 +699,7 @@ function stringValue(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
 
-function numberValue(value: unknown): number | undefined {
+export function numberValue(value: unknown): number | undefined {
   if (typeof value === 'number' && Number.isFinite(value)) {
     return value;
   }

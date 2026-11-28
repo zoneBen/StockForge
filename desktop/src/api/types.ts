@@ -461,6 +461,202 @@ export interface LedgerListParams extends StockListParams {
   docType?: string;
 }
 
+/* ------------------------------------------------------------------ */
+/* Finance (M2-B accounts, payments, AR/AP)                           */
+/* ------------------------------------------------------------------ */
+
+export type AccountType = 'CASH' | 'BANK' | 'WECHAT' | 'ALIPAY' | 'OTHER' | string;
+export type FinancePaymentType =
+  | 'RECEIPT'
+  | 'PAYMENT'
+  | 'TRANSFER_FUND'
+  | string;
+export type FinanceStatus = 'DRAFT' | 'APPROVED' | 'VOID' | string;
+
+export interface FinancePartnerRef {
+  id: string;
+  name: string;
+}
+
+export interface FinanceAccountRef {
+  id: string;
+  name: string;
+}
+
+/** Money fields are null when the server applies a MASKED field policy. */
+export interface FinanceAccount {
+  id: string;
+  name: string;
+  account_type: AccountType;
+  initial_amount: string | null;
+  balance: string | null;
+  enabled: boolean;
+}
+
+export interface FinanceAccountInput {
+  name: string;
+  account_type: string;
+  /** Only applied on create; ignored by the server on update. */
+  initial_amount?: string;
+  enabled?: boolean;
+}
+
+export interface AccountListParams {
+  q?: string;
+  accountType?: string;
+  enabled?: boolean;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface AccountLedgerParams {
+  from?: string;
+  to?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface AccountLedgerRow {
+  id: string;
+  doc_no: string;
+  payment_type: FinancePaymentType;
+  doc_date: string;
+  partner: FinancePartnerRef | null;
+  direction: 'IN' | 'OUT' | string;
+  amount: string | null;
+  signed_amount: string | null;
+  remark: string;
+}
+
+export interface PaymentAllocation {
+  id: string;
+  bill_id: string;
+  bill_doc_no: string;
+  bill_doc_type: string;
+  bill_date: string;
+  bill_total: string | null;
+  bill_paid: string | null;
+  bill_open_debt: string | null;
+  amount: string | null;
+}
+
+export interface PaymentSummary {
+  id: string;
+  doc_no: string;
+  payment_type: FinancePaymentType;
+  partner: FinancePartnerRef | null;
+  account: FinanceAccountRef | null;
+  target_account: FinanceAccountRef | null;
+  amount: string | null;
+  doc_date: string;
+  status: FinanceStatus;
+  remark: string;
+  created_by: string;
+  approved_by: string | null;
+  approved_at: string | null;
+  created_at: string;
+  version: number;
+}
+
+export interface PaymentDetail extends PaymentSummary {
+  allocations?: PaymentAllocation[] | null;
+}
+
+export interface PaymentAllocationInput {
+  bill_id: string;
+  amount: string;
+}
+
+export interface PaymentInput {
+  payment_type: string;
+  partner_id?: string;
+  account_id: string;
+  target_account_id?: string;
+  amount: string;
+  doc_date: string;
+  remark?: string;
+  version?: number;
+  allocations?: PaymentAllocationInput[];
+}
+
+export interface PaymentListParams {
+  paymentType?: string;
+  partnerId?: string;
+  status?: string;
+  from?: string;
+  to?: string;
+  q?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface ArApBill {
+  id: string;
+  doc_no: string;
+  doc_type: string;
+  doc_date: string;
+  partner: FinancePartnerRef | null;
+  total_amount: string | null;
+  paid_amount: string | null;
+  open_debt: string | null;
+  due_date: string;
+  status: string;
+}
+
+export interface ArApTotals {
+  total_amount: string | null;
+  paid_amount: string | null;
+  open_debt: string | null;
+}
+
+export interface ArApPage {
+  rows: ArApBill[] | null;
+  totals: ArApTotals;
+}
+
+export interface ArApResult {
+  rows: ArApBill[];
+  totals: ArApTotals;
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface ArApListParams {
+  type: 'AR' | 'AP';
+  partnerId?: string;
+  from?: string;
+  to?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface AgingBuckets {
+  bucket_0_30: string | null;
+  bucket_31_60: string | null;
+  bucket_61_90: string | null;
+  bucket_over_90: string | null;
+  total: string | null;
+}
+
+export interface PartnerAging {
+  partner: FinancePartnerRef | null;
+  buckets: AgingBuckets;
+}
+
+export interface AgingResult {
+  as_of: string;
+  type: string;
+  partners: PartnerAging[] | null;
+  totals: AgingBuckets;
+}
+
+export interface AgingParams {
+  type: 'AR' | 'AP';
+  asOf?: string;
+  partnerId?: string;
+}
+
 export interface PaginatedResult<T> {
   items: T[];
   total: number;

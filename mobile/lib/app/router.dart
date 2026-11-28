@@ -8,6 +8,12 @@ import '../features/dashboard/dashboard_page.dart';
 import '../features/documents/document_editor_page.dart';
 import '../features/documents/documents_hub_page.dart';
 import '../features/documents/documents_list_page.dart';
+import '../features/finance/accounts/account_ledger_page.dart';
+import '../features/finance/accounts/accounts_page.dart';
+import '../features/finance/arap/arap_page.dart';
+import '../features/finance/finance_hub_page.dart';
+import '../features/finance/payments/payment_editor_page.dart';
+import '../features/finance/payments/payments_page.dart';
 import '../features/inventory/inventory_page.dart';
 import '../features/masterdata/master_data_page.dart';
 import '../features/system/settings_page.dart';
@@ -82,6 +88,45 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/inventory',
             name: 'inventory',
             builder: (context, state) => const InventoryPage(),
+          ),
+          GoRoute(
+            path: '/finance',
+            name: 'finance',
+            builder: (context, state) => const FinanceHubPage(),
+          ),
+          GoRoute(
+            path: '/finance/accounts',
+            name: 'financeAccounts',
+            builder: (context, state) => const AccountsPage(),
+          ),
+          GoRoute(
+            path: '/finance/accounts/:id/ledger',
+            name: 'financeAccountLedger',
+            builder: (context, state) =>
+                AccountLedgerPage(accountId: state.pathParameters['id'] ?? ''),
+          ),
+          GoRoute(
+            path: '/finance/payments',
+            name: 'financePayments',
+            builder: (context, state) => const PaymentsPage(),
+          ),
+          GoRoute(
+            path: '/finance/payments/new',
+            name: 'financePaymentCreate',
+            builder: (context, state) => PaymentEditorPage(
+              paymentType: state.uri.queryParameters['type'] ?? 'RECEIPT',
+            ),
+          ),
+          GoRoute(
+            path: '/finance/payments/:id/edit',
+            name: 'financePaymentEdit',
+            builder: (context, state) =>
+                PaymentEditorPage(paymentId: state.pathParameters['id'] ?? ''),
+          ),
+          GoRoute(
+            path: '/finance/arap',
+            name: 'financeArap',
+            builder: (context, state) => const ArapPage(),
           ),
           GoRoute(
             path: '/settings',

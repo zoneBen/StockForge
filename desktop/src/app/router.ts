@@ -59,6 +59,24 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '主数据' },
       },
       {
+        path: 'finance/accounts',
+        name: 'finance-accounts',
+        component: () => import('@/features/finance/AccountsPage.vue'),
+        meta: { title: '资金账户', permission: 'finance.account.view' },
+      },
+      {
+        path: 'finance/payments',
+        name: 'finance-payments',
+        component: () => import('@/features/finance/PaymentsPage.vue'),
+        meta: { title: '收付款', permission: 'finance.payment.view' },
+      },
+      {
+        path: 'finance/ar-ap',
+        name: 'finance-ar-ap',
+        component: () => import('@/features/finance/ArApPage.vue'),
+        meta: { title: '应收应付', permission: 'finance.ar_ap.view' },
+      },
+      {
         path: 'system',
         name: 'system',
         component: () => import('@/features/system/SystemPage.vue'),

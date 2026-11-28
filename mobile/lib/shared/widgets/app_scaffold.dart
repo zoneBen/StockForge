@@ -38,6 +38,13 @@ class AppScaffold extends ConsumerWidget {
       anyPermission: <String>[Perm.stockView, Perm.ledgerView],
     ),
     _NavItem(
+      path: '/finance',
+      label: '财务',
+      icon: Icons.account_balance_wallet_outlined,
+      selectedIcon: Icons.account_balance_wallet,
+      anyPermission: Perm.financeView,
+    ),
+    _NavItem(
       path: '/masterdata',
       label: '主数据',
       icon: Icons.dataset_outlined,
@@ -77,11 +84,13 @@ class AppScaffold extends ConsumerWidget {
     final initial = session.displayName.isEmpty
         ? '?'
         : String.fromCharCodes(session.displayName.runes.take(1));
-    final showBack = location.startsWith('/documents/');
+    final showBack =
+        location.startsWith('/documents/') || _isFinanceDetail(location);
     final documentCode = _documentCodeFor(location);
     final documentSpec = DocumentTypes.tryOf(documentCode);
     final title =
         documentSpec?.label ??
+        _financeTitleFor(location) ??
         (items.isEmpty ? 'StockForge' : items[index].label);
 
     return Scaffold(
@@ -92,6 +101,10 @@ class AppScaffold extends ConsumerWidget {
                 onPressed: () {
                   if (context.canPop()) {
                     context.pop();
+                  } else if (location.startsWith('/finance/accounts')) {
+                    context.go('/finance/accounts');
+                  } else if (location.startsWith('/finance/payments')) {
+                    context.go('/finance/payments');
                   } else {
                     context.go('/documents');
                   }
@@ -136,6 +149,8 @@ class AppScaffold extends ConsumerWidget {
           children: [
             if (location.startsWith('/documents'))
               _DocumentNavBar(location: location),
+            if (location.startsWith('/finance'))
+              _FinanceNavBar(location: location),
             Expanded(child: child),
           ],
         ),
@@ -168,6 +183,87 @@ String? _documentCodeFor(String location) {
     return parts[1].toUpperCase();
   }
   return null;
+}
+
+bool _isFinanceDetail(String location) {
+  return location.startsWith('/finance/payments/') ||
+      RegExp(r'^/finance/accounts/[^/]+/ledger$').hasMatch(location);
+}
+
+String? _financeTitleFor(String location) {
+  if (location == '/finance') return '财务';
+  if (location.startsWith('/finance/accounts/')) return '账户台账';
+  if (location.startsWith('/finance/accounts')) return '资金账户';
+  if (location.startsWith('/finance/payments/new')) return '新建收付款';
+  if (location.startsWith('/finance/payments/')) return '收付款详情';
+  if (location.startsWith('/finance/payments')) return '收付款';
+  if (location.startsWith('/finance/arap')) return '应收应付';
+  return null;
+}
+
+/// Secondary finance navigation: one entry per permitted destination.
+class _FinanceNavBar extends ConsumerWidget {
+  const _FinanceNavBar({required this.location});
+
+  final String location;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final capabilities = ref.watch(capabilitiesProvider);
+    if (capabilities == null) return const SizedBox.shrink();
+    final items =
+        <({String path, String label, String permission})>[
+              (
+                path: '/finance/accounts',
+                label: '资金账户',
+                permission: Perm.financeAccountView,
+              ),
+              (
+                path: '/finance/payments',
+                label: '收付款',
+                permission: Perm.financePaymentView,
+              ),
+              (
+                path: '/finance/arap',
+                label: '应收应付',
+                permission: Perm.financeARAPView,
+              ),
+            ]
+            .where((item) => capabilities.can(item.permission))
+            .toList(growable: false);
+    if (items.isEmpty) return const SizedBox.shrink();
+
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLowest,
+        border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
+      ),
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+      child: SizedBox(
+        height: 36,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          children: [
+            for (final item in items)
+              Padding(
+                padding: const EdgeInsets.only(right: 7),
+                child: ChoiceChip(
+                  key: ValueKey('finance_nav_${item.path}'),
+                  label: Text(item.label),
+                  selected:
+                      location == item.path ||
+                      location.startsWith('${item.path}/'),
+                  showCheckmark: false,
+                  onSelected: (_) => context.go(item.path),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// Secondary shell navigation: one entry per permitted document type.

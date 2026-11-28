@@ -59,6 +59,28 @@ abstract final class Perm {
 
   static const String metaDocumentTypeView = 'meta.document_type.view';
 
+  // M2-B finance (docs/01 财务管理).
+  static const String financeAccountView = 'finance.account.view';
+  static const String financeAccountCreate = 'finance.account.create';
+  static const String financeAccountEdit = 'finance.account.edit';
+
+  static const String financePaymentView = 'finance.payment.view';
+  static const String financePaymentCreate = 'finance.payment.create';
+  static const String financePaymentEdit = 'finance.payment.edit';
+  static const String financePaymentApprove = 'finance.payment.approve';
+  static const String financePaymentVoid = 'finance.payment.void';
+
+  static const String financeTransferCreate = 'finance.transfer.create';
+  static const String financeTransferApprove = 'finance.transfer.approve';
+
+  static const String financeARAPView = 'finance.ar_ap.view';
+
+  static const List<String> financeView = <String>[
+    financeAccountView,
+    financePaymentView,
+    financeARAPView,
+  ];
+
   static const List<String> masterDataView = <String>[
     productView,
     partnerView,

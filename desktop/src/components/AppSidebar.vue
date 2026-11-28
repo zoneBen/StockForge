@@ -136,12 +136,35 @@ const navSections: NavSection[] = [
     ],
   },
   {
+    label: '财务',
+    items: [
+      {
+        label: '资金账户',
+        path: '/finance/accounts',
+        code: '15',
+        permission: 'finance.account.view',
+      },
+      {
+        label: '收付款',
+        path: '/finance/payments',
+        code: '16',
+        permission: 'finance.payment.view',
+      },
+      {
+        label: '应收应付',
+        path: '/finance/ar-ap',
+        code: '17',
+        permission: 'finance.ar_ap.view',
+      },
+    ],
+  },
+  {
     label: '配置',
     items: [
       {
         label: '系统设置',
         path: '/system',
-        code: '14',
+        code: '18',
         permission: 'system.user.view',
       },
     ],
@@ -175,6 +198,16 @@ const capabilityLabel = computed(() => {
   }
   return '能力集未同步';
 });
+
+/** Hide an entire section when every item is permission-gated away. */
+const visibleSections = computed(() =>
+  navSections
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => isVisible(item)),
+    }))
+    .filter((section) => section.items.length > 0),
+);
 
 function isVisible(item: NavItem): boolean {
   if (item.permission) {
@@ -235,11 +268,10 @@ function isActive(item: NavItem): boolean {
     </div>
 
     <nav class="nav" aria-label="主导航">
-      <section v-for="section in navSections" :key="section.label" class="nav__section">
+      <section v-for="section in visibleSections" :key="section.label" class="nav__section">
         <p class="nav__label">{{ section.label }}</p>
         <template v-for="item in section.items" :key="`${item.path}-${item.code}`">
           <RouterLink
-            v-if="isVisible(item)"
             :to="navTarget(item)"
             class="nav-link"
             :class="{ 'is-active': isActive(item) }"
@@ -268,7 +300,7 @@ function isActive(item: NavItem): boolean {
           <dd>{{ capabilities.permissionCount }} / {{ capabilityLabel }}</dd>
         </div>
       </dl>
-      <span class="version">M2-A · v0.1.0</span>
+      <span class="version">M2-B · v0.1.0</span>
     </footer>
   </aside>
 </template>

@@ -21,6 +21,11 @@ class DashboardPage extends ConsumerWidget {
     final canDocuments = Perm.documentView.any(session.can);
     final canStock = session.can(Perm.stockView);
     final canMasterData = Perm.masterDataView.any(session.can);
+    final canFinanceAccounts = session.can(Perm.financeAccountView);
+    final canFinancePayments = session.can(Perm.financePaymentView);
+    final canFinanceArap = session.can(Perm.financeARAPView);
+    final hasFinance =
+        canFinanceAccounts || canFinancePayments || canFinanceArap;
     final documentSpecs = DocumentTypes.navigation
         .where((spec) => session.can(spec.viewPermission))
         .toList(growable: false);
@@ -78,6 +83,45 @@ class DashboardPage extends ConsumerWidget {
             ),
           ],
         ),
+        if (hasFinance) ...[
+          const SizedBox(height: 22),
+          _SectionTitle(title: '财务', caption: '按权限显示'),
+          const SizedBox(height: 12),
+          GridView.count(
+            crossAxisCount: 2,
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            childAspectRatio: 1.42,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            children: [
+              if (canFinanceAccounts)
+                _QuickActionCard(
+                  icon: Icons.account_balance_wallet_outlined,
+                  title: '资金账户',
+                  caption: '余额与收支台账',
+                  accent: scheme.primary,
+                  onTap: () => context.go('/finance/accounts'),
+                ),
+              if (canFinancePayments)
+                _QuickActionCard(
+                  icon: Icons.payments_outlined,
+                  title: '收付款',
+                  caption: '收款 / 付款 / 转账',
+                  accent: scheme.tertiary,
+                  onTap: () => context.go('/finance/payments'),
+                ),
+              if (canFinanceArap)
+                _QuickActionCard(
+                  icon: Icons.account_balance_outlined,
+                  title: '应收应付',
+                  caption: '未结单据与账龄',
+                  accent: scheme.secondary,
+                  onTap: () => context.go('/finance/arap'),
+                ),
+            ],
+          ),
+        ],
         if (documentSpecs.isNotEmpty) ...[
           const SizedBox(height: 22),
           _SectionTitle(title: '业务单据', caption: '按权限显示'),
