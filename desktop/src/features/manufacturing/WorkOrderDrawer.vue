@@ -76,6 +76,7 @@ const form = reactive({
   plannedStart: '',
   plannedEnd: '',
   laserText: '',
+  logoFile: '',
   remark: '',
   sourceDocId: '',
 });
@@ -156,6 +157,7 @@ function resetCreateForm(): void {
   form.plannedStart = '';
   form.plannedEnd = '';
   form.laserText = '';
+  form.logoFile = '';
   form.remark = '';
   form.sourceDocId = '';
   boms.value = [];
@@ -189,6 +191,10 @@ function hydrateForm(detail: WorkOrderDetail): void {
   form.laserText =
     typeof detail.custom_fields?.laser_text === 'string'
       ? detail.custom_fields.laser_text
+      : '';
+  form.logoFile =
+    typeof detail.custom_fields?.logo_file === 'string'
+      ? detail.custom_fields.logo_file
       : '';
   form.remark = detail.remark;
   form.sourceDocId = detail.source_doc_id ?? '';
@@ -253,12 +259,42 @@ async function onSourceOrderChange(): Promise<void> {
   }
 }
 
+function onLogoSelected(event: Event): void {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) {
+    return;
+  }
+  if (!file.type.startsWith('image/')) {
+    actionError.value = 'logo 必须是图片文件';
+    return;
+  }
+  if (file.size > 1024 * 1024) {
+    actionError.value = 'logo 图片不能超过 1 MiB';
+    return;
+  }
+  const reader = new FileReader();
+  reader.addEventListener('load', () => {
+    form.logoFile = typeof reader.result === 'string' ? reader.result : '';
+  });
+  reader.addEventListener('error', () => {
+    actionError.value = '读取 logo 文件失败';
+  });
+  reader.readAsDataURL(file);
+}
+
 function customFields(): Record<string, unknown> | undefined {
   const fields: Record<string, unknown> = { ...(workOrder.value?.custom_fields ?? {}) };
   if (form.laserText.trim()) {
     fields.laser_text = form.laserText.trim();
   } else {
     delete fields.laser_text;
+  }
+  if (form.logoFile) {
+    fields.logo_file = form.logoFile;
+  } else {
+    delete fields.logo_file;
   }
   return Object.keys(fields).length > 0 ? fields : undefined;
 }
@@ -570,6 +606,21 @@ function operationLabel(op: WorkOrderOperation): string {
           <span>激光文字 / 定制要求</span>
           <input v-model="form.laserText" maxlength="200" placeholder="如 A 公司 logo；激光工序完工前必填" />
         </label>
+        <div class="form-field form-field--full">
+          <span>logo 图片（PNG/JPEG/WebP/GIF，≤ 1 MiB）</span>
+          <div class="logo-row">
+            <input type="file" accept="image/*" @change="onLogoSelected" />
+            <button
+              v-if="form.logoFile"
+              type="button"
+              class="ghost-button small-button"
+              @click="form.logoFile = ''"
+            >
+              清除 logo
+            </button>
+          </div>
+          <img v-if="form.logoFile" :src="form.logoFile" alt="logo 预览" class="logo-preview" />
+        </div>
         <label class="form-field form-field--full">
           <span>备注</span>
           <input v-model="form.remark" maxlength="500" />
@@ -673,6 +724,21 @@ function operationLabel(op: WorkOrderOperation): string {
           <span>激光文字 / 定制要求</span>
           <input v-model="form.laserText" maxlength="200" />
         </label>
+        <div class="form-field form-field--full">
+          <span>logo 图片（PNG/JPEG/WebP/GIF，≤ 1 MiB）</span>
+          <div class="logo-row">
+            <input type="file" accept="image/*" @change="onLogoSelected" />
+            <button
+              v-if="form.logoFile"
+              type="button"
+              class="ghost-button small-button"
+              @click="form.logoFile = ''"
+            >
+              清除 logo
+            </button>
+          </div>
+          <img v-if="form.logoFile" :src="form.logoFile" alt="logo 预览" class="logo-preview" />
+        </div>
         <label class="form-field form-field--full">
           <span>备注</span>
           <input v-model="form.remark" maxlength="500" />
@@ -1005,6 +1071,23 @@ function operationLabel(op: WorkOrderOperation): string {
   color: var(--ink-muted);
   font-family: var(--font-mono);
   font-size: 0.62rem;
+}
+
+.logo-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.logo-preview {
+  max-width: 160px;
+  max-height: 100px;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  object-fit: contain;
+  background: #fff;
 }
 
 .drawer-foot-note {

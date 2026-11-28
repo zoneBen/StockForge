@@ -171,6 +171,11 @@ class WorkOrderDetail {
     return value is String && value.isNotEmpty ? value : null;
   }
 
+  bool get hasLogo {
+    final value = customFields?['logo_file'];
+    return value is String && value.startsWith('data:image/');
+  }
+
   factory WorkOrderDetail.fromJson(Object? json) {
     final map = asJsonMap(json);
     if (map == null) throw const FormatException('工作单详情格式不正确');

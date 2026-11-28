@@ -1,6 +1,7 @@
 package manufacturing
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/shopspring/decimal"
@@ -78,5 +79,38 @@ func TestProductionDocTypeName(t *testing.T) {
 		if got := productionDocTypeName(input); got != want {
 			t.Fatalf("productionDocTypeName(%q) = %q, want %q", input, got, want)
 		}
+	}
+}
+
+func TestLogoValidation(t *testing.T) {
+	// 1x1 transparent PNG.
+	const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+	if !validLogoDataURI(png) {
+		t.Fatalf("valid PNG data URI rejected")
+	}
+	cases := []string{
+		"",
+		"logo.png",
+		"data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=",
+		"data:text/plain;base64,SGVsbG8=",
+		"data:image/png;base64,***",
+		"data:image/png;base64," + strings.Repeat("A", maxLogoBytes*4/3+20),
+	}
+	for _, value := range cases {
+		if validLogoDataURI(value) {
+			t.Fatalf("invalid logo accepted: %.40q", value)
+		}
+	}
+	if err := validateCustomFields(map[string]any{"laser_text": "A 公司"}); err != nil {
+		t.Fatalf("laser_text rejected: %v", err)
+	}
+	if err := validateCustomFields(map[string]any{"laser_text": strings.Repeat("字", 201)}); err == nil {
+		t.Fatalf("long laser_text accepted")
+	}
+	if err := validateCustomFields(map[string]any{"logo_file": "nope"}); err == nil {
+		t.Fatalf("invalid logo_file accepted")
+	}
+	if err := validateCustomFields(map[string]any{"logo_file": png}); err != nil {
+		t.Fatalf("valid logo rejected: %v", err)
 	}
 }

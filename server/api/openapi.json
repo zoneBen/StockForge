@@ -333,6 +333,71 @@
         ],
         "type": "object"
       },
+      "BOMExplosionDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "base_qty": {
+            "type": "string"
+          },
+          "bom_id": {
+            "type": "string"
+          },
+          "max_depth": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "product_id": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "requirements": {
+            "items": {
+              "$ref": "#/components/schemas/BOMRequirementDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "total_material_cost": {
+            "type": "string"
+          },
+          "tree": {
+            "items": {
+              "$ref": "#/components/schemas/BOMNodeDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bom_id",
+          "product_id",
+          "version",
+          "quantity",
+          "base_qty",
+          "max_depth",
+          "tree",
+          "requirements"
+        ],
+        "type": "object"
+      },
       "BOMLineDTO": {
         "additionalProperties": false,
         "properties": {
@@ -400,6 +465,76 @@
         ],
         "type": "object"
       },
+      "BOMNodeDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "bom_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bom_version": {
+            "type": "string"
+          },
+          "has_bom": {
+            "type": "boolean"
+          },
+          "level": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "parent_code": {
+            "type": "string"
+          },
+          "product_code": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": "string"
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "qty_per": {
+            "type": "string"
+          },
+          "required_qty": {
+            "type": "string"
+          },
+          "scrap_rate": {
+            "type": "string"
+          },
+          "sku_id": {
+            "type": "string"
+          },
+          "spec": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unit_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "level",
+          "parent_code",
+          "product_id",
+          "product_code",
+          "product_name",
+          "spec",
+          "sku_id",
+          "unit_name",
+          "bom_id",
+          "qty_per",
+          "scrap_rate",
+          "required_qty",
+          "has_bom"
+        ],
+        "type": "object"
+      },
       "BOMOperationDTO": {
         "additionalProperties": false,
         "properties": {
@@ -446,6 +581,51 @@
           "cost_mode",
           "cost_rate",
           "remark"
+        ],
+        "type": "object"
+      },
+      "BOMRequirementDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "product_code": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": "string"
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "required_qty": {
+            "type": "string"
+          },
+          "sku_id": {
+            "type": "string"
+          },
+          "spec": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unit_cost": {
+            "type": "string"
+          },
+          "unit_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_id",
+          "product_code",
+          "product_name",
+          "spec",
+          "sku_id",
+          "unit_name",
+          "required_qty"
         ],
         "type": "object"
       },
@@ -1637,6 +1817,22 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/BOMDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeBOMExplosionDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/BOMExplosionDTO"
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
@@ -6014,6 +6210,70 @@
           }
         ],
         "summary": "Deactivate a BOM version",
+        "tags": [
+          "manufacturing"
+        ]
+      }
+    },
+    "/api/v1/bom/{id}/explode": {
+      "get": {
+        "operationId": "manufacturing.bom.explode",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "quantity",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "1-5, default 5",
+            "explode": false,
+            "in": "query",
+            "name": "max_depth",
+            "schema": {
+              "description": "1-5, default 5",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeBOMExplosionDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Explode a multi-level BOM",
         "tags": [
           "manufacturing"
         ]

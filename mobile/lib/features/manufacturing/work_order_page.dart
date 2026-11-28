@@ -7,6 +7,7 @@ import '../../core/permissions/permissions.dart';
 import '../../core/utils/decimal_math.dart';
 import '../../data/models/manufacturing.dart';
 import '../../data/repositories/manufacturing_repository.dart';
+import '../../data/repositories/masterdata_repository.dart';
 import '../../shared/widgets/empty_state.dart';
 
 /// Work-order detail with issue / report / complete actions.
@@ -191,12 +192,15 @@ class _WorkOrderPageState extends ConsumerState<WorkOrderPage> {
                   const SizedBox(height: 10),
                   _CostCard(detail: detail),
                 ],
-                if (detail.laserText != null) ...[
+                if (detail.laserText != null || detail.hasLogo) ...[
                   const SizedBox(height: 10),
                   _NoteCard(
                     icon: Icons.local_fire_department_outlined,
                     title: '激光定制',
-                    body: detail.laserText!,
+                    body: [
+                      if (detail.laserText != null) detail.laserText!,
+                      if (detail.hasLogo) 'logo 已上传',
+                    ].join(' · '),
                   ),
                 ],
                 const SizedBox(height: 16),
@@ -680,6 +684,7 @@ class _IssueSheet extends ConsumerStatefulWidget {
 class _IssueSheetState extends ConsumerState<_IssueSheet> {
   late final List<TextEditingController> _controllers;
   late final List<TextEditingController> _batchControllers;
+  final TextEditingController _barcode = TextEditingController();
   bool _busy = false;
   String? _error;
 
@@ -703,7 +708,52 @@ class _IssueSheetState extends ConsumerState<_IssueSheet> {
     for (final controller in _batchControllers) {
       controller.dispose();
     }
+    _barcode.dispose();
     super.dispose();
+  }
+
+  Future<void> _applyBarcode() async {
+    final code = _barcode.text.trim();
+    if (code.isEmpty) {
+      setState(() => _error = '请输入或扫描条码');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final products = await ref
+          .read(masterDataRepositoryProvider)
+          .searchProducts(barcode: code);
+      if (!mounted) return;
+      if (products.isEmpty) {
+        setState(() => _error = '未找到条码对应的商品');
+        return;
+      }
+      final product = products.first;
+      var found = false;
+      for (var index = 0; index < widget.detail.materials.length; index += 1) {
+        if (widget.detail.materials[index].productId == product.id) {
+          _controllers[index].text =
+              widget.detail.materials[index].remainingQty;
+          found = true;
+          break;
+        }
+      }
+      if (!found) {
+        setState(() => _error = '该商品不在本工作单的组件中');
+        return;
+      }
+      _barcode.clear();
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('已填入 ${product.name}')));
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _submit() async {
@@ -746,6 +796,29 @@ class _IssueSheetState extends ConsumerState<_IssueSheet> {
     return _SheetShell(
       title: '领料',
       children: [
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                key: const ValueKey('issue_barcode'),
+                controller: _barcode,
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) => _applyBarcode(),
+                decoration: const InputDecoration(
+                  labelText: '条码 / 扫码枪',
+                  prefixIcon: Icon(Icons.qr_code_scanner, size: 20),
+                  isDense: true,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton(
+              onPressed: _busy ? null : _applyBarcode,
+              child: const Text('填入'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
         for (var index = 0; index < widget.detail.materials.length; index += 1)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -787,6 +860,13 @@ class _IssueSheetState extends ConsumerState<_IssueSheet> {
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ),
+        Text(
+          '支持扫码枪或手动输入条码；相机会在后续版本接入。',
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 8),
         SizedBox(
           width: double.infinity,
           child: FilledButton(

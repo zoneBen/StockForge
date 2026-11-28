@@ -2,6 +2,7 @@ package manufacturing
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"sort"
 	"strconv"
@@ -13,6 +14,7 @@ import (
 	"stockforge/server/internal/core/audit"
 	"stockforge/server/internal/core/authx"
 	"stockforge/server/internal/core/dec"
+	"stockforge/server/internal/core/scope"
 	"stockforge/server/internal/modules/purchasing"
 )
 
@@ -21,8 +23,9 @@ import (
 /* ------------------------------------------------------------------ */
 
 // ListWorkOrders returns work-order summaries.
-func (s *Service) ListWorkOrders(ctx context.Context, tenantID int64, f WorkOrderListFilter) ([]WorkOrderSummaryDTO, error) {
-	list, err := s.store.ListWorkOrders(ctx, tenantID, f)
+func (s *Service) ListWorkOrders(ctx context.Context, tenantID int64, caps *authx.Capabilities, f WorkOrderListFilter) ([]WorkOrderSummaryDTO, error) {
+	warehouseIDs, restricted := scope.WarehouseIDs(caps, "manufacturing.work_order")
+	list, err := s.store.ListWorkOrders(ctx, tenantID, f, warehouseIDs, restricted)
 	if err != nil {
 		return nil, internal(err)
 	}
@@ -34,12 +37,12 @@ func (s *Service) ListWorkOrders(ctx context.Context, tenantID int64, f WorkOrde
 }
 
 // GetWorkOrder returns a work order with materials, operations and documents.
-func (s *Service) GetWorkOrder(ctx context.Context, tenantID, id int64) (*WorkOrderDTO, error) {
+func (s *Service) GetWorkOrder(ctx context.Context, tenantID int64, caps *authx.Capabilities, id int64) (*WorkOrderDTO, error) {
 	w, err := s.store.GetWorkOrder(ctx, tenantID, id)
 	if err != nil {
 		return nil, internal(err)
 	}
-	if w == nil {
+	if w == nil || !workOrderVisible(caps, w) {
 		return nil, apperr.NotFound("work order not found")
 	}
 	out := toWorkOrderDTO(*w)
@@ -86,7 +89,7 @@ func (s *Service) CreateWorkOrder(ctx context.Context, actor audit.Actor, caps *
 	if err := tx.Commit(); err != nil {
 		return nil, internal(err)
 	}
-	return s.GetWorkOrder(ctx, actor.TenantID, w.ID)
+	return s.getWorkOrder(ctx, actor.TenantID, w.ID)
 }
 
 func (s *Service) prepareWorkOrder(ctx context.Context, actor audit.Actor, caps *authx.Capabilities, in WorkOrderInput) (*WorkOrder, error) {
@@ -145,6 +148,9 @@ func (s *Service) prepareWorkOrder(ctx context.Context, actor audit.Actor, caps 
 	}
 	if in.PlannedStart != nil && in.PlannedEnd != nil && in.PlannedEnd.Before(*in.PlannedStart) {
 		return nil, apperr.Validation("planned_end must be after planned_start")
+	}
+	if err := validateCustomFields(in.CustomFields); err != nil {
+		return nil, err
 	}
 
 	bomID := in.BOMID
@@ -263,6 +269,9 @@ func (s *Service) UpdateWorkOrder(ctx context.Context, actor audit.Actor, id int
 		return nil, apperr.Validation("planned_end must be after planned_start")
 	}
 	if in.CustomFields != nil {
+		if err := validateCustomFields(in.CustomFields); err != nil {
+			return nil, err
+		}
 		w.CustomFields = in.CustomFields
 	}
 	if in.Remark != nil {
@@ -295,7 +304,7 @@ func (s *Service) UpdateWorkOrder(ctx context.Context, actor audit.Actor, id int
 	if err := tx.Commit(); err != nil {
 		return nil, internal(err)
 	}
-	return s.GetWorkOrder(ctx, actor.TenantID, id)
+	return s.getWorkOrder(ctx, actor.TenantID, id)
 }
 
 // DeleteWorkOrder removes a DRAFT work order.
@@ -334,7 +343,7 @@ func (s *Service) ReleaseWorkOrder(ctx context.Context, tenantID, id int64) (*Wo
 	if err := tx.Commit(); err != nil {
 		return nil, internal(err)
 	}
-	return s.GetWorkOrder(ctx, tenantID, id)
+	return s.getWorkOrder(ctx, tenantID, id)
 }
 
 // StartWorkOrder moves RELEASED → IN_PROGRESS.
@@ -350,7 +359,7 @@ func (s *Service) StartWorkOrder(ctx context.Context, tenantID, id int64) (*Work
 	if err := tx.Commit(); err != nil {
 		return nil, internal(err)
 	}
-	return s.GetWorkOrder(ctx, tenantID, id)
+	return s.getWorkOrder(ctx, tenantID, id)
 }
 
 // CloseWorkOrder moves COMPLETED → CLOSED.
@@ -366,7 +375,7 @@ func (s *Service) CloseWorkOrder(ctx context.Context, tenantID, id int64) (*Work
 	if err := tx.Commit(); err != nil {
 		return nil, internal(err)
 	}
-	return s.GetWorkOrder(ctx, tenantID, id)
+	return s.getWorkOrder(ctx, tenantID, id)
 }
 
 /* ------------------------------------------------------------------ */
@@ -374,16 +383,16 @@ func (s *Service) CloseWorkOrder(ctx context.Context, tenantID, id int64) (*Work
 /* ------------------------------------------------------------------ */
 
 // IssueMaterials posts components out of stock and records the actual cost.
-func (s *Service) IssueMaterials(ctx context.Context, actor audit.Actor, id int64, in MaterialMovementInput) (*WorkOrderDTO, error) {
-	return s.moveMaterials(ctx, actor, id, in, true)
+func (s *Service) IssueMaterials(ctx context.Context, actor audit.Actor, caps *authx.Capabilities, id int64, in MaterialMovementInput) (*WorkOrderDTO, error) {
+	return s.moveMaterials(ctx, actor, caps, id, in, true)
 }
 
 // ReturnMaterials returns components to stock at their issue cost.
-func (s *Service) ReturnMaterials(ctx context.Context, actor audit.Actor, id int64, in MaterialMovementInput) (*WorkOrderDTO, error) {
-	return s.moveMaterials(ctx, actor, id, in, false)
+func (s *Service) ReturnMaterials(ctx context.Context, actor audit.Actor, caps *authx.Capabilities, id int64, in MaterialMovementInput) (*WorkOrderDTO, error) {
+	return s.moveMaterials(ctx, actor, caps, id, in, false)
 }
 
-func (s *Service) moveMaterials(ctx context.Context, actor audit.Actor, id int64, in MaterialMovementInput, issue bool) (*WorkOrderDTO, error) {
+func (s *Service) moveMaterials(ctx context.Context, actor audit.Actor, caps *authx.Capabilities, id int64, in MaterialMovementInput, issue bool) (*WorkOrderDTO, error) {
 	if len(in.Lines) == 0 {
 		return nil, apperr.Validation("at least one material line is required")
 	}
@@ -425,6 +434,9 @@ func (s *Service) moveMaterials(ctx context.Context, actor audit.Actor, id int64
 	}
 	if doc.WarehouseID <= 0 {
 		return nil, apperr.Validation("warehouse_id is required")
+	}
+	if !warehouseAllowed(caps, doc.WarehouseID) {
+		return nil, apperr.Forbidden("warehouse is outside the data scope")
 	}
 	exists, err := s.store.WarehouseExists(ctx, actor.TenantID, doc.WarehouseID)
 	if err != nil {
@@ -543,7 +555,7 @@ func (s *Service) moveMaterials(ctx context.Context, actor audit.Actor, id int64
 	if err := tx.Commit(); err != nil {
 		return nil, internal(err)
 	}
-	return s.GetWorkOrder(ctx, actor.TenantID, id)
+	return s.getWorkOrder(ctx, actor.TenantID, id)
 }
 
 /* ------------------------------------------------------------------ */
@@ -641,7 +653,7 @@ func (s *Service) ReportOperation(ctx context.Context, actor audit.Actor, id int
 	if err := tx.Commit(); err != nil {
 		return nil, internal(err)
 	}
-	return s.GetWorkOrder(ctx, actor.TenantID, id)
+	return s.getWorkOrder(ctx, actor.TenantID, id)
 }
 
 /* ------------------------------------------------------------------ */
@@ -649,12 +661,15 @@ func (s *Service) ReportOperation(ctx context.Context, actor audit.Actor, id int
 /* ------------------------------------------------------------------ */
 
 // CompleteWorkOrder posts finished goods at (material + operation) / planned.
-func (s *Service) CompleteWorkOrder(ctx context.Context, actor audit.Actor, id int64, in CompletionInput) (*WorkOrderDTO, error) {
+func (s *Service) CompleteWorkOrder(ctx context.Context, actor audit.Actor, caps *authx.Capabilities, id int64, in CompletionInput) (*WorkOrderDTO, error) {
 	if !in.Quantity.IsPositive() {
 		return nil, apperr.Validation("quantity must be > 0")
 	}
 	if in.WarehouseID <= 0 {
 		return nil, apperr.Validation("warehouse_id is required")
+	}
+	if !warehouseAllowed(caps, in.WarehouseID) {
+		return nil, apperr.Forbidden("warehouse is outside the data scope")
 	}
 	tx, err := s.store.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -708,10 +723,10 @@ func (s *Service) CompleteWorkOrder(ctx context.Context, actor audit.Actor, id i
 		}
 	}
 	if hasLaser {
-		_, hasText := w.CustomFields["laser_text"]
-		_, hasLogo := w.CustomFields["logo_file"]
-		if !hasText && !hasLogo {
-			return nil, apperr.Validation("LASER work order requires laser_text or logo_file in custom_fields")
+		text, _ := w.CustomFields["laser_text"].(string)
+		logo, _ := w.CustomFields["logo_file"].(string)
+		if strings.TrimSpace(text) == "" && !validLogoDataURI(logo) {
+			return nil, apperr.Validation("LASER work order requires laser_text or a valid logo_file image")
 		}
 	}
 	materialCost := decimal.Zero
@@ -764,7 +779,7 @@ func (s *Service) CompleteWorkOrder(ctx context.Context, actor audit.Actor, id i
 	if err := tx.Commit(); err != nil {
 		return nil, internal(err)
 	}
-	return s.GetWorkOrder(ctx, actor.TenantID, id)
+	return s.getWorkOrder(ctx, actor.TenantID, id)
 }
 
 /* ------------------------------------------------------------------ */
@@ -772,7 +787,7 @@ func (s *Service) CompleteWorkOrder(ctx context.Context, actor audit.Actor, id i
 /* ------------------------------------------------------------------ */
 
 // ShortageReport aggregates remaining demand and available stock.
-func (s *Service) ShortageReport(ctx context.Context, tenantID int64) ([]ShortageRowDTO, error) {
+func (s *Service) ShortageReport(ctx context.Context, tenantID int64, caps *authx.Capabilities) ([]ShortageRowDTO, error) {
 	demand, err := s.store.ListOpenDemand(ctx, tenantID)
 	if err != nil {
 		return nil, internal(err)
@@ -808,8 +823,12 @@ func (s *Service) ShortageReport(ctx context.Context, tenantID int64) ([]Shortag
 	if err != nil {
 		return nil, internal(err)
 	}
+	allowedWarehouses, restricted := scope.WarehouseIDs(caps, "manufacturing.work_order")
 	out := make([]ShortageRowDTO, 0, len(demand))
 	for _, row := range demand {
+		if restricted && !scope.Contains(allowedWarehouses, true, row.WarehouseID) {
+			continue
+		}
 		remaining := row.RequiredQty.Sub(row.IssuedQty)
 		if remaining.IsNegative() {
 			remaining = decimal.Zero
@@ -857,4 +876,107 @@ func mapPostingError(err error) error {
 		return appErr
 	}
 	return apperr.Conflict(err.Error())
+}
+
+// getWorkOrder loads a work order after a state change. Scope is checked by
+// the public read path and by issue/complete warehouse checks.
+func (s *Service) getWorkOrder(ctx context.Context, tenantID, id int64) (*WorkOrderDTO, error) {
+	w, err := s.store.GetWorkOrder(ctx, tenantID, id)
+	if err != nil {
+		return nil, internal(err)
+	}
+	if w == nil {
+		return nil, apperr.NotFound("work order not found")
+	}
+	out := toWorkOrderDTO(*w)
+	docs, err := s.store.ListProductionDocuments(ctx, tenantID, id)
+	if err != nil {
+		return nil, internal(err)
+	}
+	out.ProductionDocs = make([]ProductionDocDTO, 0, len(docs))
+	for _, doc := range docs {
+		out.ProductionDocs = append(out.ProductionDocs, ProductionDocDTO{
+			ID: idString(doc.ID), DocType: doc.DocType, DocTypeName: productionDocTypeName(doc.DocType),
+			DocNo: doc.DocNo, DocDate: doc.DocDate, TotalQty: dec.FormatQty(doc.TotalQty),
+		})
+	}
+	return &out, nil
+}
+
+// workOrderVisible applies warehouse data scope; a restricted user sees a work
+// order when at least one of its material lines belongs to an allowed warehouse.
+func workOrderVisible(caps *authx.Capabilities, w *WorkOrder) bool {
+	ids, restricted := scope.WarehouseIDs(caps, "manufacturing.work_order")
+	if !restricted {
+		return true
+	}
+	for _, material := range w.Materials {
+		if scope.Contains(ids, true, material.WarehouseID) {
+			return true
+		}
+	}
+	return false
+}
+
+// warehouseAllowed reports whether an action may touch a warehouse.
+func warehouseAllowed(caps *authx.Capabilities, warehouseID int64) bool {
+	ids, restricted := scope.WarehouseIDs(caps, "manufacturing.work_order")
+	return !restricted || scope.Contains(ids, true, warehouseID)
+}
+
+const maxLogoBytes = 1 << 20 // 1 MiB
+
+// validateCustomFields bounds the free-form work-order custom fields. Logo
+// images are carried as data URIs (no file service in M3) and must stay small.
+func validateCustomFields(fields map[string]any) error {
+	if fields == nil {
+		return nil
+	}
+	if raw, ok := fields["laser_text"]; ok {
+		text, isString := raw.(string)
+		if !isString {
+			return apperr.Validation("laser_text must be a string").WithField("custom_fields.laser_text", "string required")
+		}
+		if len([]rune(text)) > 200 {
+			return apperr.Validation("laser_text must be <= 200 characters").WithField("custom_fields.laser_text", "too long")
+		}
+	}
+	if raw, ok := fields["logo_file"]; ok {
+		logo, isString := raw.(string)
+		if !isString || !validLogoDataURI(logo) {
+			return apperr.Validation("logo_file must be a PNG/JPEG/WebP/GIF data URI up to 1 MiB").
+				WithField("custom_fields.logo_file", "invalid image data URI")
+		}
+	}
+	return nil
+}
+
+func validLogoDataURI(value string) bool {
+	const prefix = "data:image/"
+	if !strings.HasPrefix(value, prefix) {
+		return false
+	}
+	comma := strings.IndexByte(value, ',')
+	if comma <= len(prefix) {
+		return false
+	}
+	meta := value[len(prefix):comma]
+	parts := strings.Split(meta, ";")
+	if len(parts) != 2 || !strings.EqualFold(parts[1], "base64") {
+		return false
+	}
+	switch strings.ToLower(parts[0]) {
+	case "png", "jpeg", "jpg", "webp", "gif":
+	default:
+		return false
+	}
+	payload := value[comma+1:]
+	if len(payload) == 0 || len(payload) > maxLogoBytes*4/3+8 {
+		return false
+	}
+	data, err := base64.StdEncoding.DecodeString(payload)
+	if err != nil || len(data) == 0 || len(data) > maxLogoBytes {
+		return false
+	}
+	return true
 }

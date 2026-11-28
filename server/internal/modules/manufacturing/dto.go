@@ -310,3 +310,48 @@ func toWorkOrderDTO(w WorkOrder) WorkOrderDTO {
 		ReceiptDocID: optionalID(w.ReceiptDocID),
 	}
 }
+
+// BOMNodeDTO is one node in a multi-level BOM explosion.
+type BOMNodeDTO struct {
+	Level       int     `json:"level"`
+	ParentCode  string  `json:"parent_code"`
+	ProductID   string  `json:"product_id"`
+	ProductCode string  `json:"product_code"`
+	ProductName string  `json:"product_name"`
+	Spec        *string `json:"spec"`
+	SKUID       string  `json:"sku_id"`
+	UnitName    string  `json:"unit_name"`
+	BOMID       *string `json:"bom_id"`
+	BOMVersion  string  `json:"bom_version,omitempty"`
+	QtyPer      string  `json:"qty_per"`
+	ScrapRate   string  `json:"scrap_rate"`
+	RequiredQty string  `json:"required_qty"`
+	HasBOM      bool    `json:"has_bom"`
+}
+
+// BOMRequirementDTO is an aggregated leaf material requirement.
+type BOMRequirementDTO struct {
+	ProductID   string  `json:"product_id"`
+	ProductCode string  `json:"product_code"`
+	ProductName string  `json:"product_name"`
+	Spec        *string `json:"spec"`
+	SKUID       string  `json:"sku_id"`
+	UnitName    string  `json:"unit_name"`
+	RequiredQty string  `json:"required_qty"`
+	UnitCost    *string `json:"unit_cost,omitempty"`
+	Amount      *string `json:"amount,omitempty"`
+}
+
+// BOMExplosionDTO is the multi-level explosion result.
+type BOMExplosionDTO struct {
+	BOMID             string              `json:"bom_id"`
+	ProductID         string              `json:"product_id"`
+	Version           string              `json:"version"`
+	Quantity          string              `json:"quantity"`
+	BaseQty           string              `json:"base_qty"`
+	MaxDepth          int                 `json:"max_depth"`
+	Tree              []BOMNodeDTO        `json:"tree"`
+	Requirements      []BOMRequirementDTO `json:"requirements"`
+	TotalMaterialCost *string             `json:"total_material_cost,omitempty"`
+	Warnings          []string            `json:"warnings,omitempty"`
+}

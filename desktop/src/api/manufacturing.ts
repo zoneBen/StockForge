@@ -2,6 +2,7 @@ import { addQuery, requestData } from './client';
 import type {
   BomCost,
   BomDetail,
+  BomExplosion,
   BomInput,
   BomSummary,
   BomUsage,
@@ -98,6 +99,24 @@ export async function simulateBomCost(
   return requestData<BomCost>({
     method: 'GET',
     path: `${API_PREFIX}/bom/${encodeURIComponent(id)}/cost`,
+    query,
+  });
+}
+
+export async function explodeBom(
+  id: string,
+  params: { quantity?: number; maxDepth?: number } = {},
+): Promise<BomExplosion> {
+  const query: Record<string, string> = {};
+  if (params.quantity && params.quantity > 0) {
+    query.quantity = String(params.quantity);
+  }
+  if (params.maxDepth && params.maxDepth > 0) {
+    query.max_depth = String(params.maxDepth);
+  }
+  return requestData<BomExplosion>({
+    method: 'GET',
+    path: `${API_PREFIX}/bom/${encodeURIComponent(id)}/explode`,
     query,
   });
 }

@@ -4,7 +4,9 @@ Tauri 2 + Vue 3.5 + TypeScript + Vite 6 + Ant Design Vue 4 + Pinia + Vue Router.
 M1/M2-A/M2-B/M2-C are wired end to end (master data, documents, finance and the
 HTML → PDF print pipeline), M2-D adds the printing workspace, and M3-A adds the
 BOM / work-order workspace with cost simulation, material issue, operation
-reporting, completion receipts and shortage analysis.
+reporting, completion receipts and shortage analysis. The BOM cost drawer also
+shows a multi-level explosion, and work orders accept a small logo image
+(data URI, ≤1 MiB) for the laser step.
 
 ## Prerequisites
 

@@ -73,6 +73,7 @@ func TestManufacturingIntegration(t *testing.T) {
 		docIDs                                      []int64
 		workOrderIDs                                []int64
 		bomID                                       int64
+		extraBOMIDs                                 []int64
 	)
 	defer func() {
 		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -94,10 +95,13 @@ func TestManufacturingIntegration(t *testing.T) {
 			_, _ = db.ExecContext(cleanupCtx, `DELETE FROM mfg_work_order_operation WHERE work_order_id = ?`, woID)
 			_, _ = db.ExecContext(cleanupCtx, `DELETE FROM mfg_work_order WHERE id = ?`, woID)
 		}
-		if bomID != 0 {
-			_, _ = db.ExecContext(cleanupCtx, `DELETE FROM mfg_bom_line WHERE bom_id = ?`, bomID)
-			_, _ = db.ExecContext(cleanupCtx, `DELETE FROM mfg_bom_operation WHERE bom_id = ?`, bomID)
-			_, _ = db.ExecContext(cleanupCtx, `DELETE FROM mfg_bom WHERE id = ?`, bomID)
+		for _, id := range append([]int64{bomID}, extraBOMIDs...) {
+			if id == 0 {
+				continue
+			}
+			_, _ = db.ExecContext(cleanupCtx, `DELETE FROM mfg_bom_line WHERE bom_id = ?`, id)
+			_, _ = db.ExecContext(cleanupCtx, `DELETE FROM mfg_bom_operation WHERE bom_id = ?`, id)
+			_, _ = db.ExecContext(cleanupCtx, `DELETE FROM mfg_bom WHERE id = ?`, id)
 		}
 		for _, docID := range docIDs {
 			_, _ = db.ExecContext(cleanupCtx, `DELETE FROM inv_stock_ledger WHERE tenant_id = 1 AND document_id = ?`, docID)
@@ -245,7 +249,7 @@ func TestManufacturingIntegration(t *testing.T) {
 	if _, err := svc.ReleaseWorkOrder(ctx, identity.TenantID, woID); err != nil {
 		t.Fatalf("release: %v", err)
 	}
-	if _, err := svc.IssueMaterials(ctx, actor, woID, MaterialMovementInput{
+	if _, err := svc.IssueMaterials(ctx, actor, nil, woID, MaterialMovementInput{
 		WarehouseID: warehouseID,
 		Lines: []IssueLineInput{
 			{MaterialID: mustInt(t, order.Materials[0].ID), Quantity: decOf("11")},
@@ -264,7 +268,7 @@ func TestManufacturingIntegration(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("report laser: %v", err)
 	}
-	completed, err := svc.CompleteWorkOrder(ctx, actor, woID, CompletionInput{
+	completed, err := svc.CompleteWorkOrder(ctx, actor, nil, woID, CompletionInput{
 		Quantity: decOf("10"), WarehouseID: warehouseID,
 	})
 	if err != nil {
@@ -302,7 +306,82 @@ func TestManufacturingIntegration(t *testing.T) {
 	if _, err := svc.ReleaseWorkOrder(ctx, identity.TenantID, secondID); err != nil {
 		t.Fatalf("release second: %v", err)
 	}
-	shortage, err := svc.ShortageReport(ctx, identity.TenantID)
+	// Multi-level explosion: build a semi-finished BOM, then a finished BOM
+	// that consumes the semi product, and verify leaf aggregation.
+	semiID, _ := createProduct("MSEMI", "半成品组件", masterdata.ProductSemi, "0")
+	semiBOM, err := svc.CreateBOM(ctx, actor, BOMInput{
+		ProductID: semiID, Version: "V1", Name: "半成品 BOM", BaseQty: decOf("1"),
+		Lines: []BOMLineInput{
+			{ProductID: component1ID, QtyPer: decOf("2")},
+			{ProductID: component2ID, QtyPer: decOf("1")},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create semi BOM: %v", err)
+	}
+	extraBOMIDs = append(extraBOMIDs, mustInt(t, semiBOM.ID))
+	if _, err := svc.ActivateBOM(ctx, actor, mustInt(t, semiBOM.ID), semiBOM.VersionNo); err != nil {
+		t.Fatalf("activate semi BOM: %v", err)
+	}
+	topBOM, err := svc.CreateBOM(ctx, actor, BOMInput{
+		ProductID: finishedID, Version: "V2", Name: "多级 BOM", BaseQty: decOf("1"),
+		Lines: []BOMLineInput{{ProductID: semiID, QtyPer: decOf("3")}},
+	})
+	if err != nil {
+		t.Fatalf("create top BOM: %v", err)
+	}
+	extraBOMIDs = append(extraBOMIDs, mustInt(t, topBOM.ID))
+	if _, err := svc.ActivateBOM(ctx, actor, mustInt(t, topBOM.ID), topBOM.VersionNo); err != nil {
+		t.Fatalf("activate top BOM: %v", err)
+	}
+	explosion, err := svc.ExplodeBOM(ctx, identity.TenantID, capsWithCost(), mustInt(t, topBOM.ID), 10, 5)
+	if err != nil {
+		t.Fatalf("explode BOM: %v", err)
+	}
+	if len(explosion.Tree) != 3 {
+		t.Fatalf("explosion tree nodes = %d, want 3", len(explosion.Tree))
+	}
+	required := map[string]string{}
+	for _, row := range explosion.Requirements {
+		required[row.ProductCode] = row.RequiredQty
+	}
+	code1 := "C1" + suffix
+	code2 := "C2" + suffix
+	if required[code1] != "60.000000" || required[code2] != "30.000000" {
+		t.Fatalf("explosion requirements = %+v", required)
+	}
+	if explosion.TotalMaterialCost == nil {
+		t.Fatalf("explosion cost missing with bom.view_cost")
+	}
+
+	restricted := &authx.Capabilities{
+		UserID: 2, TenantID: identity.TenantID, DisplayName: "受限仓库",
+		DataScopes: map[string]authx.DataScope{
+			"manufacturing.work_order": {Type: "CUSTOM", WarehouseIDs: []string{"999"}},
+		},
+	}
+	restrictedList, err := svc.ListWorkOrders(ctx, identity.TenantID, restricted, WorkOrderListFilter{})
+	if err != nil || len(restrictedList) != 0 {
+		t.Fatalf("restricted work order list = %d, err=%v", len(restrictedList), err)
+	}
+	if _, err := svc.GetWorkOrder(ctx, identity.TenantID, restricted, secondID); err == nil {
+		t.Fatalf("restricted work order get should be hidden")
+	}
+	secondDetail, err := svc.GetWorkOrder(ctx, identity.TenantID, nil, secondID)
+	if err != nil {
+		t.Fatalf("get second work order: %v", err)
+	}
+	_, err = svc.IssueMaterials(ctx, actor, restricted, secondID, MaterialMovementInput{
+		WarehouseID: warehouseID,
+		Lines: []IssueLineInput{{
+			MaterialID: mustInt(t, secondDetail.Materials[0].ID), Quantity: decOf("0.1"),
+		}},
+	})
+	if err == nil {
+		t.Fatalf("restricted issue to out-of-scope warehouse should fail")
+	}
+
+	shortage, err := svc.ShortageReport(ctx, identity.TenantID, nil)
 	if err != nil {
 		t.Fatalf("shortage: %v", err)
 	}
@@ -327,3 +406,10 @@ func mustInt(t *testing.T, raw string) int64 {
 }
 
 func boolPtr(value bool) *bool { return &value }
+
+func capsWithCost() *authx.Capabilities {
+	return &authx.Capabilities{
+		UserID: 1, TenantID: identity.TenantID, DisplayName: "成本用户",
+		Permissions: []string{PermBOMViewCost},
+	}
+}

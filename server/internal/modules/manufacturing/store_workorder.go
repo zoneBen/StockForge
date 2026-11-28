@@ -18,9 +18,23 @@ import (
 /* ------------------------------------------------------------------ */
 
 // ListWorkOrders returns headers with product and partner names.
-func (s *Store) ListWorkOrders(ctx context.Context, tenantID int64, f WorkOrderListFilter) ([]WorkOrder, error) {
+func (s *Store) ListWorkOrders(ctx context.Context, tenantID int64, f WorkOrderListFilter, warehouseIDs []string, restricted bool) ([]WorkOrder, error) {
 	where := []string{"w.tenant_id = ?", "w.deleted_at IS NULL"}
 	args := []any{tenantID}
+	if restricted {
+		if len(warehouseIDs) == 0 {
+			where = append(where, "1 = 0")
+		} else {
+			placeholders := make([]string, 0, len(warehouseIDs))
+			for _, id := range warehouseIDs {
+				placeholders = append(placeholders, "?")
+				args = append(args, id)
+			}
+			where = append(where, `EXISTS (
+				SELECT 1 FROM mfg_work_order_material m
+				WHERE m.work_order_id = w.id AND m.warehouse_id IN (`+strings.Join(placeholders, ",")+`))`)
+		}
+	}
 	if f.Status != "" {
 		where = append(where, "w.status = ?")
 		args = append(args, f.Status)

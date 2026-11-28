@@ -385,6 +385,7 @@ func Register(api huma.API, svc *Service) {
 	})
 
 	registerWorkOrders(api, svc)
+	registerBOMExplode(api, svc)
 }
 
 func registerWorkOrders(api huma.API, svc *Service) {
@@ -404,7 +405,7 @@ func registerWorkOrders(api huma.API, svc *Service) {
 		if err != nil {
 			return nil, err
 		}
-		out, err := svc.ListWorkOrders(ctx, tenantID, filter)
+		out, err := svc.ListWorkOrders(ctx, tenantID, authx.CapabilitiesFrom(ctx), filter)
 		if err != nil {
 			return nil, err
 		}
@@ -450,7 +451,7 @@ func registerWorkOrders(api huma.API, svc *Service) {
 		if err != nil {
 			return nil, err
 		}
-		out, err := svc.GetWorkOrder(ctx, tenantID, id)
+		out, err := svc.GetWorkOrder(ctx, tenantID, authx.CapabilitiesFrom(ctx), id)
 		if err != nil {
 			return nil, err
 		}
@@ -569,7 +570,7 @@ func registerWorkOrders(api huma.API, svc *Service) {
 		if err != nil {
 			return nil, err
 		}
-		out, err := svc.IssueMaterials(ctx, actor, id, movement)
+		out, err := svc.IssueMaterials(ctx, actor, authx.CapabilitiesFrom(ctx), id, movement)
 		if err != nil {
 			return nil, err
 		}
@@ -599,7 +600,7 @@ func registerWorkOrders(api huma.API, svc *Service) {
 		if err != nil {
 			return nil, err
 		}
-		out, err := svc.ReturnMaterials(ctx, actor, id, movement)
+		out, err := svc.ReturnMaterials(ctx, actor, authx.CapabilitiesFrom(ctx), id, movement)
 		if err != nil {
 			return nil, err
 		}
@@ -659,7 +660,7 @@ func registerWorkOrders(api huma.API, svc *Service) {
 		if err != nil {
 			return nil, err
 		}
-		out, err := svc.CompleteWorkOrder(ctx, actor, id, completion)
+		out, err := svc.CompleteWorkOrder(ctx, actor, authx.CapabilitiesFrom(ctx), id, completion)
 		if err != nil {
 			return nil, err
 		}
@@ -678,7 +679,7 @@ func registerWorkOrders(api huma.API, svc *Service) {
 		if err := requirePerm(ctx, PermWOView); err != nil {
 			return nil, err
 		}
-		out, err := svc.ShortageReport(ctx, tenantID)
+		out, err := svc.ShortageReport(ctx, tenantID, authx.CapabilitiesFrom(ctx))
 		if err != nil {
 			return nil, err
 		}
@@ -996,4 +997,46 @@ func parseOptionalDateTime(raw string, field string) (*time.Time, error) {
 
 func fmtField(format string, index int) string {
 	return strings.Replace(format, "%d", strconv.Itoa(index), 1)
+}
+
+type bomExplodeRequest struct {
+	ID       string `path:"id" required:"true"`
+	Quantity string `query:"quantity"`
+	MaxDepth string `query:"max_depth" doc:"1-5, default 5"`
+}
+
+func registerBOMExplode(api huma.API, svc *Service) {
+	huma.Register(api, huma.Operation{
+		OperationID: "manufacturing.bom.explode", Method: http.MethodGet, Path: "/api/v1/bom/{id}/explode",
+		Summary: "Explode a multi-level BOM", Tags: []string{"manufacturing"},
+		Security: secured, Middlewares: huma.Middlewares{authx.RequireAuth()},
+	}, func(ctx context.Context, in *bomExplodeRequest) (*httpx.Item[BOMExplosionDTO], error) {
+		tenantID, err := tenantFrom(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := requirePerm(ctx, PermBOMView); err != nil {
+			return nil, err
+		}
+		id, err := parseID(in.ID, "id")
+		if err != nil {
+			return nil, err
+		}
+		quantity, err := parseOptionalInt(in.Quantity, "quantity")
+		if err != nil {
+			return nil, err
+		}
+		depth, err := parseOptionalInt(in.MaxDepth, "max_depth")
+		if err != nil {
+			return nil, err
+		}
+		if depth > 5 {
+			return nil, apperr.Validation("max_depth must be <= 5")
+		}
+		out, err := svc.ExplodeBOM(ctx, tenantID, authx.CapabilitiesFrom(ctx), id, quantity, int(depth))
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewItem(httpx.TraceFrom(ctx), *out), nil
+	})
 }

@@ -907,6 +907,48 @@ export interface BomCost {
   warnings?: string[];
 }
 
+export interface BomNode {
+  level: number;
+  parent_code: string;
+  product_id: string;
+  product_code: string;
+  product_name: string;
+  spec: string | null;
+  sku_id: string;
+  unit_name: string;
+  bom_id: string | null;
+  bom_version?: string;
+  qty_per: string;
+  scrap_rate: string;
+  required_qty: string;
+  has_bom: boolean;
+}
+
+export interface BomRequirement {
+  product_id: string;
+  product_code: string;
+  product_name: string;
+  spec: string | null;
+  sku_id: string;
+  unit_name: string;
+  required_qty: string;
+  unit_cost?: string;
+  amount?: string;
+}
+
+export interface BomExplosion {
+  bom_id: string;
+  product_id: string;
+  version: string;
+  quantity: string;
+  base_qty: string;
+  max_depth: number;
+  tree: BomNode[];
+  requirements: BomRequirement[];
+  total_material_cost?: string;
+  warnings?: string[];
+}
+
 export interface BomUsage {
   bom_id: string;
   product_id: string;

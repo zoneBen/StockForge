@@ -262,6 +262,7 @@ Implemented endpoints:
 | POST | `/api/v1/bom/{id}/activate` / `/deactivate` | `manufacturing.bom.activate` |
 | GET | `/api/v1/bom/{id}/cost?quantity=&basis=` | `manufacturing.bom.view_cost` |
 | GET | `/api/v1/bom/usage?component_id=` | `manufacturing.bom.view` |
+| GET | `/api/v1/bom/{id}/explode?quantity=&max_depth=` | `manufacturing.bom.view` (costs need `.view_cost`) |
 | GET, POST | `/api/v1/work-orders?status=&product_id=&q=` | `manufacturing.work_order.view` / `.create` |
 | GET, PUT, DELETE | `/api/v1/work-orders/{id}` | `.view` / `.edit` |
 | POST | `/api/v1/work-orders/{id}/release` / `/start` / `/close` | `.release` / `.issue` / `.close` |
@@ -457,7 +458,9 @@ Covered without MySQL:
   prefixes/permissions, purchase-receipt field projection
 - `internal/modules/manufacturing` — required quantity with scrap and base
   output, operation cost modes (TIME/PIECE/FIXED), state-machine action matrix,
-  snapshot/costing integration with real MySQL
+  multi-level BOM explosion (≤5 levels, cycle-safe), logo data-URI validation
+  (PNG/JPEG/WebP/GIF ≤1 MiB), warehouse data scope on work-order list/detail/
+  issue/complete/shortage, snapshot/costing integration with real MySQL
 - `internal/modules/finance` — allocation totals/bill open-debt validation,
   payment state machine (double approve/void = 409 `INVALID_STATE`), aging
   bucket boundaries (30/60/90), amount/account-type validation, input
