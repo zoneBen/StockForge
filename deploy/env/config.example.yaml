@@ -45,10 +45,10 @@ idgen:
   node: 1
 
 app:
-  server_version: "1.0.3"
+  server_version: "1.1.0"
   min_client_versions:
-    desktop: "1.0.3"
-    mobile: "1.0.3"
+    desktop: "1.1.0"
+    mobile: "1.1.0"
 
 print:
   # 留空时自动发现本机 Chrome/Edge。
