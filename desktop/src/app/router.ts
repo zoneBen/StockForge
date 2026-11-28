@@ -29,6 +29,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '工作台' },
       },
       {
+        path: 'todos',
+        name: 'todos',
+        component: () => import('@/features/dashboard/TodosPage.vue'),
+        meta: { title: '待办中心', permission: 'reporting.dashboard.view' },
+      },
+      {
         path: 'documents',
         name: 'documents',
         component: () => import('@/features/documents/DocumentListPage.vue'),

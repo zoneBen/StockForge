@@ -21,6 +21,9 @@ import type {
   Capabilities,
   Category,
   CreateCategoryInput,
+  DashboardSummary,
+  DashboardTodos,
+  DashboardTrends,
   CreateUnitInput,
   DocumentDetail,
   DocumentInput,
@@ -488,6 +491,46 @@ export async function searchProducts(params: {
 /* ------------------------------------------------------------------ */
 /* Inventory                                                          */
 /* ------------------------------------------------------------------ */
+
+export interface DashboardQuery {
+  from?: string;
+  to?: string;
+}
+
+export async function getDashboardSummary(
+  params: DashboardQuery = {},
+): Promise<DashboardSummary> {
+  const query: Record<string, string> = {};
+  addQuery(query, 'from', params.from);
+  addQuery(query, 'to', params.to);
+  return requestData<DashboardSummary>({
+    method: 'GET',
+    path: `${API_PREFIX}/dashboard/summary`,
+    query,
+  });
+}
+
+export async function getDashboardTrends(
+  params: { days?: number; to?: string } = {},
+): Promise<DashboardTrends> {
+  const query: Record<string, string> = {};
+  if (params.days !== undefined) {
+    query.days = String(params.days);
+  }
+  addQuery(query, 'to', params.to);
+  return requestData<DashboardTrends>({
+    method: 'GET',
+    path: `${API_PREFIX}/dashboard/trends`,
+    query,
+  });
+}
+
+export async function getDashboardTodos(): Promise<DashboardTodos> {
+  return requestData<DashboardTodos>({
+    method: 'GET',
+    path: `${API_PREFIX}/dashboard/todos`,
+  });
+}
 
 export async function listStock(
   params: StockListParams = {},

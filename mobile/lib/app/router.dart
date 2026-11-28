@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../core/auth/session_controller.dart';
 import '../features/auth/login_page.dart';
 import '../features/dashboard/dashboard_page.dart';
+import '../features/dashboard/todos_page.dart';
 import '../features/documents/document_editor_page.dart';
 import '../features/documents/documents_hub_page.dart';
 import '../features/documents/documents_list_page.dart';
@@ -58,6 +59,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/',
             name: 'dashboard',
             builder: (context, state) => const DashboardPage(),
+          ),
+          GoRoute(
+            path: '/todos',
+            name: 'todos',
+            builder: (context, state) => const TodosPage(),
           ),
           GoRoute(
             path: '/documents',

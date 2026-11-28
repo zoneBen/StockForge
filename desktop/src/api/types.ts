@@ -1183,3 +1183,95 @@ export interface SystemInfo {
   arch: string;
   debug: boolean;
 }
+
+/* Dashboard (M4-B) -------------------------------------------------------- */
+
+export interface DashboardPeriod {
+  from: string;
+  to: string;
+}
+
+export interface DashboardSalesSummary {
+  amount: string;
+  doc_count: number;
+  retail_amount: string;
+  retail_count: number;
+  return_amount: string;
+  debt_amount: string;
+}
+
+export interface DashboardPurchaseSummary {
+  amount: string;
+  doc_count: number;
+  return_amount: string;
+}
+
+export interface DashboardBalanceSummary {
+  open_amount: string;
+  open_count: number;
+  overdue_amount: string;
+  overdue_count: number;
+}
+
+export interface DashboardStockSummary {
+  sku_count: number;
+  low_stock_count: number;
+  /** Null when the caller lacks inventory.stock.view_cost. */
+  stock_value: string | null;
+}
+
+export interface DashboardManufacturingSummary {
+  open_count: number;
+  in_progress_count: number;
+  overdue_count: number;
+  completed_in_period: number;
+}
+
+export interface DashboardCashSummary {
+  balance: string;
+}
+
+export interface DashboardSummary {
+  period: DashboardPeriod;
+  sales: DashboardSalesSummary | null;
+  purchases: DashboardPurchaseSummary | null;
+  receivables: DashboardBalanceSummary | null;
+  payables: DashboardBalanceSummary | null;
+  stock: DashboardStockSummary | null;
+  manufacturing: DashboardManufacturingSummary | null;
+  cash: DashboardCashSummary | null;
+  generated_at: string;
+}
+
+export interface DashboardTrendPoint {
+  date: string;
+  value: string;
+}
+
+export interface DashboardTrendSeries {
+  code: string;
+  label: string;
+  total: string;
+  points: DashboardTrendPoint[];
+}
+
+export interface DashboardTrends {
+  period: DashboardPeriod;
+  series: DashboardTrendSeries[];
+  generated_at: string;
+}
+
+export interface DashboardTodo {
+  code: string;
+  title: string;
+  detail: string;
+  count: number;
+  amount: string | null;
+  severity: 'info' | 'warning' | 'danger' | string;
+  link: string;
+}
+
+export interface DashboardTodos {
+  items: DashboardTodo[];
+  generated_at: string;
+}

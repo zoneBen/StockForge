@@ -283,6 +283,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dashboard/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Period KPIs (sections are null without the matching permission) */
+        get: operations["dashboard.summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/todos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Todo center categories (permission-gated) */
+        get: operations["dashboard.todos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/trends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Daily sales/retail/purchase trend series */
+        get: operations["dashboard.trends"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents": {
         parameters: {
             query?: never;
@@ -1328,6 +1379,14 @@ export interface components {
             /** Format: int64 */
             version_no: number;
         };
+        BalanceSummary: {
+            open_amount: string;
+            /** Format: int64 */
+            open_count: number;
+            overdue_amount: string;
+            /** Format: int64 */
+            overdue_count: number;
+        };
         BatchRenderDTO: {
             content_type: string;
             /** Format: int64 */
@@ -1477,6 +1536,9 @@ export interface components {
             display_name: string;
             id: string;
             roles: string[] | null;
+        };
+        CashSummary: {
+            balance: string;
         };
         CategoryDTO: {
             id: string;
@@ -1846,8 +1908,20 @@ export interface components {
             data: components["schemas"]["RetailDailyCloseDTO"];
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeSummaryDTO: {
+            data: components["schemas"]["SummaryDTO"];
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeTemplateDTO: {
             data: components["schemas"]["TemplateDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeTodosDTO: {
+            data: components["schemas"]["TodosDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeTrendsDTO: {
+            data: components["schemas"]["TrendsDTO"];
             meta: components["schemas"]["Meta"];
         };
         EnvelopeUnitDTO: {
@@ -2032,6 +2106,16 @@ export interface components {
             token_type: string;
             user: components["schemas"]["UserSummary"];
         };
+        ManufacturingSummary: {
+            /** Format: int64 */
+            completed_in_period: number;
+            /** Format: int64 */
+            in_progress_count: number;
+            /** Format: int64 */
+            open_count: number;
+            /** Format: int64 */
+            overdue_count: number;
+        };
         Margin: {
             /** Format: double */
             bottom: number;
@@ -2184,6 +2268,10 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        PeriodDTO: {
+            from: string;
+            to: string;
+        };
         PreviewDTO: {
             content_type: string;
             file_name: string;
@@ -2265,6 +2353,12 @@ export interface components {
             id: string;
             total_qty: string;
         };
+        PurchaseSummary: {
+            amount: string;
+            /** Format: int64 */
+            doc_count: number;
+            return_amount: string;
+        };
         RefreshRequestBody: {
             device_id?: string;
             device_name?: string;
@@ -2333,6 +2427,16 @@ export interface components {
             scrap_rate: string;
             version: string;
         };
+        SalesSummary: {
+            amount: string;
+            debt_amount: string;
+            /** Format: int64 */
+            doc_count: number;
+            retail_amount: string;
+            /** Format: int64 */
+            retail_count: number;
+            return_amount: string;
+        };
         ShortageRowDTO: {
             available_qty: string;
             issued_qty: string;
@@ -2368,6 +2472,24 @@ export interface components {
             warehouse_code: string;
             warehouse_id: string;
             warehouse_name: string;
+        };
+        StockSummary: {
+            /** Format: int64 */
+            low_stock_count: number;
+            /** Format: int64 */
+            sku_count: number;
+            stock_value: string | null;
+        };
+        SummaryDTO: {
+            cash: components["schemas"]["CashSummary"];
+            generated_at: string;
+            manufacturing: components["schemas"]["ManufacturingSummary"];
+            payables: components["schemas"]["BalanceSummary"];
+            period: components["schemas"]["PeriodDTO"];
+            purchases: components["schemas"]["PurchaseSummary"];
+            receivables: components["schemas"]["BalanceSummary"];
+            sales: components["schemas"]["SalesSummary"];
+            stock: components["schemas"]["StockSummary"];
         };
         TemplateDTO: {
             code: string;
@@ -2426,6 +2548,35 @@ export interface components {
             font_size: number;
             /** Format: double */
             line_height: number;
+        };
+        TodoItem: {
+            amount: string | null;
+            code: string;
+            /** Format: int64 */
+            count: number;
+            detail: string;
+            link: string;
+            severity: string;
+            title: string;
+        };
+        TodosDTO: {
+            generated_at: string;
+            items: components["schemas"]["TodoItem"][] | null;
+        };
+        TrendPoint: {
+            date: string;
+            value: string;
+        };
+        TrendSeries: {
+            code: string;
+            label: string;
+            points: components["schemas"]["TrendPoint"][] | null;
+            total: string;
+        };
+        TrendsDTO: {
+            generated_at: string;
+            period: components["schemas"]["PeriodDTO"];
+            series: components["schemas"]["TrendSeries"][] | null;
         };
         UnitConversionBody: {
             ratio_to_base: string;
@@ -3317,6 +3468,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeCategoryDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "dashboard.summary": {
+        parameters: {
+            query?: {
+                /** @description Start date YYYY-MM-DD (default: first day of the current month) */
+                from?: string;
+                /** @description End date YYYY-MM-DD (default: today) */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeSummaryDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "dashboard.todos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeTodosDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "dashboard.trends": {
+        parameters: {
+            query?: {
+                /** @description Number of days, 7-90 (default 14) */
+                days?: string;
+                /** @description End date YYYY-MM-DD (default: today) */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeTrendsDTO"];
                 };
             };
             /** @description Error */

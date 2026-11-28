@@ -101,17 +101,19 @@ class AppScaffold extends ConsumerWidget {
     final showBack =
         location.startsWith('/documents/') ||
         location.startsWith('/retail/') ||
+        location.startsWith('/todos') ||
         _isFinanceDetail(location) ||
         _isManufacturingDetail(location);
     final documentCode = _documentCodeFor(location);
     final documentSpec = DocumentTypes.tryOf(documentCode);
-    final title =
-        documentSpec?.label ??
-        _productionDocumentTitle(location) ??
-        _manufacturingTitleFor(location) ??
-        _retailTitleFor(location) ??
-        _financeTitleFor(location) ??
-        (items.isEmpty ? 'StockForge' : items[index].label);
+    final title = location.startsWith('/todos')
+        ? '待办中心'
+        : documentSpec?.label ??
+              _productionDocumentTitle(location) ??
+              _manufacturingTitleFor(location) ??
+              _retailTitleFor(location) ??
+              _financeTitleFor(location) ??
+              (items.isEmpty ? 'StockForge' : items[index].label);
 
     return Scaffold(
       appBar: AppBar(
@@ -129,6 +131,8 @@ class AppScaffold extends ConsumerWidget {
                     context.go('/manufacturing/work-orders');
                   } else if (location.startsWith('/retail/')) {
                     context.go('/retail');
+                  } else if (location.startsWith('/todos')) {
+                    context.go('/');
                   } else {
                     context.go('/documents');
                   }

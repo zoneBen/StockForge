@@ -153,6 +153,11 @@ func Seed(ctx context.Context, db *sql.DB, ids *idgen.Generator, logger *slog.Lo
 		"manufacturing.work_order.view",
 		"manufacturing.work_order.issue",
 		"manufacturing.work_order.complete",
+		// M4-B: the workbench shows stock alerts, work-order deadlines and
+		// document queues. Money sections stay null without reporting.sales/
+		// purchase/finance permissions.
+		"reporting.dashboard.view",
+		"reporting.stock.view",
 	}
 	for _, code := range warehousePermissions {
 		if _, err := tx.ExecContext(ctx, `

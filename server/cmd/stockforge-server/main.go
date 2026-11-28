@@ -23,6 +23,7 @@ import (
 	"stockforge/server/internal/core/logging"
 	"stockforge/server/internal/demo"
 	"stockforge/server/internal/meta"
+	"stockforge/server/internal/modules/dashboard"
 	"stockforge/server/internal/modules/finance"
 	"stockforge/server/internal/modules/identity"
 	"stockforge/server/internal/modules/inventory"
@@ -219,6 +220,7 @@ func run(args []string) error {
 		JWT:               jwt,
 		CapabilityLoader:  identityService,
 		Identity:          identityService,
+		Dashboard:         dashboard.NewService(dashboard.NewStore(db)),
 		MasterData:        masterDataService,
 		Inventory:         inventoryService,
 		Purchasing:        purchasingService,

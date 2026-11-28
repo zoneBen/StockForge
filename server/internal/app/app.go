@@ -21,6 +21,7 @@ import (
 	"stockforge/server/internal/core/logging"
 	"stockforge/server/internal/core/policy"
 	"stockforge/server/internal/meta"
+	"stockforge/server/internal/modules/dashboard"
 	"stockforge/server/internal/modules/finance"
 	"stockforge/server/internal/modules/identity"
 	"stockforge/server/internal/modules/inventory"
@@ -39,6 +40,7 @@ type Options struct {
 	JWT               *authx.JWTManager
 	CapabilityLoader  authx.CapabilityLoader
 	Identity          *identity.Service
+	Dashboard         *dashboard.Service
 	MasterData        *masterdata.Service
 	Inventory         *inventory.Service
 	Purchasing        *purchasing.Service
@@ -131,6 +133,7 @@ func Build(opts Options) *App {
 		Projector:         policy.New(),
 	})
 	identity.Register(api, opts.Identity)
+	dashboard.Register(api, opts.Dashboard)
 	masterdata.Register(api, opts.MasterData)
 	inventory.Register(api, opts.Inventory)
 	purchasing.Register(api, opts.Purchasing)

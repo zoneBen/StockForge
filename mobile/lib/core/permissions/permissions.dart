@@ -111,6 +111,9 @@ abstract final class Perm {
 
   static const String financeARAPView = 'finance.ar_ap.view';
 
+  // M4-B dashboard / todo center.
+  static const String reportingDashboardView = 'reporting.dashboard.view';
+
   static const List<String> financeView = <String>[
     financeAccountView,
     financePaymentView,

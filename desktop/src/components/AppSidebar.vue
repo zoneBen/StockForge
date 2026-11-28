@@ -30,7 +30,15 @@ const emit = defineEmits<{
 const navSections: NavSection[] = [
   {
     label: '总览',
-    items: [{ label: '工作台', path: '/dashboard', code: '01' }],
+    items: [
+      { label: '经营看板', path: '/dashboard', code: '01' },
+      {
+        label: '待办中心',
+        path: '/todos',
+        code: '26',
+        permission: 'reporting.dashboard.view',
+      },
+    ],
   },
   {
     label: '采购',

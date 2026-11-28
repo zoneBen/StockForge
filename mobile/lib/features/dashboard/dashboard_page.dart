@@ -7,6 +7,7 @@ import '../../core/auth/session_controller.dart';
 import '../../core/permissions/permissions.dart';
 import '../../data/models/document_spec.dart';
 import '../documents/document_type_ui.dart';
+import 'business_snapshot.dart';
 
 class DashboardPage extends ConsumerWidget {
   const DashboardPage({super.key});
@@ -39,6 +40,10 @@ class DashboardPage extends ConsumerWidget {
           scheme: scheme,
           theme: theme,
         ),
+        if (session.can(Perm.reportingDashboardView)) ...[
+          const SizedBox(height: 22),
+          const BusinessSnapshot(),
+        ],
         const SizedBox(height: 22),
         _SectionTitle(title: '快捷入口', caption: 'M2 移动端'),
         const SizedBox(height: 12),
