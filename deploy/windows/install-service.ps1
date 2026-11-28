@@ -89,7 +89,8 @@ log-error=$($LogDir.Replace('\', '/'))/mysql-error.log
 "@
 Set-Content -Path $MysqlIni -Value $mysqlIniText -Encoding UTF8
 
-if (-not (Test-Path (Join-Path $MysqlData 'mysql'))) {
+$dataInitialized = Test-Path (Join-Path $MysqlData 'mysql')
+if (-not $dataInitialized) {
     Write-Step '初始化内嵌 MySQL 数据目录（首次安装）'
     & $Mysqld "--defaults-file=$MysqlIni" --initialize-insecure --console
     if ($LASTEXITCODE -ne 0) { throw "MySQL 初始化失败（exit $LASTEXITCODE）" }
@@ -133,7 +134,7 @@ FLUSH PRIVILEGES;
     if ($LASTEXITCODE -ne 0) { throw "创建数据库失败（exit $LASTEXITCODE）" }
 }
 
-if (-not $upgrade -or -not $jwtSecret -or -not $dbPassword) {
+if (-not $upgrade -or -not $jwtSecret -or -not $dbPassword -or -not $dataInitialized) {
     if (-not $jwtSecret) { $jwtSecret = New-Secret 64 }
     if (-not $dbPassword) { $dbPassword = New-Secret 28 }
     $dataRoot = $DataDir.Replace('\', '/')
