@@ -29,7 +29,7 @@ export interface SeriesStyle {
 }
 
 export const SERIES_STYLES: Record<string, SeriesStyle> = {
-  SALES: { color: '#e4572e' },
+  SALES: { color: '#2b5a9c' },
   RETAIL: { color: '#c9a227' },
   PURCHASES: { color: '#2f6f6a', dash: '5 4' },
 };

@@ -2,15 +2,15 @@ import 'package:flutter/material.dart';
 
 /// StockForge design tokens.
 abstract final class ForgeColors {
-  static const Color forgeOrange = Color(0xFFE4572E);
-  static const Color forgeOrangeSoft = Color(0xFFFF8A65);
-  static const Color steel = Color(0xFF2F3A45);
-  static const Color paper = Color(0xFFF7F3EA);
-  static const Color flowBlue = Color(0xFF1A5FB4);
-  static const Color ink = Color(0xFF172026);
-  static const Color mutedInk = Color(0xFF5C6773);
-  static const Color mist = Color(0xFFDCE3EA);
-  static const Color line = Color(0xFFD9D2C7);
+  static const Color forgeOrange = Color(0xFF2B5A9C);
+  static const Color forgeOrangeSoft = Color(0xFF5B8DEF);
+  static const Color steel = Color(0xFF24405F);
+  static const Color paper = Color(0xFFF5F7FA);
+  static const Color flowBlue = Color(0xFF2B5A9C);
+  static const Color ink = Color(0xFF333333);
+  static const Color mutedInk = Color(0xFF666666);
+  static const Color mist = Color(0xFFE8F0FA);
+  static const Color line = Color(0xFFE8E8E8);
 }
 
 ThemeData stockForgeLightTheme() {
@@ -21,25 +21,25 @@ ThemeData stockForgeLightTheme() {
   final scheme = base.copyWith(
     primary: ForgeColors.forgeOrange,
     onPrimary: Colors.white,
-    primaryContainer: const Color(0xFFFFE0D6),
-    onPrimaryContainer: const Color(0xFF4A1205),
+    primaryContainer: const Color(0xFFD6E4F5),
+    onPrimaryContainer: const Color(0xFF1F4478),
     secondary: ForgeColors.steel,
     onSecondary: Colors.white,
     secondaryContainer: ForgeColors.mist,
     onSecondaryContainer: ForgeColors.steel,
     tertiary: ForgeColors.flowBlue,
     onTertiary: Colors.white,
-    tertiaryContainer: const Color(0xFFD7E5FF),
-    onTertiaryContainer: const Color(0xFF0A2B57),
+    tertiaryContainer: const Color(0xFFE8F0FA),
+    onTertiaryContainer: const Color(0xFF1F4478),
     surface: ForgeColors.paper,
     onSurface: ForgeColors.ink,
-    surfaceContainerLowest: const Color(0xFFFFFDF8),
-    surfaceContainerLow: const Color(0xFFFCF8F0),
-    surfaceContainer: const Color(0xFFF2EDE3),
-    surfaceContainerHigh: const Color(0xFFECE6DB),
-    outline: const Color(0xFFB5AEA2),
+    surfaceContainerLowest: const Color(0xFFFFFFFF),
+    surfaceContainerLow: const Color(0xFFFFFFFF),
+    surfaceContainer: const Color(0xFFF7F9FC),
+    surfaceContainerHigh: const Color(0xFFF0F2F5),
+    outline: const Color(0xFFAAAAAA),
     outlineVariant: ForgeColors.line,
-    error: const Color(0xFFB3261E),
+    error: const Color(0xFFC24B4B),
     onError: Colors.white,
   );
   return _buildTheme(scheme, dark: false);
@@ -55,9 +55,9 @@ ThemeData stockForgeDarkTheme() {
     onPrimary: const Color(0xFF3A0D00),
     primaryContainer: const Color(0xFF6A230F),
     onPrimaryContainer: const Color(0xFFFFDBCF),
-    secondary: const Color(0xFFC3CDD7),
+    secondary: const Color(0xFFB8C7D9),
     onSecondary: ForgeColors.steel,
-    tertiary: const Color(0xFF9CC7FF),
+    tertiary: const Color(0xFF8FB3E0),
     onTertiary: const Color(0xFF002F62),
     surface: const Color(0xFF141B22),
     onSurface: const Color(0xFFE9E3D8),
@@ -75,7 +75,7 @@ ThemeData _buildTheme(ColorScheme scheme, {required bool dark}) {
   final scaffold = dark ? const Color(0xFF141B22) : ForgeColors.paper;
   final cardColor = scheme.surfaceContainerLowest;
   final border = OutlineInputBorder(
-    borderRadius: BorderRadius.circular(14),
+    borderRadius: BorderRadius.circular(6),
     borderSide: BorderSide(color: scheme.outlineVariant),
   );
   return ThemeData(
@@ -132,7 +132,7 @@ ThemeData _buildTheme(ColorScheme scheme, {required bool dark}) {
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(8),
         side: BorderSide(color: scheme.outlineVariant),
       ),
     ),
@@ -156,7 +156,7 @@ ThemeData _buildTheme(ColorScheme scheme, {required bool dark}) {
         backgroundColor: scheme.primary,
         foregroundColor: scheme.onPrimary,
         textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
@@ -164,7 +164,7 @@ ThemeData _buildTheme(ColorScheme scheme, {required bool dark}) {
         minimumSize: const Size(44, 44),
         foregroundColor: scheme.onSurface,
         side: BorderSide(color: scheme.outlineVariant),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
       ),
     ),
     dividerTheme: DividerThemeData(
@@ -176,7 +176,7 @@ ThemeData _buildTheme(ColorScheme scheme, {required bool dark}) {
       behavior: SnackBarBehavior.floating,
       backgroundColor: scheme.inverseSurface,
       contentTextStyle: TextStyle(color: scheme.onInverseSurface),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: cardColor,

@@ -503,8 +503,8 @@ function documentRoute(bill: ArApBill): {
 }
 
 .summary-card--accent {
-  border-color: rgba(228, 87, 46, 0.28);
-  background: linear-gradient(140deg, rgba(228, 87, 46, 0.08), var(--surface) 60%);
+  border-color: rgba(43, 90, 156, 0.28);
+  background: linear-gradient(140deg, rgba(43, 90, 156, 0.08), var(--surface) 60%);
 }
 
 .doc-link {

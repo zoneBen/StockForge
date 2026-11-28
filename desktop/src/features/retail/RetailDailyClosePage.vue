@@ -346,9 +346,9 @@ function resetFilters(): void {
 }
 
 .close-card--cash {
-  border-color: rgba(228, 87, 46, 0.26);
+  border-color: rgba(43, 90, 156, 0.26);
   background:
-    linear-gradient(140deg, rgba(228, 87, 46, 0.1), transparent 62%),
+    linear-gradient(140deg, rgba(43, 90, 156, 0.1), transparent 62%),
     var(--surface);
 }
 

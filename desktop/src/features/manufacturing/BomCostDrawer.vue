@@ -182,7 +182,7 @@ async function explode(): Promise<void> {
       </p>
 
       <div class="form-section-title">
-        <span>MULTI-LEVEL EXPLOSION</span>
+        <span>多级展开</span>
         <span v-if="explosion" class="muted-cell">最多 {{ explosion.max_depth }} 层</span>
       </div>
       <p v-if="explodeError" class="form-error">{{ explodeError }}</p>
@@ -281,7 +281,7 @@ async function explode(): Promise<void> {
 }
 
 .cost-card--accent {
-  border-color: rgba(228, 87, 46, 0.3);
+  border-color: rgba(43, 90, 156, 0.3);
   background: var(--forge-orange-wash);
 }
 

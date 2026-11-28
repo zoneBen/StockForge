@@ -45,7 +45,7 @@ class DashboardPage extends ConsumerWidget {
           const BusinessSnapshot(),
         ],
         const SizedBox(height: 22),
-        _SectionTitle(title: '快捷入口', caption: 'M2 移动端'),
+        _SectionTitle(title: '快捷入口', caption: '移动端'),
         const SizedBox(height: 12),
         GridView.count(
           crossAxisCount: 2,
@@ -264,7 +264,7 @@ class _HeroCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: const Text(
-                        'M2 移动端',
+                        '移动端',
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: 11,

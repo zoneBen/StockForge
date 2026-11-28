@@ -23,7 +23,7 @@ const scanMessage = ref<string | null>(null);
 const displayError = computed(() => localError.value ?? session.error);
 const isSubmitting = computed(() => session.submitting);
 const runtimeLabel = computed(() =>
-  isTauriRuntime() ? 'Tauri secure runtime' : 'Browser dev fallback',
+  isTauriRuntime() ? '安全桌面客户端' : '浏览器调试模式',
 );
 const redirectTarget = computed(() => {
   const redirect = route.query.redirect;
@@ -136,7 +136,7 @@ async function submit(): Promise<void> {
       <div class="manifesto-foot">
         <span class="live-dot" />
         <span>{{ runtimeLabel }}</span>
-        <span class="manifesto-foot__version">Tauri 2 · Vue 3.5 · Rust</span>
+        <span class="manifesto-foot__version">桌面客户端 · v1.3.4</span>
       </div>
     </section>
 
@@ -232,7 +232,7 @@ async function submit(): Promise<void> {
 
         <div class="login-meta">
           <div>
-            <span class="tag">API</span>
+            <span class="tag">接口</span>
             <span>{{ serverUrl || t('login.waitingConfig') }}</span>
           </div>
           <p>
@@ -263,8 +263,10 @@ async function submit(): Promise<void> {
   overflow: hidden;
   padding: clamp(30px, 4vw, 58px);
   background:
-    radial-gradient(circle at 85% 8%, rgba(228, 87, 46, 0.3), transparent 25rem),
-    linear-gradient(145deg, #25313b 0%, #202931 55%, #171f26 100%);
+    radial-gradient(circle at 22% 16%, rgba(43, 90, 156, 0.5), transparent 28rem),
+    linear-gradient(145deg, #1b324c 0%, #24405f 55%, #172a40 100%);
+  background-size: 160% 160%, 100% 100%;
+  animation: login-flow 18s ease-in-out infinite alternate;
   color: var(--ink-inverse);
 }
 
@@ -277,8 +279,8 @@ async function submit(): Promise<void> {
   background: linear-gradient(
     180deg,
     transparent,
-    rgba(247, 243, 234, 0.16) 20%,
-    rgba(247, 243, 234, 0.04) 75%,
+    rgba(255, 255, 255, 0.22) 20%,
+    rgba(255, 255, 255, 0.05) 75%,
     transparent
   );
   content: '';
@@ -290,13 +292,22 @@ async function submit(): Promise<void> {
   bottom: -9rem;
   width: 30rem;
   height: 30rem;
-  border: 1px solid rgba(228, 87, 46, 0.32);
+  border: 1px solid rgba(120, 170, 225, 0.35);
   border-radius: 50%;
   box-shadow:
-    0 0 0 4rem rgba(228, 87, 46, 0.04),
-    0 0 0 9rem rgba(228, 87, 46, 0.025);
+    0 0 0 4rem rgba(120, 170, 225, 0.06),
+    0 0 0 9rem rgba(120, 170, 225, 0.035);
   content: '';
   pointer-events: none;
+}
+
+@keyframes login-flow {
+  from {
+    background-position: 0 0, 0 0;
+  }
+  to {
+    background-position: 100% 100%, 0 0;
+  }
 }
 
 .manifesto-top {
@@ -416,7 +427,7 @@ async function submit(): Promise<void> {
   height: 5px;
   border-radius: 50%;
   background: var(--forge-orange);
-  box-shadow: 0 0 0 3px rgba(228, 87, 46, 0.14);
+  box-shadow: 0 0 0 3px rgba(43, 90, 156, 0.16);
 }
 
 .manifesto-foot__version {

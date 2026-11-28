@@ -63,7 +63,6 @@ onUnmounted(() => {
     >
       <header class="drawer-head">
         <div>
-          <p class="eyebrow">{{ eyebrow }}</p>
           <h2>{{ title }}</h2>
         </div>
         <button

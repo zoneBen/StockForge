@@ -134,7 +134,7 @@
 }
 .kpi.is-muted {
   --kpi-accent: var(--line-strong);
-  background: var(--surface-soft, #f7f3ea);
+  background: var(--surface-soft, #f5f7fa);
 }
 
 .kpi__head {
@@ -191,7 +191,7 @@
   padding: 22px 22px 16px;
   border-radius: var(--radius-xl);
   background:
-    radial-gradient(circle at 82% 0%, rgba(228, 87, 46, 0.22), transparent 22rem),
+    radial-gradient(circle at 82% 0%, rgba(43, 90, 156, 0.22), transparent 22rem),
     linear-gradient(150deg, #24313b 0%, #1d262e 68%, #182027 100%);
   color: var(--ink-inverse);
   box-shadow: var(--shadow-lg);

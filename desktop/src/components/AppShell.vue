@@ -12,6 +12,7 @@ const session = useSessionStore();
 const capabilities = useCapabilitiesStore();
 
 const menuOpen = ref(false);
+const sidebarCollapsed = ref(false);
 const loggingOut = ref(false);
 
 const pageTitle = computed(() => {
@@ -54,7 +55,7 @@ async function retryCapabilities(): Promise<void> {
 </script>
 
 <template>
-  <div class="shell">
+  <div class="shell" :class="{ 'is-collapsed': sidebarCollapsed }">
     <button
       v-if="menuOpen"
       class="shell-scrim"
@@ -63,7 +64,7 @@ async function retryCapabilities(): Promise<void> {
       @click="menuOpen = false"
     />
 
-    <AppSidebar :open="menuOpen" @close="menuOpen = false" />
+    <AppSidebar :open="menuOpen" :collapsed="sidebarCollapsed" @close="menuOpen = false" @toggle="sidebarCollapsed = !sidebarCollapsed" />
 
     <div class="shell-main">
       <AppTopbar
@@ -109,6 +110,11 @@ async function retryCapabilities(): Promise<void> {
   display: grid;
   min-height: 100vh;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  transition: grid-template-columns 220ms var(--ease-out);
+}
+
+.shell.is-collapsed {
+  grid-template-columns: 64px minmax(0, 1fr);
 }
 
 .shell-main {

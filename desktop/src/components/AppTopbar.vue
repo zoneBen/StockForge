@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useSessionStore } from '@/stores/session';
-import { isTauriRuntime } from '@/api/transport';
 import { formatDate, weekdayLabel } from '@/utils/date';
 import { availableLocales, locale, setLocale, t, type Locale } from '@/i18n';
 
@@ -25,14 +24,32 @@ const session = useSessionStore();
 const nameInitial = computed(() => session.displayName.slice(0, 1) || 'S');
 const today = computed(() => formatDate(new Date()));
 const weekday = computed(() => weekdayLabel(new Date()));
-const runtimeName = computed(() =>
-  isTauriRuntime() ? 'TAURI' : 'BROWSER',
-);
-
 function onLocaleChange(event: Event): void {
   const target = event.target as HTMLSelectElement;
   setLocale(target.value as Locale);
 }
+
+const compact = ref(false);
+
+function applyDensity(next: boolean): void {
+  compact.value = next;
+  document.documentElement.classList.toggle('density-compact', next);
+  try {
+    window.localStorage.setItem('stockforge.density', next ? 'compact' : 'comfortable');
+  } catch {
+    // Storage is optional.
+  }
+}
+
+onMounted(() => {
+  let stored = '';
+  try {
+    stored = window.localStorage.getItem('stockforge.density') ?? '';
+  } catch {
+    stored = '';
+  }
+  applyDensity(stored === 'compact');
+});
 </script>
 
 <template>
@@ -49,12 +66,19 @@ function onLocaleChange(event: Event): void {
         <span />
       </button>
       <div class="topbar__crumb">
-        <span>STOCKFORGE / {{ runtimeName }}</span>
         <strong>{{ pageTitle }}</strong>
       </div>
     </div>
 
     <div class="topbar__right">
+      <button
+        class="density-toggle"
+        type="button"
+        :title="compact ? '切换为宽松模式' : '切换为紧凑模式'"
+        @click="applyDensity(!compact)"
+      >
+        {{ compact ? '宽松' : '紧凑' }}
+      </button>
       <div class="date-stamp">
         <strong>{{ today }}</strong>
         <span>{{ weekday }}</span>
@@ -114,6 +138,21 @@ function onLocaleChange(event: Event): void {
   border-bottom: 1px solid var(--line);
   background: rgba(247, 243, 234, 0.84);
   backdrop-filter: blur(14px);
+}
+
+.density-toggle {
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink-muted);
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.density-toggle:hover {
+  border-color: var(--forge-orange);
+  color: var(--forge-orange);
 }
 
 .topbar__left,

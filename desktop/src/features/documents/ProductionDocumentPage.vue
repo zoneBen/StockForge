@@ -180,7 +180,7 @@ async function load(): Promise<void> {
             </dl>
           </section>
           <section class="policy-note">
-            <span class="policy-note__mark">READ ONLY</span>
+            <span class="policy-note__mark">只读</span>
             <p>
               生产单据由工作单自动生成，不能在本页编辑。领料、退料、完工请回到工作单执行；
               打印日志会记录本次打印。

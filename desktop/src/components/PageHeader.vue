@@ -14,7 +14,6 @@ withDefaults(defineProps<Props>(), {
 <template>
   <header class="page-header">
     <div class="page-header__copy">
-      <p class="page-header__eyebrow">{{ eyebrow }}</p>
       <h1>{{ title }}</h1>
       <p v-if="description" class="page-header__description">{{ description }}</p>
     </div>
@@ -30,7 +29,7 @@ withDefaults(defineProps<Props>(), {
   align-items: flex-end;
   justify-content: space-between;
   gap: 24px;
-  margin-bottom: 28px;
+  margin-bottom: 20px;
 }
 
 .page-header__copy {

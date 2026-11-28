@@ -226,7 +226,7 @@ const sourceLink = computed(() => {
     </section>
 
     <section class="policy-note">
-      <span class="policy-note__mark">POLICY</span>
+      <span class="policy-note__mark">字段策略</span>
       <p>
         价格、成本与合计始终由服务端投影。被屏蔽的字段不会把明文带到客户端；
         保存与审核仍以服务端校验和库存记账为准。

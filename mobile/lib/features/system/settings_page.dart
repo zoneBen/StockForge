@@ -4,6 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/session_controller.dart';
 import '../../core/config/app_config.dart';
 import '../../core/i18n/i18n.dart';
+import '../../core/network/api_error.dart';
+import '../../core/permissions/permissions.dart';
+import '../../data/models/company_profile.dart';
+import '../../data/repositories/company_repository.dart';
 import '../../shared/widgets/lan_server_picker.dart';
 
 class SettingsPage extends ConsumerWidget {
@@ -54,6 +58,12 @@ class SettingsPage extends ConsumerWidget {
             ],
           ),
         ),
+        if (capabilities?.can(Perm.companyView) ?? false) ...[
+          const SizedBox(height: 20),
+          _CompanyProfileCard(
+            canManage: capabilities?.can(Perm.companyManage) ?? false,
+          ),
+        ],
         const SizedBox(height: 20),
         _SectionLabel(strings('settings.language')),
         Card(
@@ -172,7 +182,7 @@ class SettingsPage extends ConsumerWidget {
         ),
         const SizedBox(height: 12),
         Text(
-          'StockForge M1 · 移动端',
+          'StockForge · 移动端',
           textAlign: TextAlign.center,
           style: theme.textTheme.bodySmall?.copyWith(
             color: scheme.onSurfaceVariant,
@@ -304,4 +314,225 @@ class _SectionLabel extends StatelessWidget {
       ),
     );
   }
+}
+
+class _CompanyProfileCard extends ConsumerWidget {
+  const _CompanyProfileCard({required this.canManage});
+
+  final bool canManage;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = Theme.of(context).colorScheme;
+    final profile = ref.watch(companyProfileProvider);
+
+    return Card(
+      child: profile.when(
+        data: (data) => ListTile(
+          leading: Icon(Icons.business_outlined, color: scheme.primary),
+          title: const Text('公司信息'),
+          subtitle: Text(
+            _companySummary(data),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
+          trailing: canManage
+              ? IconButton(
+                  tooltip: '编辑公司信息',
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: () => _editCompany(context, ref, data),
+                )
+              : null,
+        ),
+        loading: () => const ListTile(
+          leading: SizedBox(
+            width: 24,
+            height: 24,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          title: Text('公司信息'),
+          subtitle: Text('读取中…'),
+        ),
+        error: (error, _) => ListTile(
+          leading: Icon(Icons.error_outline, color: scheme.error),
+          title: const Text('公司信息'),
+          subtitle: Text(
+            _companyError(error),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          trailing: TextButton(
+            onPressed: () => ref.invalidate(companyProfileProvider),
+            child: const Text('重试'),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _editCompany(
+    BuildContext context,
+    WidgetRef ref,
+    CompanyProfile profile,
+  ) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => _CompanyProfileDialog(profile: profile),
+    );
+    if (saved == true) {
+      ref.invalidate(companyProfileProvider);
+    }
+  }
+}
+
+class _CompanyProfileDialog extends ConsumerStatefulWidget {
+  const _CompanyProfileDialog({required this.profile});
+
+  final CompanyProfile profile;
+
+  @override
+  ConsumerState<_CompanyProfileDialog> createState() =>
+      _CompanyProfileDialogState();
+}
+
+class _CompanyProfileDialogState extends ConsumerState<_CompanyProfileDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _name;
+  late final TextEditingController _phone;
+  late final TextEditingController _address;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _name = TextEditingController(text: widget.profile.name);
+    _phone = TextEditingController(text: widget.profile.phone ?? '');
+    _address = TextEditingController(text: widget.profile.address ?? '');
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _phone.dispose();
+    _address.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving || !(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final profile = widget.profile;
+    final input = CompanyProfileInput(
+      name: _name.text.trim(),
+      shortName: profile.shortName ?? '',
+      address: _address.text.trim(),
+      phone: _phone.text.trim(),
+      email: profile.email ?? '',
+      taxNo: profile.taxNo ?? '',
+      bankName: profile.bankName ?? '',
+      bankAccount: profile.bankAccount ?? '',
+      website: profile.website ?? '',
+    );
+    try {
+      await ref.read(companyRepositoryProvider).updateCompany(input);
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } on ApiException catch (error) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = error.message;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = '保存失败，请稍后重试';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('编辑公司信息'),
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: _name,
+                autofocus: true,
+                maxLength: 128,
+                decoration: const InputDecoration(labelText: '公司名称'),
+                validator: (value) {
+                  final text = value?.trim() ?? '';
+                  if (text.isEmpty) return '请填写公司名称';
+                  return null;
+                },
+              ),
+              TextFormField(
+                controller: _phone,
+                maxLength: 32,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: '联系电话'),
+              ),
+              TextFormField(
+                controller: _address,
+                maxLength: 255,
+                maxLines: 2,
+                decoration: const InputDecoration(labelText: '公司地址'),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    _error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: _saving ? null : _save,
+          child: Text(_saving ? '保存中…' : '保存'),
+        ),
+      ],
+    );
+  }
+}
+
+String _companySummary(CompanyProfile profile) {
+  final lines = <String>[
+    if (profile.name.isNotEmpty) profile.name,
+    if (profile.phone?.isNotEmpty ?? false) '电话 ${profile.phone}',
+    if (profile.address?.isNotEmpty ?? false) profile.address!,
+  ];
+  return lines.isEmpty ? '未填写' : lines.join('\n');
+}
+
+String _companyError(Object error) {
+  if (error is ApiException) return error.message;
+  return '读取失败，请稍后重试';
 }

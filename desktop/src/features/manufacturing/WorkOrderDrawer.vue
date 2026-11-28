@@ -1058,7 +1058,7 @@ function operationLabel(op: WorkOrderOperation): string {
 }
 
 .cost-card--accent {
-  border-color: rgba(228, 87, 46, 0.3);
+  border-color: rgba(43, 90, 156, 0.3);
   background: var(--forge-orange-wash);
 }
 

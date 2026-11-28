@@ -23,10 +23,12 @@ interface NavSection {
 
 defineProps<{
   open: boolean;
+  collapsed?: boolean;
 }>();
 
 const emit = defineEmits<{
   close: [];
+  toggle: [];
 }>();
 
 const navSections: NavSection[] = [
@@ -262,7 +264,7 @@ const serverHost = computed(() => {
   }
 });
 const runtimeLabel = computed(() =>
-  isTauriRuntime() ? 'TAURI / DESKTOP' : 'BROWSER / DEV',
+  isTauriRuntime() ? '桌面客户端' : '浏览器调试',
 );
 const capabilityLabel = computed(() => {
   if (capabilities.loading) {
@@ -319,13 +321,21 @@ function isActive(item: NavItem): boolean {
 </script>
 
 <template>
-  <aside class="shell-sidebar" :class="{ 'is-open': open }">
+  <aside class="shell-sidebar" :class="{ 'is-open': open, 'is-collapsed': collapsed }">
     <div class="brand">
       <span class="brand__mark">SF</span>
       <span class="brand__copy">
         <strong>StockForge</strong>
         <small>进销存 · 轻生产</small>
       </span>
+      <button
+        class="collapse-toggle"
+        type="button"
+        :aria-label="collapsed ? '展开侧边栏' : '折叠侧边栏'"
+        @click="emit('toggle')"
+      >
+        {{ collapsed ? '»' : '«' }}
+      </button>
       <button
         class="sidebar-close"
         type="button"
@@ -367,15 +377,15 @@ function isActive(item: NavItem): boolean {
       </div>
       <dl>
         <div>
-          <dt>SERVER</dt>
+          <dt>服务端</dt>
           <dd :title="session.serverUrl || '未配置'">{{ serverHost }}</dd>
         </div>
         <div>
-          <dt>PERMISSIONS</dt>
+          <dt>权限</dt>
           <dd>{{ capabilities.permissionCount }} / {{ capabilityLabel }}</dd>
         </div>
       </dl>
-      <span class="version">M4-C · v1.3.4</span>
+      <span class="version">v1.3.4</span>
     </footer>
   </aside>
 </template>
@@ -390,11 +400,11 @@ function isActive(item: NavItem): boolean {
   overflow: hidden;
   padding: 24px 18px 20px;
   background:
-    linear-gradient(155deg, rgba(228, 87, 46, 0.14), transparent 28%),
+    linear-gradient(155deg, rgba(43, 90, 156, 0.14), transparent 28%),
     repeating-linear-gradient(
       0deg,
-      rgba(247, 243, 234, 0.025) 0,
-      rgba(247, 243, 234, 0.025) 1px,
+      rgba(255, 255, 255, 0.025) 0,
+      rgba(255, 255, 255, 0.025) 1px,
       transparent 1px,
       transparent 4px
     ),
@@ -411,7 +421,7 @@ function isActive(item: NavItem): boolean {
   background: linear-gradient(
     180deg,
     var(--forge-orange) 0 18%,
-    rgba(228, 87, 46, 0) 18% 70%,
+    rgba(43, 90, 156, 0) 18% 70%,
     var(--flow-blue) 70% 100%
   );
   content: '';
@@ -422,6 +432,44 @@ function isActive(item: NavItem): boolean {
   align-items: center;
   gap: 12px;
   padding: 0 6px 22px;
+}
+
+.collapse-toggle {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.shell-sidebar.is-collapsed {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+.shell-sidebar.is-collapsed .brand__copy,
+.shell-sidebar.is-collapsed .workspace,
+.shell-sidebar.is-collapsed .nav__label,
+.shell-sidebar.is-collapsed .nav-link > span:not(.nav-link__code),
+.shell-sidebar.is-collapsed .nav-link__arrow,
+.shell-sidebar.is-collapsed .sidebar-foot {
+  display: none;
+}
+
+.shell-sidebar.is-collapsed .brand {
+  justify-content: center;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.shell-sidebar.is-collapsed .collapse-toggle {
+  margin-left: 0;
+}
+
+.shell-sidebar.is-collapsed .nav-link {
+  justify-content: center;
+  padding: 10px 4px;
 }
 
 .brand__mark {
@@ -437,7 +485,7 @@ function isActive(item: NavItem): boolean {
   font-weight: 800;
   letter-spacing: -0.06em;
   place-items: center;
-  box-shadow: 0 8px 20px rgba(228, 87, 46, 0.28);
+  box-shadow: 0 8px 20px rgba(43, 90, 156, 0.28);
 }
 
 .brand__copy {
@@ -549,7 +597,7 @@ function isActive(item: NavItem): boolean {
 }
 
 .nav-link.is-active {
-  background: linear-gradient(90deg, rgba(228, 87, 46, 0.23), rgba(228, 87, 46, 0.02));
+  background: linear-gradient(90deg, rgba(43, 90, 156, 0.23), rgba(43, 90, 156, 0.02));
   color: var(--ink-inverse);
   box-shadow: inset 2px 0 0 var(--forge-orange);
 }
@@ -601,7 +649,7 @@ function isActive(item: NavItem): boolean {
   height: 5px;
   border-radius: 50%;
   background: var(--forge-orange);
-  box-shadow: 0 0 0 3px rgba(228, 87, 46, 0.13);
+  box-shadow: 0 0 0 3px rgba(43, 90, 156, 0.13);
 }
 
 .sidebar-foot dl {

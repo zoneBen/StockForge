@@ -232,7 +232,7 @@ onUnmounted(() => {
 .picker-input input:focus {
   border-color: var(--forge-orange);
   outline: none;
-  box-shadow: 0 0 0 3px rgba(228, 87, 46, 0.1);
+  box-shadow: 0 0 0 3px rgba(43, 90, 156, 0.1);
 }
 
 .product-picker.is-disabled .picker-input input {
