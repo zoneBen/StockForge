@@ -18,6 +18,8 @@ export interface DocumentBehavior {
   counted: boolean;
   /** Whether unit price / amount are meaningful for this type. */
   priced: boolean;
+  /** Retail counter document: no partner, retail price and payment_method. */
+  retail: boolean;
 }
 
 const BEHAVIORS: Record<string, DocumentBehavior> = {
@@ -25,49 +27,61 @@ const BEHAVIORS: Record<string, DocumentBehavior> = {
     code: 'PURCHASE_RECEIPT', label: '采购入库', group: 'purchase',
     resource: 'purchasing.purchase_receipt', effect: 'IN',
     partnerKind: 'SUPPLIER', sourceType: null,
-    nextWarehouse: false, counted: false, priced: true,
+    nextWarehouse: false, counted: false, priced: true, retail: false,
   },
   PURCHASE_RETURN: {
     code: 'PURCHASE_RETURN', label: '采购退货', group: 'purchase',
     resource: 'purchasing.purchase_return', effect: 'OUT',
     partnerKind: 'SUPPLIER', sourceType: 'PURCHASE_RECEIPT',
-    nextWarehouse: false, counted: false, priced: true,
+    nextWarehouse: false, counted: false, priced: true, retail: false,
   },
   SALES_ORDER: {
     code: 'SALES_ORDER', label: '销售订单', group: 'sales',
     resource: 'sales.sales_order', effect: 'NONE',
     partnerKind: 'CUSTOMER', sourceType: null,
-    nextWarehouse: false, counted: false, priced: true,
+    nextWarehouse: false, counted: false, priced: true, retail: false,
   },
   SALES_DELIVERY: {
     code: 'SALES_DELIVERY', label: '销售出库', group: 'sales',
     resource: 'sales.sales_delivery', effect: 'OUT',
     partnerKind: 'CUSTOMER', sourceType: 'SALES_ORDER',
-    nextWarehouse: false, counted: false, priced: true,
+    nextWarehouse: false, counted: false, priced: true, retail: false,
   },
   SALES_RETURN: {
     code: 'SALES_RETURN', label: '销售退货', group: 'sales',
     resource: 'sales.sales_return', effect: 'IN',
     partnerKind: 'CUSTOMER', sourceType: 'SALES_DELIVERY',
-    nextWarehouse: false, counted: false, priced: true,
+    nextWarehouse: false, counted: false, priced: true, retail: false,
+  },
+  RETAIL_SALE: {
+    code: 'RETAIL_SALE', label: '零售出库', group: 'sales',
+    resource: 'sales.retail_sale', effect: 'OUT',
+    partnerKind: null, sourceType: null,
+    nextWarehouse: false, counted: false, priced: true, retail: true,
+  },
+  RETAIL_RETURN: {
+    code: 'RETAIL_RETURN', label: '零售退货', group: 'sales',
+    resource: 'sales.retail_return', effect: 'IN',
+    partnerKind: null, sourceType: 'RETAIL_SALE',
+    nextWarehouse: false, counted: false, priced: true, retail: true,
   },
   TRANSFER: {
     code: 'TRANSFER', label: '调拨单', group: 'inventory',
     resource: 'inventory.transfer', effect: 'BOTH',
     partnerKind: null, sourceType: null,
-    nextWarehouse: true, counted: false, priced: false,
+    nextWarehouse: true, counted: false, priced: false, retail: false,
   },
   STOCKTAKE_ENTRY: {
     code: 'STOCKTAKE_ENTRY', label: '盘点录入', group: 'inventory',
     resource: 'inventory.stocktake', effect: 'NONE',
     partnerKind: null, sourceType: null,
-    nextWarehouse: false, counted: true, priced: false,
+    nextWarehouse: false, counted: true, priced: false, retail: false,
   },
   STOCKTAKE_ADJUST: {
     code: 'STOCKTAKE_ADJUST', label: '盘点复盘', group: 'inventory',
     resource: 'inventory.stocktake', effect: 'BOTH',
     partnerKind: null, sourceType: null,
-    nextWarehouse: false, counted: true, priced: false,
+    nextWarehouse: false, counted: true, priced: false, retail: false,
   },
 };
 
@@ -136,6 +150,25 @@ export const DOCUMENT_STATUS_OPTIONS = [
   { value: 'APPROVED', label: STATUS_LABELS.APPROVED },
   { value: 'VOID', label: STATUS_LABELS.VOID },
 ] as const;
+
+/** Retail counter payment methods (server: CASH / WECHAT / ALIPAY / BANK). */
+export const PAYMENT_METHOD_OPTIONS = [
+  { value: 'CASH', label: '现金' },
+  { value: 'WECHAT', label: '微信' },
+  { value: 'ALIPAY', label: '支付宝' },
+  { value: 'BANK', label: '银行卡' },
+] as const;
+
+export function paymentMethodLabel(value: string | null | undefined): string {
+  if (!value) {
+    return '—';
+  }
+  const normalized = value.toUpperCase();
+  return (
+    PAYMENT_METHOD_OPTIONS.find((option) => option.value === normalized)?.label ??
+    value
+  );
+}
 
 export const PRODUCT_TYPE_OPTIONS = [
   { value: 'RAW', label: '原材料' },

@@ -166,6 +166,10 @@ export interface DocumentSummary {
   tax_amount: string | null;
   /** Accounts receivable / payable for the document (nullable when masked). */
   debt_amount: string | null;
+  /** Amount already paid/refunded (retail documents settle immediately). */
+  paid_amount?: string | null;
+  /** Retail only: CASH / WECHAT / ALIPAY / BANK. */
+  payment_method?: string | null;
   /** Upstream document, present for delivery / return / purchase-return. */
   source_doc_id?: string | null;
   source_doc_no?: string;
@@ -246,9 +250,42 @@ export interface DocumentInput {
   partner_id?: string;
   warehouse_id: string;
   source_doc_id?: string;
+  /** Retail only: CASH / WECHAT / ALIPAY / BANK. */
+  payment_method?: string;
   remark?: string;
   version?: number;
   lines: DocumentLineInput[];
+}
+
+/* ------------------------------------------------------------------ */
+/* Retail (M4-A counter)                                              */
+/* ------------------------------------------------------------------ */
+
+export type RetailPaymentMethod = 'CASH' | 'WECHAT' | 'ALIPAY' | 'BANK' | string;
+
+export interface RetailDailyCloseMethod {
+  payment_method: RetailPaymentMethod;
+  sale_count: number;
+  sales_amount: string;
+  return_count: number;
+  return_amount: string;
+  net_amount: string;
+}
+
+export interface RetailDailyCloseTotals {
+  sale_count: number;
+  sales_amount: string;
+  return_count: number;
+  return_amount: string;
+  net_amount: string;
+  cash_expected: string;
+}
+
+export interface RetailDailyClose {
+  date: string;
+  warehouse_id?: string;
+  methods: RetailDailyCloseMethod[];
+  totals: RetailDailyCloseTotals;
 }
 
 /* ------------------------------------------------------------------ */

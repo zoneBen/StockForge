@@ -64,6 +64,8 @@ export interface DocumentFormModel {
   source_doc_no: string;
   source_partner_id: string;
   source_warehouse_id: string;
+  /** Retail docs only: CASH / WECHAT / ALIPAY / BANK. */
+  payment_method: string;
   remark: string;
   version: number;
   status: string;
@@ -115,6 +117,7 @@ export function emptyDocumentForm(
   docType: string,
   options: { docDate?: string; warehouseId?: string; partnerId?: string } = {},
 ): DocumentFormModel {
+  const behavior = documentBehavior(docType);
   return {
     id: null,
     doc_no: '',
@@ -126,6 +129,8 @@ export function emptyDocumentForm(
     source_doc_no: '',
     source_partner_id: '',
     source_warehouse_id: '',
+    payment_method:
+      behavior?.retail && docType.toUpperCase() === 'RETAIL_SALE' ? 'CASH' : '',
     remark: '',
     version: 0,
     status: 'DRAFT',
@@ -174,10 +179,12 @@ export function unitOptionsForProduct(
 export function defaultPriceForProduct(
   product: Product,
   kind: PartnerKind | null,
+  retail = false,
 ): string {
-  const candidates = kind === 'CUSTOMER'
-    ? [product.retail_price, product.wholesale_price]
-    : [product.purchase_price];
+  const candidates =
+    retail || kind === 'CUSTOMER'
+      ? [product.retail_price, product.wholesale_price]
+      : [product.purchase_price];
   const value = candidates.find(
     (item) => item && item !== '0' && item !== '0.000000',
   );
@@ -201,7 +208,7 @@ export function lineFromProduct(
     ratio_to_base: '1',
     unit_price:
       behavior?.priced
-        ? defaultPriceForProduct(product, behavior.partnerKind)
+        ? defaultPriceForProduct(product, behavior.partnerKind, behavior.retail)
         : '',
     track_batch: product.track_batch,
   };
@@ -288,6 +295,7 @@ export function mapDocumentToForm(
     source_doc_no: document.source_doc_no ?? '',
     source_partner_id: options.sourceDocument?.partner?.id ?? '',
     source_warehouse_id: options.sourceDocument?.warehouse?.id ?? '',
+    payment_method: document.payment_method ?? '',
     remark: document.remark ?? '',
     version: document.version,
     status: document.status,
@@ -327,6 +335,9 @@ export function toDocumentInput(form: DocumentFormModel): DocumentInput {
     warehouse_id: form.warehouse_id,
     source_doc_id: behavior?.sourceType && form.source_doc_id
       ? form.source_doc_id
+      : undefined,
+    payment_method: behavior?.retail && form.payment_method
+      ? form.payment_method
       : undefined,
     remark: form.remark,
     version: form.id ? form.version : undefined,
@@ -404,15 +415,23 @@ function remainingOf(ordered: string, used: string): string {
   return decimalCompare(remaining, '0') > 0 ? remaining : '0.000000';
 }
 
+/** Return documents consume the source's returned_quantity, not fulfilled. */
+function usesReturnedQuantity(docType: string): boolean {
+  const behavior = documentBehavior(docType);
+  return (
+    behavior?.sourceType === 'SALES_DELIVERY' ||
+    behavior?.sourceType === 'RETAIL_SALE' ||
+    docType.toUpperCase() === 'PURCHASE_RETURN' ||
+    docType.toUpperCase() === 'RETAIL_RETURN'
+  );
+}
+
 /** Remaining source quantity in base units, after fulfilled or returned usage. */
 export function sourceRemainingBase(
   line: DocumentLineModel,
   docType: string,
 ): string {
-  const behavior = documentBehavior(docType);
-  const isReturn =
-    behavior?.sourceType === 'SALES_DELIVERY' ||
-    docType.toUpperCase() === 'PURCHASE_RETURN';
+  const isReturn = usesReturnedQuantity(docType);
   const used = isReturn ? line.source_returned : line.source_fulfilled;
   // Fall back to the line's own base quantity when the source document could
   // not be fetched; the server remains the final arbiter.
@@ -455,8 +474,7 @@ export function sourceLinesToFormLines(
   const productsById = new Map(
     (options.products ?? []).map((product) => [product.id, product]),
   );
-  const isReturn = behavior?.sourceType === 'SALES_DELIVERY'
-    || docType.toUpperCase() === 'PURCHASE_RETURN';
+  const isReturn = usesReturnedQuantity(docType);
   const lines: DocumentLineModel[] = [];
   for (const sourceLine of source.lines) {
     const product = productsById.get(sourceLine.product_id);
@@ -568,6 +586,15 @@ export function validateDocumentForm(
       }
       if (line.hasMaskedPrice && !line.unit_price.trim()) {
         errors.push(`${label}：当前账号无单价查看权限，保存前请重新输入单价`);
+      }
+      if (behavior.retail) {
+        if (!line.unit_price.trim()) {
+          if (!line.hasMaskedPrice) {
+            errors.push(`${label}：请填写零售单价`);
+          }
+        } else if (decimalCompare(line.unit_price, '0') <= 0) {
+          errors.push(`${label}：零售单价必须大于 0`);
+        }
       }
     }
     if (behavior.nextWarehouse) {

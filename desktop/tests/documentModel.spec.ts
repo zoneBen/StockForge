@@ -130,7 +130,11 @@ describe('document type registry', () => {
     expect(documentTypeLabel('TRANSFER')).toBe('调拨单');
     expect(documentTypeLabel('STOCKTAKE_ENTRY')).toBe('盘点录入');
     expect(documentTypeLabel('STOCKTAKE_ADJUST')).toBe('盘点复盘');
+    expect(documentTypeLabel('RETAIL_SALE')).toBe('零售出库');
+    expect(documentTypeLabel('RETAIL_RETURN')).toBe('零售退货');
     expect(policyResourceForDocType('SALES_DELIVERY')).toBe('sales.sales_delivery');
+    expect(policyResourceForDocType('RETAIL_SALE')).toBe('sales.retail_sale');
+    expect(policyResourceForDocType('RETAIL_RETURN')).toBe('sales.retail_return');
     expect(policyResourceForDocType('TRANSFER')).toBe('inventory.transfer');
     expect(policyResourceForDocType('STOCKTAKE_ADJUST')).toBe('inventory.stocktake');
     expect(permissionForDocType('SALES_RETURN', 'approve')).toBe(
@@ -147,6 +151,10 @@ describe('document type registry', () => {
     expect(documentBehavior('SALES_DELIVERY')?.sourceType).toBe('SALES_ORDER');
     expect(documentBehavior('SALES_RETURN')?.sourceType).toBe('SALES_DELIVERY');
     expect(documentBehavior('PURCHASE_RETURN')?.sourceType).toBe('PURCHASE_RECEIPT');
+    expect(documentBehavior('RETAIL_SALE')?.partnerKind).toBeNull();
+    expect(documentBehavior('RETAIL_SALE')?.retail).toBe(true);
+    expect(documentBehavior('RETAIL_RETURN')?.sourceType).toBe('RETAIL_SALE');
+    expect(documentBehavior('RETAIL_RETURN')?.effect).toBe('IN');
     expect(documentBehavior('NOPE')).toBeNull();
     expect(partnerKindLabel('CUSTOMER')).toBe('客户');
   });
@@ -175,6 +183,8 @@ describe('document type registry', () => {
     expect(lineFromProduct(product, documentBehavior('PURCHASE_RECEIPT')).unit_price).toBe(
       '2.5',
     );
+    expect(lineFromProduct(product, documentBehavior('RETAIL_SALE')).unit_price).toBe('9');
+    expect(lineFromProduct(product, documentBehavior('RETAIL_RETURN')).unit_price).toBe('9');
     expect(lineFromProduct(product, documentBehavior('TRANSFER')).unit_price).toBe('');
   });
 });
@@ -312,6 +322,34 @@ describe('document mapping', () => {
     expect(stocktakeInput.lines[0].unit_price).toBe('0');
     expect(stocktakeInput.version).toBeUndefined();
   });
+
+  it('keeps the retail payment method through mapping and serialization', () => {
+    const retail = doc({
+      doc_type: 'RETAIL_SALE',
+      partner: null,
+      payment_method: 'WECHAT',
+      paid_amount: '9.0000',
+    });
+    const form = mapDocumentToForm(retail, { products: [product] });
+    expect(form.payment_method).toBe('WECHAT');
+    expect(toDocumentInput(form).payment_method).toBe('WECHAT');
+
+    const sale = emptyDocumentForm('RETAIL_SALE', {
+      docDate: '2026-11-28',
+      warehouseId: 'wh-1',
+    });
+    sale.lines = [line()];
+    const saleInput = toDocumentInput(sale);
+    expect(saleInput.partner_id).toBeUndefined();
+    expect(saleInput.payment_method).toBe('CASH');
+
+    const returned = emptyDocumentForm('RETAIL_RETURN', {
+      docDate: '2026-11-28',
+      warehouseId: 'wh-1',
+    });
+    returned.lines = [line()];
+    expect(toDocumentInput(returned).payment_method).toBeUndefined();
+  });
 });
 
 describe('source prefill and remaining quantities', () => {
@@ -362,6 +400,7 @@ describe('source prefill and remaining quantities', () => {
     });
     expect(sourceRemainingBase(returnLine, 'SALES_RETURN')).toBe('6.000000');
     expect(sourceRemainingBase(returnLine, 'PURCHASE_RETURN')).toBe('6.000000');
+    expect(sourceRemainingBase(returnLine, 'RETAIL_RETURN')).toBe('6.000000');
     expect(sourceRemainingBase(returnLine, 'SALES_DELIVERY')).toBe('0.000000');
   });
 });
@@ -440,6 +479,17 @@ describe('document validation', () => {
     );
     stocktake.lines = [line({ key: 'a', quantity: '', counted_quantity: '0' })];
     expect(validateDocumentForm(stocktake)).toEqual([]);
+  });
+
+  it('requires a positive retail price on retail documents', () => {
+    const retail = emptyDocumentForm('RETAIL_SALE', {
+      docDate: '2026-11-28',
+      warehouseId: 'wh-1',
+    });
+    retail.lines = [line({ unit_price: '0' })];
+    expect(validateDocumentForm(retail)).toContain('第 1 行：零售单价必须大于 0');
+    retail.lines = [line({ unit_price: '2.5' })];
+    expect(validateDocumentForm(retail)).toEqual([]);
   });
 
   it('requires a re-entered price when the loaded price was masked', () => {

@@ -46,7 +46,9 @@ const priced = computed(() => behavior.value?.priced ?? true);
 const counted = computed(() => behavior.value?.counted ?? false);
 const nextWarehouse = computed(() => behavior.value?.nextWarehouse ?? false);
 const isReturnSource = computed(() =>
-  props.docType === 'SALES_RETURN' || props.docType === 'PURCHASE_RETURN',
+  props.docType === 'SALES_RETURN' ||
+  props.docType === 'PURCHASE_RETURN' ||
+  props.docType === 'RETAIL_RETURN',
 );
 const productsById = computed(
   () => new Map(props.products.map((product) => [product.id, product])),

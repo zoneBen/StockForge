@@ -78,6 +78,29 @@ const navSections: NavSection[] = [
     ],
   },
   {
+    label: '零售',
+    items: [
+      {
+        label: '收银台',
+        path: '/retail',
+        code: '23',
+        permission: 'sales.retail_sale.view',
+      },
+      {
+        label: '零售单据',
+        path: '/retail/documents',
+        code: '24',
+        permission: 'sales.retail_sale.view',
+      },
+      {
+        label: '日结',
+        path: '/retail/daily-close',
+        code: '25',
+        permission: 'sales.retail_sale.view',
+      },
+    ],
+  },
+  {
     label: '库存',
     items: [
       {
@@ -330,7 +353,7 @@ function isActive(item: NavItem): boolean {
           <dd>{{ capabilities.permissionCount }} / {{ capabilityLabel }}</dd>
         </div>
       </dl>
-      <span class="version">M3-A · v0.1.0</span>
+      <span class="version">M4-A · v0.1.0</span>
     </footer>
   </aside>
 </template>

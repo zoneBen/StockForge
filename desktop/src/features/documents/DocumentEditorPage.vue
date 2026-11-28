@@ -8,6 +8,7 @@ import PrintPreviewDrawer from '@/features/printing/PrintPreviewDrawer.vue';
 import { useCapabilitiesStore } from '@/stores/capabilities';
 import { useDocumentEditor } from './useDocumentEditor';
 import {
+  PAYMENT_METHOD_OPTIONS,
   documentStatusLabel,
   documentStatusTone,
   documentTypeLabel,
@@ -438,6 +439,29 @@ function fieldError(field: string): string | undefined {
                 </select>
                 <span v-if="fieldError('warehouse_id')" class="form-error">
                   {{ fieldError('warehouse_id') }}
+                </span>
+              </label>
+
+              <label v-if="behavior?.retail" class="form-field">
+                <span>{{ metaLabel('payment_method', '收款方式') }}</span>
+                <select v-model="form.payment_method" :disabled="!editable">
+                  <option value="">
+                    {{ behavior.code === 'RETAIL_RETURN' ? '随源零售单' : '现金（默认）' }}
+                  </option>
+                  <option
+                    v-for="option in PAYMENT_METHOD_OPTIONS"
+                    :key="option.value"
+                    :value="option.value"
+                  >
+                    {{ option.label }}
+                  </option>
+                </select>
+                <span class="form-hint">
+                  {{
+                    behavior.code === 'RETAIL_RETURN'
+                      ? '留空时继承源零售单的收款方式。'
+                      : '零售出库审核后视为已收款，应收为零。'
+                  }}
                 </span>
               </label>
 

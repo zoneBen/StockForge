@@ -53,6 +53,24 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '单据编辑器' },
       },
       {
+        path: 'retail',
+        name: 'retail-cashier',
+        component: () => import('@/features/retail/CashierPage.vue'),
+        meta: { title: '零售收银台', permission: 'sales.retail_sale.view' },
+      },
+      {
+        path: 'retail/documents',
+        name: 'retail-documents',
+        component: () => import('@/features/retail/RetailDocumentsPage.vue'),
+        meta: { title: '零售单据', permission: 'sales.retail_sale.view' },
+      },
+      {
+        path: 'retail/daily-close',
+        name: 'retail-daily-close',
+        component: () => import('@/features/retail/RetailDailyClosePage.vue'),
+        meta: { title: '零售日结', permission: 'sales.retail_sale.view' },
+      },
+      {
         path: 'inventory',
         name: 'inventory',
         component: () => import('@/features/inventory/StockPage.vue'),

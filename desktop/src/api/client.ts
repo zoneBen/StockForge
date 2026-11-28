@@ -42,6 +42,7 @@ import type {
   ProductInput,
   ProductListParams,
   RefreshResult,
+  RetailDailyClose,
   StockListParams,
   StockRow,
   SystemInfo,
@@ -312,6 +313,23 @@ export async function transitionDocument(
     method: 'POST',
     path: `${API_PREFIX}/documents/${encodeURIComponent(id)}/${action}`,
     idempotencyKey: idempotencyKey(`doc-${action}`),
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Retail (M4-A counter)                                              */
+/* ------------------------------------------------------------------ */
+
+export async function getRetailDailyClose(
+  date: string,
+  warehouseId?: string,
+): Promise<RetailDailyClose> {
+  const query: Record<string, string> = { date };
+  addQuery(query, 'warehouse_id', warehouseId);
+  return requestData<RetailDailyClose>({
+    method: 'GET',
+    path: `${API_PREFIX}/retail/daily-close`,
+    query,
   });
 }
 
