@@ -2,6 +2,7 @@
 import { computed, defineAsyncComponent, ref, watch } from 'vue';
 import SideDrawer from '@/components/SideDrawer.vue';
 import { errorMessage } from '@/api/client';
+import { listPrinters, printPdf } from '@/api/printLocal';
 import { listPrintTemplates, renderPrintBatch } from '@/api/printing';
 import {
   base64ToBytes,
@@ -32,6 +33,13 @@ const error = ref<string | null>(null);
 const result = ref<PrintBatchResult | null>(null);
 const pdfBytes = ref<Uint8Array | null>(null);
 
+const printers = ref<string[]>([]);
+const printersLoading = ref(false);
+const printersError = ref<string | null>(null);
+const selectedPrinter = ref('');
+const printing = ref(false);
+const printNotice = ref<{ tone: 'ok' | 'error'; message: string } | null>(null);
+
 const activeTemplates = computed(() =>
   templates.value.filter(
     (template) =>
@@ -50,11 +58,29 @@ watch(
     result.value = null;
     pdfBytes.value = null;
     error.value = null;
+    printers.value = [];
+    printersError.value = null;
+    printersLoading.value = false;
+    selectedPrinter.value = '';
+    printNotice.value = null;
     void loadTemplates();
     void render();
   },
   { immediate: true },
 );
+
+async function loadPrinters(): Promise<void> {
+  printersLoading.value = true;
+  printersError.value = null;
+  try {
+    printers.value = await listPrinters();
+  } catch (error: unknown) {
+    printers.value = [];
+    printersError.value = errorMessage(error);
+  } finally {
+    printersLoading.value = false;
+  }
+}
 
 async function loadTemplates(): Promise<void> {
   try {
@@ -78,12 +104,43 @@ async function render(): Promise<void> {
     });
     result.value = output;
     pdfBytes.value = base64ToBytes(output.pdf_base64);
+    printNotice.value = null;
+    selectedPrinter.value = '';
+    // The merged PDF already contains every selected document.
+    void loadPrinters();
   } catch (renderError: unknown) {
     result.value = null;
     pdfBytes.value = null;
+    printNotice.value = null;
     error.value = errorMessage(renderError);
   } finally {
     rendering.value = false;
+  }
+}
+
+async function directPrint(): Promise<void> {
+  if (!result.value || printing.value) {
+    return;
+  }
+  printing.value = true;
+  printNotice.value = null;
+  const printer = selectedPrinter.value;
+  try {
+    await printPdf(
+      result.value.pdf_base64,
+      sanitizeFileName(result.value.file_name, 'production-batch.pdf'),
+      printer || undefined,
+    );
+    printNotice.value = {
+      tone: 'ok',
+      message: printer
+        ? `已发送到打印机「${printer}」。`
+        : '已发送到系统默认打印机。',
+    };
+  } catch (error: unknown) {
+    printNotice.value = { tone: 'error', message: errorMessage(error) };
+  } finally {
+    printing.value = false;
   }
 }
 
@@ -125,7 +182,7 @@ function openForPrint(): void {
       <div>
         <p class="batch-title">{{ label || docType }}</p>
         <p class="batch-meta">
-          已选择 {{ docIds.length }} 张单据，按列表顺序合并为一份 PDF；每张单据单独校验权限、脱敏与打印日志。
+          已选择 {{ docIds.length }} 张单据，按列表顺序合并为一份 PDF；每张单据单独校验权限、脱敏与打印日志。预览、直接打印与下载均使用这份合并后的 PDF。
         </p>
       </div>
     </div>
@@ -166,13 +223,49 @@ function openForPrint(): void {
         </div>
         <div class="batch-file__actions">
           <button type="button" class="ghost-button small-button" @click="openForPrint">
-            系统打印
+            打开 PDF
           </button>
           <button type="button" class="ghost-button small-button" @click="download">
             下载 PDF
           </button>
         </div>
       </div>
+
+      <div class="batch-direct">
+        <label class="form-field batch-direct__printer">
+          <span>打印机</span>
+          <select v-model="selectedPrinter" :disabled="printersLoading || printing">
+            <option value="">系统默认打印机</option>
+            <option v-for="printer in printers" :key="printer" :value="printer">
+              {{ printer }}
+            </option>
+          </select>
+        </label>
+        <button
+          type="button"
+          class="primary-button batch-direct__action"
+          :disabled="printing"
+          @click="directPrint"
+        >
+          {{ printing ? '正在发送…' : '直接打印' }}
+        </button>
+      </div>
+
+      <p v-if="printersLoading" class="form-hint batch-direct__hint">
+        正在读取打印机列表…
+      </p>
+      <p v-else-if="printersError" class="form-hint batch-direct__hint">
+        {{ printersError }}
+      </p>
+
+      <p
+        v-if="printNotice"
+        class="batch-direct__notice"
+        :class="printNotice.tone === 'ok' ? 'is-ok' : 'is-error'"
+        :role="printNotice.tone === 'ok' ? 'status' : 'alert'"
+      >
+        {{ printNotice.message }}
+      </p>
     </template>
 
     <PdfPreview :bytes="pdfBytes" />
@@ -230,5 +323,50 @@ function openForPrint(): void {
   display: flex;
   flex: 0 0 auto;
   gap: 8px;
+}
+
+.batch-direct {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin: 0 0 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+}
+
+.batch-direct__printer {
+  flex: 1 1 220px;
+  margin: 0;
+}
+
+.batch-direct__action {
+  flex: 0 0 auto;
+}
+
+.batch-direct__hint {
+  margin: 0 0 10px;
+}
+
+.batch-direct__notice {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+
+.batch-direct__notice.is-ok {
+  border: 1px solid rgba(47, 125, 90, 0.24);
+  background: var(--success-wash);
+  color: var(--ink-strong);
+}
+
+.batch-direct__notice.is-error {
+  border: 1px solid rgba(190, 60, 60, 0.28);
+  background: rgba(190, 60, 60, 0.08);
+  color: var(--danger);
 }
 </style>

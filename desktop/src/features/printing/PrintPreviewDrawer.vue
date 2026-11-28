@@ -2,6 +2,7 @@
 import { computed, defineAsyncComponent, ref, watch } from 'vue';
 import SideDrawer from '@/components/SideDrawer.vue';
 import { errorMessage } from '@/api/client';
+import { listPrinters, printPdf } from '@/api/printLocal';
 import { listPrintTemplates, renderPrintDocument } from '@/api/printing';
 import {
   base64ToBytes,
@@ -45,6 +46,13 @@ const pdfBytes = ref<Uint8Array | null>(null);
 const rendering = ref(false);
 const renderError = ref<string | null>(null);
 
+const printers = ref<string[]>([]);
+const printersLoading = ref(false);
+const printersError = ref<string | null>(null);
+const selectedPrinter = ref('');
+const printing = ref(false);
+const printNotice = ref<{ tone: 'ok' | 'error'; message: string } | null>(null);
+
 const effectiveDocType = computed(() => props.templateDocType || props.docType);
 
 const activeTemplates = computed(() =>
@@ -86,7 +94,25 @@ async function initialise(): Promise<void> {
   renderError.value = null;
   copies.value = 1;
   selectedTemplateId.value = '';
+  printers.value = [];
+  printersError.value = null;
+  printersLoading.value = false;
+  selectedPrinter.value = '';
+  printNotice.value = null;
   await loadTemplates();
+}
+
+async function loadPrinters(): Promise<void> {
+  printersLoading.value = true;
+  printersError.value = null;
+  try {
+    printers.value = await listPrinters();
+  } catch (error: unknown) {
+    printers.value = [];
+    printersError.value = errorMessage(error);
+  } finally {
+    printersLoading.value = false;
+  }
 }
 
 async function loadTemplates(): Promise<void> {
@@ -120,12 +146,43 @@ async function render(): Promise<void> {
     const output = await renderPrintDocument(payload);
     result.value = output;
     pdfBytes.value = base64ToBytes(output.pdf_base64);
+    printNotice.value = null;
+    selectedPrinter.value = '';
+    // Copies are already baked into the rendered PDF by the server.
+    void loadPrinters();
   } catch (error: unknown) {
     result.value = null;
     pdfBytes.value = null;
+    printNotice.value = null;
     renderError.value = errorMessage(error);
   } finally {
     rendering.value = false;
+  }
+}
+
+async function directPrint(): Promise<void> {
+  if (!result.value || printing.value) {
+    return;
+  }
+  printing.value = true;
+  printNotice.value = null;
+  const printer = selectedPrinter.value;
+  try {
+    await printPdf(
+      result.value.pdf_base64,
+      renderFileName(result.value),
+      printer || undefined,
+    );
+    printNotice.value = {
+      tone: 'ok',
+      message: printer
+        ? `已发送到打印机「${printer}」。`
+        : '已发送到系统默认打印机。',
+    };
+  } catch (error: unknown) {
+    printNotice.value = { tone: 'error', message: errorMessage(error) };
+  } finally {
+    printing.value = false;
   }
 }
 
@@ -170,7 +227,7 @@ function openForPrint(): void {
       <div>
         <p class="print-doc">{{ docNo || docId }}</p>
         <p class="print-meta">
-          预览与下载使用服务端最终 PDF；仓库等受限角色看到的金额已按字段策略脱敏。
+          预览、直接打印与下载均使用服务端最终 PDF，份数已包含在生成的文件中；仓库等受限角色看到的金额已按字段策略脱敏。
         </p>
       </div>
     </div>
@@ -241,13 +298,49 @@ function openForPrint(): void {
         </div>
         <div class="print-file__actions">
           <button type="button" class="ghost-button small-button" @click="openForPrint">
-            系统打印
+            打开 PDF
           </button>
           <button type="button" class="ghost-button small-button" @click="download">
             下载 PDF
           </button>
         </div>
       </div>
+
+      <div class="print-direct">
+        <label class="form-field print-direct__printer">
+          <span>打印机</span>
+          <select v-model="selectedPrinter" :disabled="printersLoading || printing">
+            <option value="">系统默认打印机</option>
+            <option v-for="printer in printers" :key="printer" :value="printer">
+              {{ printer }}
+            </option>
+          </select>
+        </label>
+        <button
+          type="button"
+          class="primary-button print-direct__action"
+          :disabled="printing"
+          @click="directPrint"
+        >
+          {{ printing ? '正在发送…' : '直接打印' }}
+        </button>
+      </div>
+
+      <p v-if="printersLoading" class="form-hint print-direct__hint">
+        正在读取打印机列表…
+      </p>
+      <p v-else-if="printersError" class="form-hint print-direct__hint">
+        {{ printersError }}
+      </p>
+
+      <p
+        v-if="printNotice"
+        class="print-direct__notice"
+        :class="printNotice.tone === 'ok' ? 'is-ok' : 'is-error'"
+        :role="printNotice.tone === 'ok' ? 'status' : 'alert'"
+      >
+        {{ printNotice.message }}
+      </p>
     </template>
 
     <PdfPreview :bytes="pdfBytes" />
@@ -306,6 +399,51 @@ function openForPrint(): void {
   display: flex;
   flex: 0 0 auto;
   gap: 8px;
+}
+
+.print-direct {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin: 0 0 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+}
+
+.print-direct__printer {
+  flex: 1 1 220px;
+  margin: 0;
+}
+
+.print-direct__action {
+  flex: 0 0 auto;
+}
+
+.print-direct__hint {
+  margin: 0 0 10px;
+}
+
+.print-direct__notice {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+
+.print-direct__notice.is-ok {
+  border: 1px solid rgba(47, 125, 90, 0.24);
+  background: var(--success-wash);
+  color: var(--ink-strong);
+}
+
+.print-direct__notice.is-error {
+  border: 1px solid rgba(190, 60, 60, 0.28);
+  background: rgba(190, 60, 60, 0.08);
+  color: var(--danger);
 }
 
 .notice-banner p {
