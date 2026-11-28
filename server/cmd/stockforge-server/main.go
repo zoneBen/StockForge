@@ -123,6 +123,9 @@ func run(args []string) error {
 	if err := identity.Seed(rootCtx, db, ids, logger); err != nil {
 		return err
 	}
+	if err := masterdata.SeedUnits(rootCtx, db, ids, identity.TenantID, logger); err != nil {
+		return err
+	}
 	if *seedDemo {
 		if err := demo.Run(rootCtx, db, ids, logger); err != nil {
 			return err

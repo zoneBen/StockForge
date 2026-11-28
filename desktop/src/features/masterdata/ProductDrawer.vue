@@ -35,7 +35,7 @@ interface ProductForm {
   barcode_default: string;
   track_batch: boolean;
   track_serial: boolean;
-  shelf_life_days: string;
+  shelf_life_days: string | number;
   low_safe_stock: string;
   high_safe_stock: string;
   purchase_price: string;
@@ -113,7 +113,7 @@ function fromProduct(product: Product): ProductForm {
 }
 
 function toInput(): ProductInput {
-  const shelfLife = form.shelf_life_days.trim();
+  const shelfLife = String(form.shelf_life_days ?? '').trim();
   const shelfLifeDays = shelfLife ? Number(shelfLife) : undefined;
   return {
     code: form.code.trim(),

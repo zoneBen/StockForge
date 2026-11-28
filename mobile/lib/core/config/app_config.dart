@@ -6,7 +6,7 @@ class AppConfig {
   const AppConfig({required this.serverUrl});
 
   static const String appName = 'StockForge';
-  static const String clientVersion = '1.3.2';
+  static const String clientVersion = '1.3.3';
   static const String apiPrefix = '/api/v1';
 
   /// Default server address. Override with
