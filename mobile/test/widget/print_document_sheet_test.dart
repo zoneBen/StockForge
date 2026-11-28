@@ -10,6 +10,8 @@ class _FakePrintingRepository implements PrintingRepository {
 
   final List<PrintTemplate> templates;
   int renderCalls = 0;
+  PrintJob? createResult;
+  PrintJob? pollResult;
 
   @override
   Future<List<PrintTemplate>> listTemplates({String? docType}) async {
@@ -43,12 +45,20 @@ class _FakePrintingRepository implements PrintingRepository {
     int copies = 1,
     String? templateId,
   }) async {
-    throw StateError('createJob should not run in this test');
+    final job = createResult;
+    if (job == null) {
+      throw StateError('createJob should not run in this test');
+    }
+    return job;
   }
 
   @override
   Future<PrintJob> getJob(String id) async {
-    throw StateError('getJob should not run in this test');
+    final job = pollResult;
+    if (job == null) {
+      throw StateError('getJob should not run in this test');
+    }
+    return job;
   }
 }
 
@@ -108,6 +118,53 @@ void main() {
 
     expect(find.text('送货单（内置） · v1 · 默认'), findsOneWidget);
     expect(find.textContaining('旧版送货单'), findsNothing);
+  });
+
+  testWidgets('queues a server print job and shows its status', (tester) async {
+    final repository = _FakePrintingRepository(templates);
+    repository.createResult = PrintJob.fromJson(<String, Object?>{
+      'id': '9',
+      'status': 'PENDING',
+      'doc_type': 'SALES_DELIVERY',
+      'doc_id': '42',
+      'doc_no': 'XSCK-0001',
+      'copies': 1,
+      'created_at': '2026-11-28T10:00:00Z',
+    });
+    repository.pollResult = PrintJob.fromJson(<String, Object?>{
+      'id': '9',
+      'status': 'SUCCESS',
+      'doc_type': 'SALES_DELIVERY',
+      'doc_id': '42',
+      'doc_no': 'XSCK-0001',
+      'copies': 1,
+      'created_at': '2026-11-28T10:00:00Z',
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [printingRepositoryProvider.overrideWithValue(repository)],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: PrintDocumentSheet(
+              docType: 'SALES_DELIVERY',
+              docId: '42',
+              docNo: 'XSCK-0001',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('print_server_job')));
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey('print_server_job_status')),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('已发送到打印机'), findsOneWidget);
   });
 
   testWidgets('copies stay within 1..99', (tester) async {
