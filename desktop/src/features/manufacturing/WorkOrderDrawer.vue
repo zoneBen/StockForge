@@ -103,6 +103,12 @@ const title = computed(() => {
   return workOrder.value ? `工作单 · ${workOrder.value.doc_no}` : '工作单';
 });
 const allowed = computed(() => workOrderActions(workOrder.value?.status ?? 'DRAFT'));
+const hasIssueableMaterials = computed(() =>
+  (workOrder.value?.materials ?? []).some((material) => Number(material.remaining_qty) > 0),
+);
+const hasReturnableMaterials = computed(() =>
+  (workOrder.value?.materials ?? []).some((material) => Number(material.issued_qty) > 0),
+);
 const remainingToComplete = computed(() => {
   const current = workOrder.value;
   if (!current) {
@@ -406,13 +412,17 @@ function beginIssue(kind: 'issue' | 'return'): void {
   movementWarehouse.value = current.materials[0]?.warehouse_id ?? '';
   movementLines.value = current.materials
     .filter((material) =>
-      kind === 'issue' ? material.remaining_qty !== '0.000000' : material.issued_qty !== '0.000000',
+      kind === 'issue' ? Number(material.remaining_qty) > 0 : Number(material.issued_qty) > 0,
     )
     .map((material) => ({
       materialId: material.id,
       quantity: kind === 'issue' ? material.remaining_qty : material.issued_qty,
       batchNo: '',
     }));
+  if (movementLines.value.length === 0) {
+    mode.value = 'view';
+    actionError.value = kind === 'issue' ? '所有物料已领完' : '没有可退的物料';
+  }
 }
 
 async function submitMovement(): Promise<void> {
@@ -697,10 +707,10 @@ function operationLabel(op: WorkOrderOperation): string {
           <button v-if="allowed.canStart && canIssue" type="button" class="ghost-button" :disabled="actionBusy" @click="runAction('start')">
             开始生产
           </button>
-          <button v-if="allowed.canIssue && canIssue" type="button" class="ghost-button" :disabled="actionBusy" @click="beginIssue('issue')">
+          <button v-if="allowed.canIssue && canIssue" type="button" class="ghost-button" :disabled="actionBusy || !hasIssueableMaterials" @click="beginIssue('issue')">
             领料
           </button>
-          <button v-if="allowed.canIssue && canIssue" type="button" class="ghost-button" :disabled="actionBusy" @click="beginIssue('return')">
+          <button v-if="allowed.canIssue && canIssue" type="button" class="ghost-button" :disabled="actionBusy || !hasReturnableMaterials" @click="beginIssue('return')">
             退料
           </button>
           <button v-if="allowed.canReport && canReport" type="button" class="ghost-button" :disabled="actionBusy" @click="beginReport">

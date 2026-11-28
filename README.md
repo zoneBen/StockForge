@@ -6,7 +6,7 @@ StockForge 是面向 30 人以下中小企业（3–20 个日常用户）的轻�
 
 > **当前状态：M4-C（客户价/信用/审批）完成，v1.3.0 已发布**。已实现主数据、采购/销售/调拨/盘点、财务收付款与应收应付、打印模板/批量打印/服务端打印队列、BOM/工作单/轻生产、零售收银与 58/80mm 小票、经营看板与待办中心、客户专属价/信用额度/金额审批、可细调的角色/用户权限管理、桌面/移动 i18n 基础设施，以及局域网 UDP 自动发现服务器地址。服务端、桌面端、移动端测试通过；发行包由 GitHub Actions 构建。
 
-## 发布与打包（v1.3.3）
+## 发布与打包（v1.3.4）
 
 触发：推送 `v*` 标签，或手动运行 `.github/workflows/release.yml`（输入已存在的 tag）。
 
@@ -33,6 +33,18 @@ cd mobile && flutter analyze && flutter test
 bash deploy/packaging/tar/install.sh --help   # 语法检查
 make package-check
 ```
+
+## 演示数据
+
+服务端运行后，可用脚本生成一套电子元器件厂的示例账目（主数据、BOM、采购/生产/销售/零售/调拨/盘点、收付款、客户价与用户）：
+
+```bash
+python scripts/seed_demo_business.py
+# 自定义地址/密码：
+STOCKFORGE_URL=http://127.0.0.1:8080 STOCKFORGE_ADMIN_PASSWORD=Admin@12345   python scripts/seed_demo_business.py
+```
+
+脚本只调用公开 API，重复运行会复用主数据和带备注的单据，不会重复建 BOM。
 
 ## 仓库结构
 

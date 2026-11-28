@@ -45,10 +45,10 @@ idgen:
   node: 1
 
 app:
-  server_version: "1.3.3"
+  server_version: "1.3.4"
   min_client_versions:
-    desktop: "1.3.3"
-    mobile: "1.3.3"
+    desktop: "1.3.4"
+    mobile: "1.3.4"
 
 approval:
   # 0 表示关闭；大于 0 时，单据金额达到该值需要 approval.high_value.approve。
