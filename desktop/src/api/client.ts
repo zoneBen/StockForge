@@ -16,6 +16,7 @@ import {
 } from './transport';
 import type { HttpMethod, TransportRequest } from './transport';
 import type {
+  AccessCatalog,
   ApiErrorPayload,
   AuthStatus,
   Capabilities,
@@ -46,10 +47,15 @@ import type {
   ProductListParams,
   RefreshResult,
   RetailDailyClose,
+  RoleDataScope,
+  RoleDetail,
+  RoleFieldPolicy,
+  RoleSummary,
   StockListParams,
   StockRow,
   SystemInfo,
   Unit,
+  UserAdmin,
   Warehouse,
   WarehouseInput,
 } from './types';
@@ -491,6 +497,142 @@ export async function searchProducts(params: {
 /* ------------------------------------------------------------------ */
 /* Inventory                                                          */
 /* ------------------------------------------------------------------ */
+
+export async function listRoles(q?: string): Promise<RoleSummary[]> {
+  const query: Record<string, string> = {};
+  addQuery(query, 'q', q?.trim());
+  return requestData<RoleSummary[]>({
+    method: 'GET',
+    path: `${API_PREFIX}/roles`,
+    query,
+  });
+}
+
+export async function getRole(id: string): Promise<RoleDetail> {
+  return requestData<RoleDetail>({
+    method: 'GET',
+    path: `${API_PREFIX}/roles/${encodeURIComponent(id)}`,
+  });
+}
+
+export async function createRole(input: {
+  code: string;
+  name: string;
+  description?: string;
+}): Promise<RoleDetail> {
+  return requestData<RoleDetail>({
+    method: 'POST',
+    path: `${API_PREFIX}/roles`,
+    body: input,
+  });
+}
+
+export async function updateRole(
+  id: string,
+  input: { name: string; description?: string },
+): Promise<RoleDetail> {
+  return requestData<RoleDetail>({
+    method: 'PUT',
+    path: `${API_PREFIX}/roles/${encodeURIComponent(id)}`,
+    body: input,
+  });
+}
+
+export async function deleteRole(id: string): Promise<void> {
+  await requestData<unknown>({
+    method: 'DELETE',
+    path: `${API_PREFIX}/roles/${encodeURIComponent(id)}`,
+  });
+}
+
+export async function setRolePermissions(
+  id: string,
+  permissions: string[],
+): Promise<RoleDetail> {
+  return requestData<RoleDetail>({
+    method: 'PUT',
+    path: `${API_PREFIX}/roles/${encodeURIComponent(id)}/permissions`,
+    body: { permissions },
+  });
+}
+
+export async function setRoleDataScopes(
+  id: string,
+  scopes: RoleDataScope[],
+): Promise<RoleDetail> {
+  return requestData<RoleDetail>({
+    method: 'PUT',
+    path: `${API_PREFIX}/roles/${encodeURIComponent(id)}/data-scopes`,
+    body: { scopes },
+  });
+}
+
+export async function setRoleFieldPolicies(
+  id: string,
+  policies: RoleFieldPolicy[],
+): Promise<RoleDetail> {
+  return requestData<RoleDetail>({
+    method: 'PUT',
+    path: `${API_PREFIX}/roles/${encodeURIComponent(id)}/field-policies`,
+    body: { policies },
+  });
+}
+
+export async function getAccessCatalog(): Promise<AccessCatalog> {
+  return requestData<AccessCatalog>({
+    method: 'GET',
+    path: `${API_PREFIX}/meta/access-catalog`,
+  });
+}
+
+export async function listUsers(
+  params: { q?: string; page?: number; pageSize?: number } = {},
+): Promise<PaginatedResult<UserAdmin>> {
+  const query = paginationQuery(params.page, params.pageSize);
+  addQuery(query, 'q', params.q?.trim());
+  return requestPage<UserAdmin>(`${API_PREFIX}/users`, query);
+}
+
+export async function createUser(input: {
+  login_name: string;
+  password: string;
+  display_name: string;
+  role_ids: string[];
+  status?: number;
+}): Promise<UserAdmin> {
+  return requestData<UserAdmin>({
+    method: 'POST',
+    path: `${API_PREFIX}/users`,
+    body: input,
+  });
+}
+
+export async function updateUser(
+  id: string,
+  input: { display_name: string; status: number },
+): Promise<void> {
+  await requestData<unknown>({
+    method: 'PUT',
+    path: `${API_PREFIX}/users/${encodeURIComponent(id)}`,
+    body: input,
+  });
+}
+
+export async function setUserRoles(id: string, roleIds: string[]): Promise<void> {
+  await requestData<unknown>({
+    method: 'PUT',
+    path: `${API_PREFIX}/users/${encodeURIComponent(id)}/roles`,
+    body: { role_ids: roleIds },
+  });
+}
+
+export async function resetUserPassword(id: string, password: string): Promise<void> {
+  await requestData<unknown>({
+    method: 'PUT',
+    path: `${API_PREFIX}/users/${encodeURIComponent(id)}/password`,
+    body: { password },
+  });
+}
 
 export interface DashboardQuery {
   from?: string;

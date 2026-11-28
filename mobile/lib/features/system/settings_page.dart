@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/auth/session_controller.dart';
 import '../../core/config/app_config.dart';
+import '../../core/i18n/i18n.dart';
 import '../../shared/widgets/lan_server_picker.dart';
 
 class SettingsPage extends ConsumerWidget {
@@ -11,6 +12,8 @@ class SettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(sessionControllerProvider);
+    final strings = ref.watch(stringsProvider);
+    final language = ref.watch(languageProvider);
     final capabilities = session.capabilities;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -19,20 +22,20 @@ class SettingsPage extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
       children: [
-        const _SectionLabel('连接'),
+        _SectionLabel(strings('settings.connection')),
         Card(
           child: Column(
             children: [
               ListTile(
                 leading: Icon(Icons.dns_outlined, color: scheme.primary),
-                title: const Text('服务器地址'),
+                title: Text(strings('settings.server')),
                 subtitle: Text(
                   session.serverUrl,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 trailing: IconButton(
-                  tooltip: '修改服务器地址',
+                  tooltip: strings('settings.editServer'),
                   onPressed: () => _editServerUrl(context, ref),
                   icon: const Icon(Icons.edit_outlined),
                 ),
@@ -43,7 +46,7 @@ class SettingsPage extends ConsumerWidget {
                   Icons.info_outline,
                   color: scheme.onSurfaceVariant,
                 ),
-                title: const Text('客户端版本'),
+                title: Text(strings('settings.clientVersion')),
                 subtitle: Text(
                   '${AppConfig.clientVersion} · API ${AppConfig.apiPrefix}',
                 ),
@@ -52,7 +55,32 @@ class SettingsPage extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 20),
-        const _SectionLabel('账号与权限'),
+        _SectionLabel(strings('settings.language')),
+        Card(
+          child: ListTile(
+            leading: Icon(Icons.translate_outlined, color: scheme.primary),
+            title: Text(strings('settings.language')),
+            subtitle: Text(strings('settings.languageHint')),
+            trailing: DropdownButton<AppLanguage>(
+              value: language,
+              underline: const SizedBox.shrink(),
+              items: [
+                for (final option in AppLanguage.values)
+                  DropdownMenuItem<AppLanguage>(
+                    value: option,
+                    child: Text(option.label),
+                  ),
+              ],
+              onChanged: (value) {
+                if (value != null) {
+                  ref.read(languageProvider.notifier).set(value);
+                }
+              },
+            ),
+          ),
+        ),
+        const SizedBox(height: 20),
+        _SectionLabel(strings('settings.account')),
         Card(
           child: Column(
             children: [
@@ -78,7 +106,7 @@ class SettingsPage extends ConsumerWidget {
                   Icons.verified_user_outlined,
                   color: scheme.onSurfaceVariant,
                 ),
-                title: const Text('能力集'),
+                title: Text(strings('settings.capabilities')),
                 subtitle: Text(
                   '${capabilities?.permissions.length ?? 0} 项权限 · '
                   '${capabilities?.dataScopes.length ?? 0} 个数据范围 · '
@@ -91,14 +119,14 @@ class SettingsPage extends ConsumerWidget {
                   Icons.dns_outlined,
                   color: scheme.onSurfaceVariant,
                 ),
-                title: const Text('服务端版本'),
+                title: Text(strings('settings.serverVersion')),
                 subtitle: Text(capabilities?.serverVersion ?? '未返回'),
               ),
             ],
           ),
         ),
         const SizedBox(height: 20),
-        const _SectionLabel('安全'),
+        _SectionLabel(strings('settings.security')),
         Card(
           child: Column(
             children: [
@@ -107,7 +135,7 @@ class SettingsPage extends ConsumerWidget {
                   Icons.key_outlined,
                   color: scheme.onSurfaceVariant,
                 ),
-                title: const Text('刷新令牌'),
+                title: Text(strings('settings.refreshToken')),
                 subtitle: const Text('保存在系统安全存储（Keychain / Keystore）'),
               ),
               const Divider(),
@@ -116,7 +144,7 @@ class SettingsPage extends ConsumerWidget {
                   Icons.memory_outlined,
                   color: scheme.onSurfaceVariant,
                 ),
-                title: const Text('访问令牌'),
+                title: Text(strings('settings.accessToken')),
                 subtitle: const Text('仅保存在内存，应用退出即失效'),
               ),
               const Divider(),
@@ -125,7 +153,7 @@ class SettingsPage extends ConsumerWidget {
                   Icons.lock_outline,
                   color: scheme.onSurfaceVariant,
                 ),
-                title: const Text('传输安全'),
+                title: Text(strings('settings.transport')),
                 subtitle: const Text('生产环境必须使用 HTTPS；移动端不持有业务规则'),
               ),
             ],
@@ -140,7 +168,7 @@ class SettingsPage extends ConsumerWidget {
           ),
           onPressed: () => _confirmLogout(context, ref),
           icon: const Icon(Icons.logout, size: 19),
-          label: const Text('退出登录'),
+          label: Text(strings('settings.logout')),
         ),
         const SizedBox(height: 12),
         Text(
@@ -178,6 +206,7 @@ class SettingsPage extends ConsumerWidget {
   }
 
   Future<void> _editServerUrl(BuildContext context, WidgetRef ref) async {
+    final strings = ref.read(stringsProvider);
     final current = ref.read(sessionControllerProvider).serverUrl;
     final controller = TextEditingController(text: current);
     final formKey = GlobalKey<FormState>();
@@ -185,7 +214,7 @@ class SettingsPage extends ConsumerWidget {
     final result = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('服务器地址'),
+        title: Text(strings('settings.server')),
         content: Form(
           key: formKey,
           child: Column(

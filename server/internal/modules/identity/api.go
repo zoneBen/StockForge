@@ -39,6 +39,8 @@ type RefreshRequest struct {
 // Register mounts identity endpoints. A nil service still registers routes so
 // OpenAPI generation works without a database.
 func Register(api huma.API, svc *Service) {
+	registerRoleAdmin(api, svc)
+
 	huma.Register(api, huma.Operation{
 		OperationID: "auth.login",
 		Method:      http.MethodPost,

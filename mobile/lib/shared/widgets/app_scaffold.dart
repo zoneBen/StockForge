@@ -8,6 +8,7 @@ import '../../core/auth/session_controller.dart';
 import '../../core/permissions/permissions.dart';
 import '../../data/models/capabilities.dart';
 import '../../data/models/document_spec.dart';
+import '../../core/i18n/i18n.dart';
 
 /// Shell scaffold with permission-filtered primary navigation.
 class AppScaffold extends ConsumerWidget {
@@ -19,55 +20,55 @@ class AppScaffold extends ConsumerWidget {
   static const List<_NavItem> _allItems = <_NavItem>[
     _NavItem(
       path: '/',
-      label: '工作台',
+      labelKey: 'nav.dashboard',
       icon: Icons.space_dashboard_outlined,
       selectedIcon: Icons.space_dashboard,
     ),
     _NavItem(
       path: '/documents',
-      label: '单据',
+      labelKey: 'nav.documents',
       icon: Icons.description_outlined,
       selectedIcon: Icons.description,
       anyPermission: Perm.documentView,
     ),
     _NavItem(
       path: '/retail',
-      label: '零售',
+      labelKey: 'nav.retail',
       icon: Icons.point_of_sale_outlined,
       selectedIcon: Icons.point_of_sale,
       anyPermission: <String>[Perm.retailSaleView, Perm.retailReturnView],
     ),
     _NavItem(
       path: '/inventory',
-      label: '库存',
+      labelKey: 'nav.inventory',
       icon: Icons.inventory_2_outlined,
       selectedIcon: Icons.inventory_2,
       anyPermission: <String>[Perm.stockView, Perm.ledgerView],
     ),
     _NavItem(
       path: '/finance',
-      label: '财务',
+      labelKey: 'nav.finance',
       icon: Icons.account_balance_wallet_outlined,
       selectedIcon: Icons.account_balance_wallet,
       anyPermission: Perm.financeView,
     ),
     _NavItem(
       path: '/manufacturing/work-orders',
-      label: '生产',
+      labelKey: 'nav.production',
       icon: Icons.precision_manufacturing_outlined,
       selectedIcon: Icons.precision_manufacturing,
       anyPermission: <String>[Perm.manufacturingWorkOrderView],
     ),
     _NavItem(
       path: '/masterdata',
-      label: '主数据',
+      labelKey: 'nav.masterData',
       icon: Icons.dataset_outlined,
       selectedIcon: Icons.dataset,
       anyPermission: Perm.masterDataView,
     ),
     _NavItem(
       path: '/settings',
-      label: '设置',
+      labelKey: 'nav.settings',
       icon: Icons.tune_outlined,
       selectedIcon: Icons.tune,
     ),
@@ -92,6 +93,7 @@ class AppScaffold extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(sessionControllerProvider);
     final items = _visibleItems(session.capabilities);
+    final strings = ref.watch(stringsProvider);
     final index = _indexFor(items);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -113,7 +115,7 @@ class AppScaffold extends ConsumerWidget {
               _manufacturingTitleFor(location) ??
               _retailTitleFor(location) ??
               _financeTitleFor(location) ??
-              (items.isEmpty ? 'StockForge' : items[index].label);
+              (items.isEmpty ? 'StockForge' : strings(items[index].labelKey));
 
     return Scaffold(
       appBar: AppBar(
@@ -199,7 +201,7 @@ class AppScaffold extends ConsumerWidget {
             NavigationDestination(
               icon: Icon(item.icon),
               selectedIcon: Icon(item.selectedIcon),
-              label: item.label,
+              label: strings(item.labelKey),
             ),
         ],
       ),
@@ -437,14 +439,14 @@ class _RetailNavBar extends ConsumerWidget {
 class _NavItem {
   const _NavItem({
     required this.path,
-    required this.label,
+    required this.labelKey,
     required this.icon,
     required this.selectedIcon,
     this.anyPermission = const <String>[],
   });
 
   final String path;
-  final String label;
+  final String labelKey;
   final IconData icon;
   final IconData selectedIcon;
 

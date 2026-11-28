@@ -1275,3 +1275,80 @@ export interface DashboardTodos {
   items: DashboardTodo[];
   generated_at: string;
 }
+
+/* Role & user administration (M4-C foundation) -------------------------- */
+
+export interface RoleRef {
+  id: string;
+  code: string;
+  name: string;
+}
+
+export interface RoleSummary {
+  id: string;
+  code: string;
+  name: string;
+  description: string;
+  is_system: boolean;
+  permission_count: number;
+  data_scope_count: number;
+  field_policy_count: number;
+  user_count: number;
+}
+
+export interface RoleDataScope {
+  resource: string;
+  scope_type: 'ALL' | 'CUSTOM';
+  warehouse_ids: string[];
+  partner_ids: string[];
+  account_ids: string[];
+}
+
+export interface RoleFieldPolicy {
+  resource: string;
+  field_key: string;
+  access: 'VISIBLE' | 'MASKED' | 'HIDDEN';
+}
+
+export interface RoleDetail extends RoleSummary {
+  permissions: string[];
+  data_scopes: RoleDataScope[];
+  field_policies: RoleFieldPolicy[];
+}
+
+export interface AccessField {
+  key: string;
+  label: string;
+}
+
+export interface AccessResource {
+  resource: string;
+  label: string;
+  fields: AccessField[];
+}
+
+export interface PermissionDef {
+  code: string;
+  name: string;
+  type: string;
+  parent_code?: string;
+  sort_no: number;
+}
+
+export interface AccessCatalog {
+  permissions: PermissionDef[];
+  resources: AccessResource[];
+  scope_types: string[];
+  field_access: string[];
+}
+
+export interface UserAdmin {
+  id: string;
+  login_name: string;
+  display_name: string;
+  status: number;
+  must_change_password: boolean;
+  roles: RoleRef[];
+  last_login_at: string | null;
+  created_at: string;
+}

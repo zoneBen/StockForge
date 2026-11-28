@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { useSessionStore } from '@/stores/session';
 import { isTauriRuntime } from '@/api/transport';
 import { formatDate, weekdayLabel } from '@/utils/date';
+import { availableLocales, locale, setLocale, t, type Locale } from '@/i18n';
 
 interface Props {
   pageTitle: string;
@@ -27,6 +28,11 @@ const weekday = computed(() => weekdayLabel(new Date()));
 const runtimeName = computed(() =>
   isTauriRuntime() ? 'TAURI' : 'BROWSER',
 );
+
+function onLocaleChange(event: Event): void {
+  const target = event.target as HTMLSelectElement;
+  setLocale(target.value as Locale);
+}
 </script>
 
 <template>
@@ -35,7 +41,7 @@ const runtimeName = computed(() =>
       <button
         class="menu-toggle"
         type="button"
-        aria-label="打开菜单"
+        :aria-label="t('topbar.openMenu')"
         :aria-expanded="menuExpanded"
         @click="emit('open-menu')"
       >
@@ -66,19 +72,27 @@ const runtimeName = computed(() =>
           <span class="avatar">{{ nameInitial }}</span>
           <span class="user-menu__meta">
             <strong>{{ session.displayName }}</strong>
-            <small>{{ session.user?.roles[0] ?? '等待能力集' }}</small>
+            <small>{{ session.user?.roles[0] ?? t('topbar.waitingCapabilities') }}</small>
           </span>
           <span class="user-menu__chevron" aria-hidden="true">⌄</span>
         </summary>
         <div class="user-menu__panel">
-          <p class="user-menu__server">{{ session.serverUrl || '未配置服务器' }}</p>
+          <p class="user-menu__server">{{ session.serverUrl || t('topbar.noServer') }}</p>
+          <label class="user-menu__lang">
+            <span>{{ t('topbar.language') }}</span>
+            <select :value="locale" @change="onLocaleChange">
+              <option v-for="option in availableLocales" :key="option.value" :value="option.value">
+                {{ option.label }}
+              </option>
+            </select>
+          </label>
           <button
             type="button"
             class="user-menu__action"
             :disabled="loggingOut"
             @click="emit('logout')"
           >
-            {{ loggingOut ? '正在退出…' : '退出登录' }}
+            {{ loggingOut ? t('topbar.loggingOut') : t('common.logout') }}
           </button>
         </div>
       </details>
@@ -234,6 +248,26 @@ const runtimeName = computed(() =>
   font-size: 0.62rem;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.user-menu__lang {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding: 4px 8px;
+  color: var(--ink-muted);
+  font-size: 0.7rem;
+}
+
+.user-menu__lang select {
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.68rem;
 }
 
 .user-menu__action {

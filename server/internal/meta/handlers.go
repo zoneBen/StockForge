@@ -57,6 +57,18 @@ func Register(api huma.API, deps Deps) {
 	})
 
 	huma.Register(api, huma.Operation{
+		OperationID: "meta.access-catalog",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/meta/access-catalog",
+		Summary:     "Permission tree, data-scope resources and maskable fields",
+		Tags:        []string{"meta"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequirePerm("system.role.view")},
+	}, func(ctx context.Context, _ *struct{}) (*httpx.Item[AccessCatalog], error) {
+		return httpx.NewItem(httpx.TraceFrom(ctx), AccessCatalogData()), nil
+	})
+
+	huma.Register(api, huma.Operation{
 		OperationID: "meta.document-type.list",
 		Method:      http.MethodGet,
 		Path:        "/api/v1/meta/document-types",

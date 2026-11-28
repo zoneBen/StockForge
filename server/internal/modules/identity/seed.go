@@ -101,73 +101,6 @@ func Seed(ctx context.Context, db *sql.DB, ids *idgen.Generator, logger *slog.Lo
 		return fmt.Errorf("seed: admin user role: %w", err)
 	}
 
-	warehouseRoleID, err := ensureRole(ctx, tx, ids, WarehouseRoleCode, "仓库角色", "内置仓库角色，价格与成本字段屏蔽")
-	if err != nil {
-		return err
-	}
-	warehousePermissions := []string{
-		"meta.document_type.view",
-		"meta.enums.view",
-		"masterdata.product.view",
-		"masterdata.partner.view",
-		"masterdata.warehouse.view",
-		"masterdata.unit.view",
-		"masterdata.category.view",
-		"purchasing.purchase_receipt.view",
-		"purchasing.purchase_receipt.create",
-		"purchasing.purchase_receipt.edit",
-		"purchasing.purchase_return.view",
-		"sales.sales_order.view",
-		"sales.sales_delivery.view",
-		"sales.sales_delivery.create",
-		"sales.sales_delivery.edit",
-		"sales.sales_return.view",
-		"sales.sales_return.create",
-		"sales.sales_return.edit",
-		// M4-A: no retail-clerk role is seeded yet, so the warehouse role is
-		// the store-staff fallback. It may ring up and return retail sales but
-		// cannot void them (void stays with a supervisor/admin).
-		"sales.retail_sale.view",
-		"sales.retail_sale.create",
-		"sales.retail_sale.edit",
-		"sales.retail_sale.approve",
-		"sales.retail_return.view",
-		"sales.retail_return.create",
-		"sales.retail_return.edit",
-		"sales.retail_return.approve",
-		"inventory.stock.view",
-		"inventory.ledger.view",
-		"inventory.transfer.view",
-		"inventory.transfer.create",
-		"inventory.transfer.edit",
-		"inventory.stocktake.view",
-		"inventory.stocktake.create",
-		"inventory.stocktake.edit",
-		// M2-C: the warehouse role may print delivery/receipt documents with
-		// prices masked, but cannot edit templates (docs/05 §6, docs/08 §8).
-		"printing.template.view",
-		"printing.print.execute",
-		// M3: warehouse issues components and posts finished goods, but does
-		// not edit BOMs or work-order plans (docs/06 §11).
-		"manufacturing.bom.view",
-		"manufacturing.work_order.view",
-		"manufacturing.work_order.issue",
-		"manufacturing.work_order.complete",
-		// M4-B: the workbench shows stock alerts, work-order deadlines and
-		// document queues. Money sections stay null without reporting.sales/
-		// purchase/finance permissions.
-		"reporting.dashboard.view",
-		"reporting.stock.view",
-	}
-	for _, code := range warehousePermissions {
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO sys_role_permission (role_id, permission) VALUES (?, ?)
-			ON DUPLICATE KEY UPDATE permission = VALUES(permission)`,
-			warehouseRoleID, code); err != nil {
-			return fmt.Errorf("seed: warehouse role permission %s: %w", code, err)
-		}
-	}
-
 	scopeResources := []string{
 		"masterdata.product",
 		"masterdata.partner",
@@ -176,37 +109,41 @@ func Seed(ctx context.Context, db *sql.DB, ids *idgen.Generator, logger *slog.Lo
 		"inventory.ledger",
 		"manufacturing.bom",
 		"manufacturing.work_order",
-		"manufacturing.bom",
+		"finance.payment",
+		"finance.account",
+		"finance.ar_ap",
 	}
 	for _, dt := range meta.List() {
 		scopeResources = append(scopeResources, meta.PolicyResource(dt))
 	}
-	for _, roleID := range []int64{adminRoleID, warehouseRoleID} {
+
+	// Every built-in role gets ALL data scope by default; administrators can
+	// narrow it per role in the role editor. System roles stay read-only.
+	for _, spec := range defaultRoles() {
+		roleID, err := ensureRole(ctx, tx, ids, spec.Code, spec.Name, spec.Description)
+		if err != nil {
+			return err
+		}
+		for _, code := range spec.Permissions {
+			if _, err := tx.ExecContext(ctx, `
+				INSERT INTO sys_role_permission (role_id, permission) VALUES (?, ?)
+				ON DUPLICATE KEY UPDATE permission = VALUES(permission)`,
+				roleID, code); err != nil {
+				return fmt.Errorf("seed: role %s permission %s: %w", spec.Code, code, err)
+			}
+		}
 		for _, resource := range scopeResources {
 			if _, err := tx.ExecContext(ctx, `
 				INSERT INTO sys_role_data_scope (role_id, resource, scope_type, custom_ids)
 				VALUES (?, ?, 'ALL', NULL)
 				ON DUPLICATE KEY UPDATE scope_type = VALUES(scope_type), custom_ids = NULL`,
 				roleID, resource); err != nil {
-				return fmt.Errorf("seed: data scope %s: %w", resource, err)
+				return fmt.Errorf("seed: data scope %s/%s: %w", spec.Code, resource, err)
 			}
 		}
-	}
-
-	// Finance resources are admin-only: the built-in warehouse role must not
-	// gain any finance read/write capability (docs/08 §7.6).
-	for _, resource := range []string{"finance.payment", "finance.account", "finance.ar_ap"} {
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO sys_role_data_scope (role_id, resource, scope_type, custom_ids)
-			VALUES (?, ?, 'ALL', NULL)
-			ON DUPLICATE KEY UPDATE scope_type = VALUES(scope_type), custom_ids = NULL`,
-			adminRoleID, resource); err != nil {
-			return fmt.Errorf("seed: finance data scope %s: %w", resource, err)
+		if err := seedFieldPolicies(ctx, tx, roleID, spec.FieldMask); err != nil {
+			return err
 		}
-	}
-
-	if err := seedWarehouseFieldPolicies(ctx, tx, warehouseRoleID); err != nil {
-		return err
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -274,12 +211,9 @@ func ensureAdminUser(ctx context.Context, tx *sql.Tx, ids *idgen.Generator) (int
 	return id, nil
 }
 
-func seedWarehouseFieldPolicies(ctx context.Context, tx *sql.Tx, roleID int64) error {
-	fields := []string{
-		"purchase_price", "retail_price", "wholesale_price", "min_price",
-		"avg_cost", "stock_amount", "unit_cost", "unit_price", "amount",
-		"total_amount", "discount_amount", "tax_amount", "debt_amount", "paid_amount",
-		"material_cost", "operation_cost", "total_cost", "issued_amount", "cost", "cost_rate",
+func seedFieldPolicies(ctx context.Context, tx *sql.Tx, roleID int64, profile string) error {
+	if profile == "" || profile == "none" {
+		return nil
 	}
 	resources := []string{
 		"masterdata.product",
@@ -296,9 +230,32 @@ func seedWarehouseFieldPolicies(ctx context.Context, tx *sql.Tx, roleID int64) e
 		"inventory.other_out",
 		"manufacturing.work_order",
 		"manufacturing.bom",
-		// Retail resources are intentionally absent: the warehouse role is the
-		// store-staff fallback and must see retail prices to operate the
-		// counter. Sale price masking can be configured per role later.
+		// Retail resources are intentionally absent: store staff must see
+		// retail prices to operate the counter.
+	}
+	if profile == "finance" {
+		for _, resource := range resources {
+			if _, err := tx.ExecContext(ctx, `
+				INSERT INTO sys_role_field_policy (role_id, resource, field_key, access)
+				VALUES (?, ?, 'gross_profit', 'HIDDEN')
+				ON DUPLICATE KEY UPDATE access = VALUES(access)`,
+				roleID, resource); err != nil {
+				return fmt.Errorf("seed: field policy %s.gross_profit: %w", resource, err)
+			}
+		}
+		return nil
+	}
+
+	fields := []string{
+		"avg_cost", "stock_amount", "unit_cost",
+		"material_cost", "operation_cost", "total_cost", "issued_amount", "cost", "cost_rate",
+	}
+	if profile == "full" {
+		fields = append(fields,
+			"purchase_price", "retail_price", "wholesale_price", "min_price",
+			"unit_price", "amount", "total_amount", "discount_amount", "tax_amount",
+			"debt_amount", "paid_amount",
+		)
 	}
 	for _, resource := range resources {
 		for _, field := range fields {
@@ -310,8 +267,6 @@ func seedWarehouseFieldPolicies(ctx context.Context, tx *sql.Tx, roleID int64) e
 				return fmt.Errorf("seed: field policy %s.%s: %w", resource, field, err)
 			}
 		}
-	}
-	for _, resource := range resources {
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO sys_role_field_policy (role_id, resource, field_key, access)
 			VALUES (?, ?, 'gross_profit', 'HIDDEN')

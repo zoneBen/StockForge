@@ -6,6 +6,7 @@ import { useSessionStore } from '@/stores/session';
 import { errorMessage } from '@/api/client';
 import { isTauriRuntime } from '@/api/transport';
 import { discoverServers, type DiscoveredServer } from '@/api/discovery';
+import { t } from '@/i18n';
 
 const route = useRoute();
 const router = useRouter();
@@ -48,8 +49,8 @@ async function scanLan(): Promise<void> {
       serverUrl.value = servers[0].url;
     } else if (servers.length === 0) {
       scanMessage.value = isTauriRuntime()
-        ? '未发现局域网服务端。可手动填写地址（外网映射或端口转发）。'
-        : '浏览器模式不支持 UDP 扫描，请手动填写地址。';
+        ? t('login.scanEmpty')
+        : t('login.scanBrowser');
     }
   } catch (error: unknown) {
     scanMessage.value = errorMessage(error);
@@ -67,15 +68,15 @@ async function submit(): Promise<void> {
   localError.value = null;
 
   if (!serverUrl.value.trim()) {
-    localError.value = '请填写服务器地址';
+    localError.value = t('login.fillServer');
     return;
   }
   if (!username.value.trim()) {
-    localError.value = '请输入账号';
+    localError.value = t('login.fillUsername');
     return;
   }
   if (!password.value) {
-    localError.value = '请输入密码';
+    localError.value = t('login.fillPassword');
     return;
   }
 
@@ -94,18 +95,17 @@ async function submit(): Promise<void> {
     <section class="login-manifesto" aria-label="StockForge 简介">
       <div class="manifesto-top">
         <span class="brand-mark">SF</span>
-        <span class="manifesto-kicker">STOCKFORGE / DESKTOP CLIENT</span>
+        <span class="manifesto-kicker">{{ t('login.manifestoKicker') }}</span>
       </div>
 
       <div class="manifesto-copy">
-        <p class="manifesto-index">M2-A — SALES &amp; INVENTORY</p>
+        <p class="manifesto-index">{{ t('login.manifestoIndex') }}</p>
         <h1>
-          把订单、库存与生产，
-          <em>锻进同一条流。</em>
+          {{ t('login.headlineA') }}
+          <em>{{ t('login.headlineB') }}</em>
         </h1>
         <p class="manifesto-lead">
-          一套元数据驱动的进销存工作台。桌面端只负责呈现与编排，
-          权限、价格屏蔽与业务真相始终由服务端裁决。
+          {{ t('login.lead') }}
         </p>
       </div>
 
@@ -113,22 +113,22 @@ async function submit(): Promise<void> {
         <li>
           <span>01</span>
           <div>
-            <strong>元数据驱动</strong>
-            <p>表头、明细、动作与字段策略由 document-type 下发。</p>
+            <strong>{{ t('login.point1Title') }}</strong>
+            <p>{{ t('login.point1Body') }}</p>
           </div>
         </li>
         <li>
           <span>02</span>
           <div>
-            <strong>令牌不落 WebView</strong>
-            <p>Refresh token 写入系统钥匙串，仅在 Rust 内存中换取短期凭证。</p>
+            <strong>{{ t('login.point2Title') }}</strong>
+            <p>{{ t('login.point2Body') }}</p>
           </div>
         </li>
         <li>
           <span>03</span>
           <div>
-            <strong>单一 HTTP 出口</strong>
-            <p>请求统一经 IPC 代理，错误、幂等键与刷新逻辑集中处理。</p>
+            <strong>{{ t('login.point3Title') }}</strong>
+            <p>{{ t('login.point3Body') }}</p>
           </div>
         </li>
       </ol>
@@ -143,14 +143,14 @@ async function submit(): Promise<void> {
     <main class="login-panel">
       <div class="login-card">
         <div class="login-card__head">
-          <p class="eyebrow">SECURE SIGN-IN</p>
-          <h2>登录工作空间</h2>
-          <p>使用服务端分配的账号进入。首次连接请先确认 API 地址。</p>
+          <p class="eyebrow">{{ t('login.secureSignIn') }}</p>
+          <h2>{{ t('login.cardTitle') }}</h2>
+          <p>{{ t('login.cardHint') }}</p>
         </div>
 
         <form class="login-form" novalidate @submit.prevent="submit">
           <div class="field">
-            <label for="server-url">服务器地址</label>
+            <label for="server-url">{{ t('login.server') }}</label>
             <div class="server-row">
               <Input
                 id="server-url"
@@ -166,11 +166,11 @@ async function submit(): Promise<void> {
                 :disabled="isSubmitting"
                 @click="scanLan"
               >
-                {{ scanning ? '扫描中…' : '扫描局域网' }}
+                {{ scanning ? t('login.scanning') : t('login.scan') }}
               </Button>
             </div>
             <span class="field__hint">
-              支持反向代理子路径；末尾的 /api/v1 可省略。局域网可自动发现，外网请手动填写。
+              {{ t('login.serverHint') }}
             </span>
             <ul v-if="discovered.length > 0" class="discovered-list">
               <li v-for="server in discovered" :key="server.url">
@@ -186,24 +186,24 @@ async function submit(): Promise<void> {
 
           <div class="field-grid">
             <div class="field">
-              <label for="username">账号</label>
+              <label for="username">{{ t('login.username') }}</label>
               <Input
                 id="username"
                 v-model:value="username"
                 size="large"
-                placeholder="用户名"
+                :placeholder="t('login.username')"
                 autocomplete="username"
                 :disabled="isSubmitting"
               />
             </div>
             <div class="field">
-              <label for="password">密码</label>
+              <label for="password">{{ t('login.password') }}</label>
               <Input
                 id="password"
                 v-model:value="password"
                 type="password"
                 size="large"
-                placeholder="密码"
+                :placeholder="t('login.password')"
                 autocomplete="current-password"
                 :disabled="isSubmitting"
                 @press-enter="submit"
@@ -226,25 +226,24 @@ async function submit(): Promise<void> {
             block
             :loading="isSubmitting"
           >
-            {{ isSubmitting ? '正在建立安全会话…' : '进入 StockForge' }}
+            {{ isSubmitting ? t('login.submitting') : t('login.submit') }}
           </Button>
         </form>
 
         <div class="login-meta">
           <div>
             <span class="tag">API</span>
-            <span>{{ serverUrl || '等待配置' }}</span>
+            <span>{{ serverUrl || t('login.waitingConfig') }}</span>
           </div>
           <p>
-            桌面版不会把刷新令牌写入 localStorage。浏览器模式仅用于界面联调，
-            刷新页面后需要重新登录。
+            {{ t('login.metaNote') }}
           </p>
         </div>
       </div>
 
       <footer class="login-footer">
-        <span>STOCKFORGE ERP · M2-A</span>
-        <span>权限最终以服务端为准</span>
+        <span>{{ t('login.footerBrand') }}</span>
+        <span>{{ t('login.footerNote') }}</span>
       </footer>
     </main>
   </div>

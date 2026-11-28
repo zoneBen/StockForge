@@ -4,9 +4,11 @@ import { RouterLink, useRoute } from 'vue-router';
 import { useSessionStore } from '@/stores/session';
 import { useCapabilitiesStore } from '@/stores/capabilities';
 import { isTauriRuntime } from '@/api/transport';
+import { t } from '@/i18n';
+import type { MessageKey } from '@/i18n/messages/zh-CN';
 
 interface NavItem {
-  label: string;
+  labelKey: MessageKey;
   path: string;
   query?: Record<string, string>;
   code: string;
@@ -15,7 +17,7 @@ interface NavItem {
 }
 
 interface NavSection {
-  label: string;
+  labelKey: MessageKey;
   items: NavItem[];
 }
 
@@ -29,11 +31,11 @@ const emit = defineEmits<{
 
 const navSections: NavSection[] = [
   {
-    label: '总览',
+    labelKey: 'nav.overview',
     items: [
-      { label: '经营看板', path: '/dashboard', code: '01' },
+      { labelKey: 'nav.dashboard', path: '/dashboard', code: '01' },
       {
-        label: '待办中心',
+        labelKey: 'nav.todos',
         path: '/todos',
         code: '26',
         permission: 'reporting.dashboard.view',
@@ -41,17 +43,17 @@ const navSections: NavSection[] = [
     ],
   },
   {
-    label: '采购',
+    labelKey: 'nav.purchase',
     items: [
       {
-        label: '采购入库',
+        labelKey: 'nav.purchaseReceipt',
         path: '/documents',
         query: { doc_type: 'PURCHASE_RECEIPT' },
         code: '02',
         permission: 'purchasing.purchase_receipt.view',
       },
       {
-        label: '采购退货',
+        labelKey: 'nav.purchaseReturn',
         path: '/documents',
         query: { doc_type: 'PURCHASE_RETURN' },
         code: '03',
@@ -60,24 +62,24 @@ const navSections: NavSection[] = [
     ],
   },
   {
-    label: '销售',
+    labelKey: 'nav.sales',
     items: [
       {
-        label: '销售订单',
+        labelKey: 'nav.salesOrder',
         path: '/documents',
         query: { doc_type: 'SALES_ORDER' },
         code: '04',
         permission: 'sales.sales_order.view',
       },
       {
-        label: '销售出库',
+        labelKey: 'nav.salesDelivery',
         path: '/documents',
         query: { doc_type: 'SALES_DELIVERY' },
         code: '05',
         permission: 'sales.sales_delivery.view',
       },
       {
-        label: '销售退货',
+        labelKey: 'nav.salesReturn',
         path: '/documents',
         query: { doc_type: 'SALES_RETURN' },
         code: '06',
@@ -86,22 +88,22 @@ const navSections: NavSection[] = [
     ],
   },
   {
-    label: '零售',
+    labelKey: 'nav.retail',
     items: [
       {
-        label: '收银台',
+        labelKey: 'nav.cashier',
         path: '/retail',
         code: '23',
         permission: 'sales.retail_sale.view',
       },
       {
-        label: '零售单据',
+        labelKey: 'nav.retailDocs',
         path: '/retail/documents',
         code: '24',
         permission: 'sales.retail_sale.view',
       },
       {
-        label: '日结',
+        labelKey: 'nav.dailyClose',
         path: '/retail/daily-close',
         code: '25',
         permission: 'sales.retail_sale.view',
@@ -109,23 +111,23 @@ const navSections: NavSection[] = [
     ],
   },
   {
-    label: '库存',
+    labelKey: 'nav.inventory',
     items: [
       {
-        label: '库存查询',
+        labelKey: 'nav.stock',
         path: '/inventory',
         code: '07',
         permission: 'inventory.stock.view',
       },
       {
-        label: '调拨',
+        labelKey: 'nav.transfer',
         path: '/documents',
         query: { doc_type: 'TRANSFER' },
         code: '08',
         permission: 'inventory.transfer.view',
       },
       {
-        label: '盘点',
+        labelKey: 'nav.stocktake',
         path: '/documents',
         query: { doc_type: 'STOCKTAKE_ENTRY' },
         code: '09',
@@ -134,22 +136,22 @@ const navSections: NavSection[] = [
     ],
   },
   {
-    label: '生产',
+    labelKey: 'nav.mfg',
     items: [
       {
-        label: 'BOM 与配方',
+        labelKey: 'nav.bom',
         path: '/manufacturing/bom',
         code: '20',
         permission: 'manufacturing.bom.view',
       },
       {
-        label: '工作单',
+        labelKey: 'nav.workOrders',
         path: '/manufacturing/work-orders',
         code: '21',
         permission: 'manufacturing.work_order.view',
       },
       {
-        label: '生产单据',
+        labelKey: 'nav.productionDocs',
         path: '/documents',
         query: { doc_type: 'PRODUCTION_ISSUE' },
         code: '22',
@@ -158,31 +160,31 @@ const navSections: NavSection[] = [
     ],
   },
   {
-    label: '主数据',
+    labelKey: 'nav.masterData',
     items: [
       {
-        label: '商品',
+        labelKey: 'nav.products',
         path: '/masterdata',
         query: { tab: 'products' },
         code: '10',
         permission: 'masterdata.product.view',
       },
       {
-        label: '客户供应商',
+        labelKey: 'nav.partners',
         path: '/masterdata',
         query: { tab: 'partners' },
         code: '11',
         permission: 'masterdata.partner.view',
       },
       {
-        label: '仓库',
+        labelKey: 'nav.warehouses',
         path: '/masterdata',
         query: { tab: 'warehouses' },
         code: '12',
         permission: 'masterdata.warehouse.view',
       },
       {
-        label: '单位与分类',
+        labelKey: 'nav.units',
         path: '/masterdata',
         query: { tab: 'foundation' },
         code: '13',
@@ -191,22 +193,22 @@ const navSections: NavSection[] = [
     ],
   },
   {
-    label: '财务',
+    labelKey: 'nav.finance',
     items: [
       {
-        label: '资金账户',
+        labelKey: 'nav.accounts',
         path: '/finance/accounts',
         code: '15',
         permission: 'finance.account.view',
       },
       {
-        label: '收付款',
+        labelKey: 'nav.payments',
         path: '/finance/payments',
         code: '16',
         permission: 'finance.payment.view',
       },
       {
-        label: '应收应付',
+        labelKey: 'nav.arap',
         path: '/finance/ar-ap',
         code: '17',
         permission: 'finance.ar_ap.view',
@@ -214,18 +216,24 @@ const navSections: NavSection[] = [
     ],
   },
   {
-    label: '配置',
+    labelKey: 'nav.config',
     items: [
       {
-        label: '打印模板',
+        labelKey: 'nav.printing',
         path: '/printing',
         code: '19',
         permission: 'printing.template.view',
       },
       {
-        label: '系统设置',
-        path: '/system',
+        labelKey: 'nav.roles',
+        path: '/system/roles',
         code: '18',
+        permission: 'system.role.view',
+      },
+      {
+        labelKey: 'nav.system',
+        path: '/system',
+        code: '27',
         permission: 'system.user.view',
       },
     ],
@@ -329,8 +337,8 @@ function isActive(item: NavItem): boolean {
     </div>
 
     <nav class="nav" aria-label="主导航">
-      <section v-for="section in visibleSections" :key="section.label" class="nav__section">
-        <p class="nav__label">{{ section.label }}</p>
+      <section v-for="section in visibleSections" :key="section.labelKey" class="nav__section">
+        <p class="nav__label">{{ t(section.labelKey) }}</p>
         <template v-for="item in section.items" :key="`${item.path}-${item.code}`">
           <RouterLink
             :to="navTarget(item)"
@@ -339,7 +347,7 @@ function isActive(item: NavItem): boolean {
             @click="emit('close')"
           >
             <span class="nav-link__code">{{ item.code }}</span>
-            <span>{{ item.label }}</span>
+            <span>{{ t(item.labelKey) }}</span>
             <span class="nav-link__arrow" aria-hidden="true">↗</span>
           </RouterLink>
         </template>

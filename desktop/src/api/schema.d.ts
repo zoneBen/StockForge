@@ -574,6 +574,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/meta/access-catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Permission tree, data-scope resources and maskable fields */
+        get: operations["meta.access-catalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/meta/document-types": {
         parameters: {
             query?: never;
@@ -993,6 +1010,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List roles with permission/scope/policy/user counts */
+        get: operations["roles.list"];
+        put?: never;
+        /** Create a mutable role */
+        post: operations["roles.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get one role with permissions, data scopes and field policies */
+        get: operations["roles.get"];
+        /** Rename a mutable role */
+        put: operations["roles.update"];
+        post?: never;
+        /** Soft-delete an unused mutable role */
+        delete: operations["roles.delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roles/{id}/data-scopes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace a role's data scopes */
+        put: operations["roles.scopes.replace"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roles/{id}/field-policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace a role's field policies */
+        put: operations["roles.field-policies.replace"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roles/{id}/permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace a role's permission codes */
+        put: operations["roles.permissions.replace"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/units": {
         parameters: {
             query?: never;
@@ -1005,6 +1110,75 @@ export interface paths {
         put?: never;
         /** Create a unit of measure */
         post: operations["masterdata.unit.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List users with roles */
+        get: operations["users.list"];
+        put?: never;
+        /** Create a local account */
+        post: operations["users.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Edit display name or account status */
+        put: operations["users.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Reset a user's password and revoke active sessions */
+        put: operations["users.password.reset"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace a user's role assignments */
+        put: operations["users.roles.replace"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1214,6 +1388,21 @@ export interface components {
             open_debt: string;
             paid_amount: string;
             total_amount: string;
+        };
+        AccessCatalog: {
+            field_access: string[] | null;
+            permissions: components["schemas"]["Permission"][] | null;
+            resources: components["schemas"]["AccessResource"][] | null;
+            scope_types: string[] | null;
+        };
+        AccessField: {
+            key: string;
+            label: string;
+        };
+        AccessResource: {
+            fields: components["schemas"]["AccessField"][] | null;
+            label: string;
+            resource: string;
         };
         AccountBody: {
             /** @description CASH / BANK / WECHAT / ALIPAY / OTHER */
@@ -1606,6 +1795,14 @@ export interface components {
             printer_name?: string;
             template_id?: string;
         };
+        CreateRequest: {
+            display_name: string;
+            login_name: string;
+            password: string;
+            role_ids: string[] | null;
+            /** Format: int64 */
+            status: number;
+        };
         CreateUnitRequestBody: {
             /**
              * Format: int64
@@ -1734,6 +1931,10 @@ export interface components {
         Empty: {
             ok: boolean;
         };
+        EnvelopeAccessCatalog: {
+            data: components["schemas"]["AccessCatalog"];
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeBOMDTO: {
             data: components["schemas"]["BOMDTO"];
             meta: components["schemas"]["Meta"];
@@ -1838,6 +2039,10 @@ export interface components {
             data: components["schemas"]["ReverseUsageDTO"][] | null;
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeListRoleSummary: {
+            data: components["schemas"]["RoleSummary"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeListShortageRowDTO: {
             data: components["schemas"]["ShortageRowDTO"][] | null;
             meta: components["schemas"]["Meta"];
@@ -1848,6 +2053,10 @@ export interface components {
         };
         EnvelopeListUnitDTO: {
             data: components["schemas"]["UnitDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeListUserAdmin: {
+            data: components["schemas"]["UserAdmin"][] | null;
             meta: components["schemas"]["Meta"];
         };
         EnvelopeListWarehouseDTO: {
@@ -1908,6 +2117,10 @@ export interface components {
             data: components["schemas"]["RetailDailyCloseDTO"];
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeRoleDetail: {
+            data: components["schemas"]["RoleDetail"];
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeSummaryDTO: {
             data: components["schemas"]["SummaryDTO"];
             meta: components["schemas"]["Meta"];
@@ -1926,6 +2139,10 @@ export interface components {
         };
         EnvelopeUnitDTO: {
             data: components["schemas"]["UnitDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeUserAdmin: {
+            data: components["schemas"]["UserAdmin"];
             meta: components["schemas"]["Meta"];
         };
         EnvelopeUserSummary: {
@@ -2272,6 +2489,15 @@ export interface components {
             from: string;
             to: string;
         };
+        Permission: {
+            code: string;
+            name: string;
+            parent_code?: string;
+            route?: string;
+            /** Format: int64 */
+            sort_no: number;
+            type: string;
+        };
         PreviewDTO: {
             content_type: string;
             file_name: string;
@@ -2389,6 +2615,18 @@ export interface components {
             doc_type: string;
             template_id?: string;
         };
+        ReplaceRequest: {
+            permissions: string[] | null;
+        };
+        ReplaceRequest1: {
+            scopes: components["schemas"]["RoleDataScope"][] | null;
+        };
+        ReplaceRequest2: {
+            policies: components["schemas"]["RoleFieldPolicy"][] | null;
+        };
+        ReplaceRequest3: {
+            role_ids: string[] | null;
+        };
         ReportBody: {
             custom_fields?: {
                 [key: string]: unknown;
@@ -2400,6 +2638,9 @@ export interface components {
             remark?: string;
             scrap_qty?: string;
             started_at?: string;
+        };
+        ResetRequest: {
+            password: string;
         };
         RetailDailyCloseDTO: {
             date: string;
@@ -2426,6 +2667,65 @@ export interface components {
             qty_per: string;
             scrap_rate: string;
             version: string;
+        };
+        RoleDataScope: {
+            account_ids: string[] | null;
+            partner_ids: string[] | null;
+            resource: string;
+            scope_type: string;
+            warehouse_ids: string[] | null;
+        };
+        RoleDetail: {
+            code: string;
+            /** Format: int64 */
+            data_scope_count: number;
+            data_scopes: components["schemas"]["RoleDataScope"][] | null;
+            description: string;
+            field_policies: components["schemas"]["RoleFieldPolicy"][] | null;
+            /** Format: int64 */
+            field_policy_count: number;
+            id: string;
+            is_system: boolean;
+            name: string;
+            /** Format: int64 */
+            permission_count: number;
+            permissions: string[] | null;
+            /** Format: int64 */
+            user_count: number;
+        };
+        RoleFieldPolicy: {
+            access: string;
+            field_key: string;
+            resource: string;
+        };
+        RoleInput: {
+            Code: string;
+            Description: string;
+            Name: string;
+        };
+        RoleRef: {
+            code: string;
+            id: string;
+            name: string;
+        };
+        RoleSummary: {
+            code: string;
+            /** Format: int64 */
+            data_scope_count: number;
+            description: string;
+            /** Format: int64 */
+            field_policy_count: number;
+            id: string;
+            is_system: boolean;
+            name: string;
+            /** Format: int64 */
+            permission_count: number;
+            /** Format: int64 */
+            user_count: number;
+        };
+        RoleUpdateInput: {
+            Description: string;
+            Name: string;
         };
         SalesSummary: {
             amount: string;
@@ -2592,6 +2892,22 @@ export interface components {
             decimals: number;
             id: string;
             name: string;
+        };
+        UpdateRequest: {
+            display_name: string;
+            /** Format: int64 */
+            status: number;
+        };
+        UserAdmin: {
+            created_at: string;
+            display_name: string;
+            id: string;
+            last_login_at: string | null;
+            login_name: string;
+            must_change_password: boolean;
+            roles: components["schemas"]["RoleRef"][] | null;
+            /** Format: int64 */
+            status: number;
         };
         UserSummary: {
             display_name: string;
@@ -4105,6 +4421,35 @@ export interface operations {
             };
         };
     };
+    "meta.access-catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAccessCatalog"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
     "meta.document-type.list": {
         parameters: {
             query?: never;
@@ -5266,6 +5611,272 @@ export interface operations {
             };
         };
     };
+    "roles.list": {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListRoleSummary"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "roles.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeRoleDetail"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "roles.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeRoleDetail"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "roles.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleUpdateInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeRoleDetail"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "roles.delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEmpty"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "roles.scopes.replace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceRequest1"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeRoleDetail"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "roles.field-policies.replace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceRequest2"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeRoleDetail"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "roles.permissions.replace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeRoleDetail"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
     "masterdata.unit.list": {
         parameters: {
             query?: {
@@ -5320,6 +5931,177 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeUnitDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "users.list": {
+        parameters: {
+            query?: {
+                q?: string;
+                page?: string;
+                page_size?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListUserAdmin"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "users.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeUserAdmin"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "users.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEmpty"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "users.password.reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEmpty"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "users.roles.replace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceRequest3"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEmpty"];
                 };
             };
             /** @description Error */
