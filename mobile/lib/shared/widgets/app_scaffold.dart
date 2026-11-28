@@ -31,6 +31,13 @@ class AppScaffold extends ConsumerWidget {
       anyPermission: Perm.documentView,
     ),
     _NavItem(
+      path: '/retail',
+      label: '零售',
+      icon: Icons.point_of_sale_outlined,
+      selectedIcon: Icons.point_of_sale,
+      anyPermission: <String>[Perm.retailSaleView, Perm.retailReturnView],
+    ),
+    _NavItem(
       path: '/inventory',
       label: '库存',
       icon: Icons.inventory_2_outlined,
@@ -93,6 +100,7 @@ class AppScaffold extends ConsumerWidget {
         : String.fromCharCodes(session.displayName.runes.take(1));
     final showBack =
         location.startsWith('/documents/') ||
+        location.startsWith('/retail/') ||
         _isFinanceDetail(location) ||
         _isManufacturingDetail(location);
     final documentCode = _documentCodeFor(location);
@@ -101,6 +109,7 @@ class AppScaffold extends ConsumerWidget {
         documentSpec?.label ??
         _productionDocumentTitle(location) ??
         _manufacturingTitleFor(location) ??
+        _retailTitleFor(location) ??
         _financeTitleFor(location) ??
         (items.isEmpty ? 'StockForge' : items[index].label);
 
@@ -118,6 +127,8 @@ class AppScaffold extends ConsumerWidget {
                     context.go('/finance/payments');
                   } else if (location.startsWith('/manufacturing/')) {
                     context.go('/manufacturing/work-orders');
+                  } else if (location.startsWith('/retail/')) {
+                    context.go('/retail');
                   } else {
                     context.go('/documents');
                   }
@@ -162,6 +173,8 @@ class AppScaffold extends ConsumerWidget {
           children: [
             if (location.startsWith('/documents'))
               _DocumentNavBar(location: location),
+            if (location.startsWith('/retail'))
+              _RetailNavBar(location: location),
             if (location.startsWith('/finance'))
               _FinanceNavBar(location: location),
             Expanded(child: child),
@@ -210,6 +223,13 @@ bool _isManufacturingDetail(String location) {
 String? _manufacturingTitleFor(String location) {
   if (location.startsWith('/manufacturing/work-orders/')) return '工作单详情';
   if (location.startsWith('/manufacturing/work-orders')) return '工作单';
+  return null;
+}
+
+String? _retailTitleFor(String location) {
+  if (location == '/retail') return '零售收银';
+  if (location.startsWith('/retail/documents')) return '零售单据';
+  if (location.startsWith('/retail/daily-close')) return '零售日结';
   return null;
 }
 
@@ -332,6 +352,75 @@ class _DocumentNavBar extends ConsumerWidget {
                   selected: active == spec.code,
                   showCheckmark: false,
                   onSelected: (_) => context.go('/documents/${spec.code}'),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Secondary retail navigation: cashier, documents and daily close.
+class _RetailNavBar extends ConsumerWidget {
+  const _RetailNavBar({required this.location});
+
+  final String location;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final capabilities = ref.watch(capabilitiesProvider);
+    if (capabilities == null) return const SizedBox.shrink();
+    final items =
+        <({String path, String label, List<String> permissions})>[
+              (
+                path: '/retail',
+                label: '收银',
+                permissions: const <String>[Perm.retailSaleView],
+              ),
+              (
+                path: '/retail/documents',
+                label: '零售单据',
+                permissions: const <String>[
+                  Perm.retailSaleView,
+                  Perm.retailReturnView,
+                ],
+              ),
+              (
+                path: '/retail/daily-close',
+                label: '日结',
+                permissions: const <String>[Perm.retailSaleView],
+              ),
+            ]
+            .where((item) => item.permissions.any(capabilities.can))
+            .toList(growable: false);
+    if (items.isEmpty) return const SizedBox.shrink();
+
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLowest,
+        border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
+      ),
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+      child: SizedBox(
+        height: 36,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          children: [
+            for (final item in items)
+              Padding(
+                padding: const EdgeInsets.only(right: 7),
+                child: ChoiceChip(
+                  key: ValueKey('retail_nav_${item.path}'),
+                  label: Text(item.label),
+                  selected:
+                      location == item.path ||
+                      (item.path != '/retail' &&
+                          location.startsWith('${item.path}/')),
+                  showCheckmark: false,
+                  onSelected: (_) => context.go(item.path),
                 ),
               ),
           ],

@@ -256,6 +256,8 @@ class DocumentEditorController extends Notifier<DocumentEditorState> {
       DocumentTypes.salesOrder ||
       DocumentTypes.salesDelivery ||
       DocumentTypes.salesReturn => DocLineDraft.sellingPrice(product),
+      DocumentTypes.retailSale ||
+      DocumentTypes.retailReturn => product.retailPrice ?? '',
       _ => '',
     };
   }
@@ -364,6 +366,7 @@ class DocumentEditorController extends Notifier<DocumentEditorState> {
       partner: detail.partner,
       warehouse: detail.warehouse,
       sourceDoc: source,
+      paymentMethod: detail.paymentMethod,
       remark: detail.remark,
       lines: enriched,
       warnings: detail.warnings,
@@ -481,6 +484,7 @@ class DocumentEditorController extends Notifier<DocumentEditorState> {
       partnerId: state.partner?.id ?? '',
       warehouseId: state.warehouse?.id ?? '',
       sourceDocId: state.sourceDoc?.id ?? '',
+      paymentMethod: state.paymentMethod,
       remark: state.remark.trim(),
       version: version,
       lines: state.lines

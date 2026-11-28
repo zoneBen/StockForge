@@ -30,6 +30,19 @@ abstract final class Perm {
   static const String salesDeliveryApprove = 'sales.sales_delivery.approve';
   static const String salesDeliveryVoid = 'sales.sales_delivery.void';
 
+  // M4-A retail counter (docs/09 零售).
+  static const String retailSaleView = 'sales.retail_sale.view';
+  static const String retailSaleCreate = 'sales.retail_sale.create';
+  static const String retailSaleEdit = 'sales.retail_sale.edit';
+  static const String retailSaleApprove = 'sales.retail_sale.approve';
+  static const String retailSaleVoid = 'sales.retail_sale.void';
+
+  static const String retailReturnView = 'sales.retail_return.view';
+  static const String retailReturnCreate = 'sales.retail_return.create';
+  static const String retailReturnEdit = 'sales.retail_return.edit';
+  static const String retailReturnApprove = 'sales.retail_return.approve';
+  static const String retailReturnVoid = 'sales.retail_return.void';
+
   static const String salesReturnView = 'sales.sales_return.view';
   static const String salesReturnCreate = 'sales.sales_return.create';
   static const String salesReturnEdit = 'sales.sales_return.edit';

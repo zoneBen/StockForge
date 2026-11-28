@@ -35,6 +35,8 @@ class DocumentSummary {
     this.discountAmount,
     this.taxAmount,
     this.debtAmount,
+    this.paidAmount,
+    this.paymentMethod = '',
     this.remark = '',
     this.createdBy = '',
     this.updatedAt = '',
@@ -58,6 +60,10 @@ class DocumentSummary {
   final String? discountAmount;
   final String? taxAmount;
   final String? debtAmount;
+  final String? paidAmount;
+
+  /// `CASH / WECHAT / ALIPAY / BANK` for retail documents, empty otherwise.
+  final String paymentMethod;
   final String remark;
   final String createdBy;
   final String updatedAt;
@@ -89,6 +95,8 @@ class DocumentSummary {
       discountAmount: asJsonStringOrNull(map['discount_amount']),
       taxAmount: asJsonStringOrNull(map['tax_amount']),
       debtAmount: asJsonStringOrNull(map['debt_amount']),
+      paidAmount: asJsonStringOrNull(map['paid_amount']),
+      paymentMethod: asJsonString(map['payment_method']),
       remark: asJsonString(map['remark']),
       createdBy: asJsonString(map['created_by']),
       updatedAt: asJsonString(map['updated_at']),
@@ -112,6 +120,8 @@ class DocumentDetail extends DocumentSummary {
     super.discountAmount,
     super.taxAmount,
     super.debtAmount,
+    super.paidAmount,
+    super.paymentMethod,
     super.fulfillmentStatus,
     super.sourceDocId,
     super.sourceDocNo,
@@ -147,6 +157,8 @@ class DocumentDetail extends DocumentSummary {
       discountAmount: asJsonStringOrNull(map['discount_amount']),
       taxAmount: asJsonStringOrNull(map['tax_amount']),
       debtAmount: asJsonStringOrNull(map['debt_amount']),
+      paidAmount: asJsonStringOrNull(map['paid_amount']),
+      paymentMethod: asJsonString(map['payment_method']),
       fulfillmentStatus: asJsonString(
         map['fulfillment_status'],
         fallback: 'NONE',
@@ -299,6 +311,7 @@ class DocumentPayload {
     required this.lines,
     this.partnerId = '',
     this.sourceDocId = '',
+    this.paymentMethod = '',
     this.remark = '',
     this.version,
   });
@@ -308,6 +321,10 @@ class DocumentPayload {
   final String partnerId;
   final String warehouseId;
   final String sourceDocId;
+
+  /// Retail only (`CASH / WECHAT / ALIPAY / BANK`). Omitted when empty so
+  /// non-retail documents never send an unsupported field.
+  final String paymentMethod;
   final String remark;
   final int? version;
   final List<DocumentLineInput> lines;
@@ -319,6 +336,7 @@ class DocumentPayload {
       if (partnerId.isNotEmpty) 'partner_id': partnerId,
       'warehouse_id': warehouseId,
       if (sourceDocId.isNotEmpty) 'source_doc_id': sourceDocId,
+      if (paymentMethod.isNotEmpty) 'payment_method': paymentMethod,
       'remark': remark,
       if (version != null) 'version': version,
       'lines': lines.map((line) => line.toJson()).toList(growable: false),

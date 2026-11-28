@@ -11,6 +11,8 @@ abstract final class DocumentTypeUi {
       DocumentTypes.salesOrder => Icons.request_quote_outlined,
       DocumentTypes.salesDelivery => Icons.local_shipping_outlined,
       DocumentTypes.salesReturn => Icons.assignment_return_outlined,
+      DocumentTypes.retailSale => Icons.point_of_sale_outlined,
+      DocumentTypes.retailReturn => Icons.currency_exchange_outlined,
       DocumentTypes.purchaseReceipt => Icons.move_to_inbox_outlined,
       DocumentTypes.purchaseReturn => Icons.outbox_outlined,
       DocumentTypes.transfer => Icons.swap_horiz,
@@ -25,6 +27,8 @@ abstract final class DocumentTypeUi {
       DocumentTypes.salesOrder => Icons.request_quote,
       DocumentTypes.salesDelivery => Icons.local_shipping,
       DocumentTypes.salesReturn => Icons.assignment_return,
+      DocumentTypes.retailSale => Icons.point_of_sale,
+      DocumentTypes.retailReturn => Icons.currency_exchange,
       DocumentTypes.purchaseReceipt => Icons.move_to_inbox,
       DocumentTypes.purchaseReturn => Icons.outbox,
       DocumentTypes.transfer => Icons.swap_horizontal_circle,
@@ -39,6 +43,7 @@ abstract final class DocumentTypeUi {
       DocumentTypes.salesOrder ||
       DocumentTypes.salesDelivery ||
       DocumentTypes.salesReturn => '销售',
+      DocumentTypes.retailSale || DocumentTypes.retailReturn => '零售',
       DocumentTypes.purchaseReceipt || DocumentTypes.purchaseReturn => '采购',
       _ => '库存',
     };

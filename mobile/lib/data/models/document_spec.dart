@@ -38,7 +38,12 @@ class DocumentTypeSpec {
   bool get hasPartner => partnerKind != DocumentPartnerKind.none;
   bool get hasSource => sourceType.isNotEmpty;
   bool get isReturn =>
-      code == DocumentTypes.salesReturn || code == DocumentTypes.purchaseReturn;
+      code == DocumentTypes.salesReturn ||
+      code == DocumentTypes.purchaseReturn ||
+      code == DocumentTypes.retailReturn;
+
+  bool get isRetail =>
+      code == DocumentTypes.retailSale || code == DocumentTypes.retailReturn;
 
   String get viewPermission => '$policyResource.view';
   String get createPermission => '$policyResource.create';
@@ -85,6 +90,8 @@ abstract final class DocumentTypes {
   static const String salesOrder = 'SALES_ORDER';
   static const String salesDelivery = 'SALES_DELIVERY';
   static const String salesReturn = 'SALES_RETURN';
+  static const String retailSale = 'RETAIL_SALE';
+  static const String retailReturn = 'RETAIL_RETURN';
   static const String transfer = 'TRANSFER';
   static const String stocktakeEntry = 'STOCKTAKE_ENTRY';
   static const String stocktakeAdjust = 'STOCKTAKE_ADJUST';
@@ -138,6 +145,27 @@ abstract final class DocumentTypes {
     description: '按原出库单退货入库',
   );
 
+  /// Retail counter sale. Created from the cashier page, but registered here
+  /// so the generic detail/editor route can render saved documents.
+  static const DocumentTypeSpec retailSaleSpec = DocumentTypeSpec(
+    code: retailSale,
+    label: '零售出库',
+    shortLabel: '零售',
+    policyResource: 'sales.retail_sale',
+    description: '门店收银，审核即扣库存',
+  );
+
+  /// Retail return references an approved retail sale. The generic metadata
+  /// editor can create one by choosing that source document.
+  static const DocumentTypeSpec retailReturnSpec = DocumentTypeSpec(
+    code: retailReturn,
+    label: '零售退货',
+    shortLabel: '零售退货',
+    policyResource: 'sales.retail_return',
+    sourceType: retailSale,
+    description: '按原零售单退货退款',
+  );
+
   static const DocumentTypeSpec transferSpec = DocumentTypeSpec(
     code: transfer,
     label: '调拨单',
@@ -172,11 +200,19 @@ abstract final class DocumentTypes {
     salesOrderSpec,
     salesDeliverySpec,
     salesReturnSpec,
+    retailSaleSpec,
+    retailReturnSpec,
     purchaseReceiptSpec,
     purchaseReturnSpec,
     transferSpec,
     stocktakeEntrySpec,
     stocktakeAdjustSpec,
+  ];
+
+  /// Retail types, surfaced by the dedicated 零售 shell destination.
+  static const List<DocumentTypeSpec> retail = <DocumentTypeSpec>[
+    retailSaleSpec,
+    retailReturnSpec,
   ];
 
   /// Document types shown as shell navigation entries (盘点是录入 + 复盘).

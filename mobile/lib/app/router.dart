@@ -20,6 +20,9 @@ import '../features/inventory/inventory_page.dart';
 import '../features/manufacturing/work_order_page.dart';
 import '../features/manufacturing/work_orders_page.dart';
 import '../features/masterdata/master_data_page.dart';
+import '../features/retail/retail_cashier_page.dart';
+import '../features/retail/retail_daily_close_page.dart';
+import '../features/retail/retail_documents_page.dart';
 import '../features/system/settings_page.dart';
 import '../shared/widgets/app_scaffold.dart';
 
@@ -110,6 +113,21 @@ final routerProvider = Provider<GoRouter>((ref) {
             name: 'manufacturingWorkOrder',
             builder: (context, state) =>
                 WorkOrderPage(workOrderId: state.pathParameters['id'] ?? ''),
+          ),
+          GoRoute(
+            path: '/retail',
+            name: 'retailCashier',
+            builder: (context, state) => const RetailCashierPage(),
+          ),
+          GoRoute(
+            path: '/retail/documents',
+            name: 'retailDocuments',
+            builder: (context, state) => const RetailDocumentsPage(),
+          ),
+          GoRoute(
+            path: '/retail/daily-close',
+            name: 'retailDailyClose',
+            builder: (context, state) => const RetailDailyClosePage(),
           ),
           GoRoute(
             path: '/masterdata',

@@ -332,6 +332,7 @@ class DocumentEditorState {
     this.partner,
     this.warehouse,
     this.sourceDoc,
+    this.paymentMethod = '',
     this.remark = '',
     this.lines = const <DocLineDraft>[],
     this.warnings = const <String>[],
@@ -352,6 +353,10 @@ class DocumentEditorState {
   final NameRef? partner;
   final NameRef? warehouse;
   final SourceDocInfo? sourceDoc;
+
+  /// Retail payment method preserved from the loaded detail. Non-retail
+  /// documents keep this empty so the payload omits the field.
+  final String paymentMethod;
   final String remark;
   final List<DocLineDraft> lines;
   final List<String> warnings;
@@ -398,6 +403,7 @@ class DocumentEditorState {
     NameRef? partner,
     NameRef? warehouse,
     SourceDocInfo? sourceDoc,
+    String? paymentMethod,
     String? remark,
     List<DocLineDraft>? lines,
     List<String>? warnings,
@@ -422,6 +428,7 @@ class DocumentEditorState {
       partner: clearPartner ? null : partner ?? this.partner,
       warehouse: clearWarehouse ? null : warehouse ?? this.warehouse,
       sourceDoc: clearSource ? null : sourceDoc ?? this.sourceDoc,
+      paymentMethod: paymentMethod ?? this.paymentMethod,
       remark: remark ?? this.remark,
       lines: lines ?? this.lines,
       warnings: warnings ?? this.warnings,
