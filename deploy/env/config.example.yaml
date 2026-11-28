@@ -50,6 +50,10 @@ app:
     desktop: "1.2.0"
     mobile: "1.2.0"
 
+approval:
+  # 0 表示关闭；大于 0 时，单据金额达到该值需要 approval.high_value.approve。
+  high_value_threshold: "0"
+
 print:
   # 留空时自动发现本机 Chrome/Edge。
   browser_path: ""

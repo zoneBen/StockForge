@@ -40,6 +40,13 @@ const (
 	PaymentBank   = "BANK"
 )
 
+// PermCreditOverride allows approving a delivery that exceeds the customer's
+// credit limit.
+const PermCreditOverride = "sales.credit.override"
+
+// PermHighValueApprove gates documents at or above the configured threshold.
+const PermHighValueApprove = "approval.high_value.approve"
+
 // PolicyResource is the field/data policy resource for purchase receipts. Use
 // PolicyResourceFor for other types.
 const PolicyResource = "purchasing.purchase_receipt"

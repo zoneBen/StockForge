@@ -20,11 +20,27 @@ import (
 
 // Service implements the shared document use cases.
 type Service struct {
-	store   *Store
-	catalog Catalog
-	posting *inventory.PostingService
-	now     clock.Clock
-	audit   *audit.Writer
+	store              *Store
+	catalog            Catalog
+	posting            *inventory.PostingService
+	now                clock.Clock
+	audit              *audit.Writer
+	highValueThreshold decimal.Decimal
+}
+
+// highValueRequired is a pure helper for the amount gate.
+func highValueRequired(threshold, amount decimal.Decimal) bool {
+	return threshold.IsPositive() && amount.GreaterThanOrEqual(threshold)
+}
+
+// SetHighValueThreshold configures the amount-based approval gate. A zero
+// threshold disables it.
+func (s *Service) SetHighValueThreshold(threshold decimal.Decimal) {
+	if threshold.IsPositive() {
+		s.highValueThreshold = threshold
+	} else {
+		s.highValueThreshold = decimal.Zero
+	}
 }
 
 // NewService builds the service.
@@ -268,6 +284,16 @@ func (s *Service) transition(ctx context.Context, tenantID int64, caps *authx.Ca
 	now := s.now.Now()
 	switch action {
 	case ActionApprove:
+		if doc.DocType == DocTypeSalesDelivery {
+			if err := s.checkCreditLimit(ctx, tx, doc, caps); err != nil {
+				return nil, err
+			}
+		}
+		if highValueRequired(s.highValueThreshold, doc.TotalAmount) {
+			if caps == nil || !caps.Has(PermHighValueApprove) {
+				return nil, apperr.Forbidden("document amount requires " + PermHighValueApprove)
+			}
+		}
 		debt, warnings, err = s.approve(ctx, tx, doc, lines, actor.UserID)
 		if err != nil {
 			return nil, err

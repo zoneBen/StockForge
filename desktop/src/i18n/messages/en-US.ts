@@ -27,6 +27,7 @@ const messages = {
   'nav.salesOrder': 'Sales orders',
   'nav.salesDelivery': 'Sales deliveries',
   'nav.salesReturn': 'Sales returns',
+  'nav.partnerPrices': 'Customer prices',
   'nav.retail': 'Retail',
   'nav.cashier': 'Cashier',
   'nav.retailDocs': 'Retail documents',

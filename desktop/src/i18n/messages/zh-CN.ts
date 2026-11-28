@@ -25,6 +25,7 @@ const messages = {
   'nav.salesOrder': '销售订单',
   'nav.salesDelivery': '销售出库',
   'nav.salesReturn': '销售退货',
+  'nav.partnerPrices': '客户专属价',
   'nav.retail': '零售',
   'nav.cashier': '收银台',
   'nav.retailDocs': '零售单据',

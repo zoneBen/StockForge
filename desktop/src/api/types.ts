@@ -1352,3 +1352,44 @@ export interface UserAdmin {
   last_login_at: string | null;
   created_at: string;
 }
+
+/* Customer-specific prices (M4-C) ---------------------------------------- */
+
+export interface PartnerPrice {
+  id: string;
+  partner_id: string;
+  partner_name: string;
+  product_id: string;
+  product_code: string;
+  product_name: string;
+  spec: string | null;
+  sku_id: string;
+  sku_barcode: string | null;
+  min_qty: string;
+  price: string;
+  valid_from: string | null;
+  valid_to: string | null;
+  enabled: boolean;
+  updated_at: string;
+}
+
+export interface PartnerPriceInput {
+  partner_id: string;
+  product_id: string;
+  sku_id?: string;
+  min_qty?: string;
+  price: string;
+  valid_from?: string;
+  valid_to?: string;
+  enabled?: boolean;
+}
+
+export interface PartnerPriceResolution {
+  found: boolean;
+  id: string | null;
+  price: string | null;
+  min_qty: string | null;
+  valid_from: string | null;
+  valid_to: string | null;
+  source: string;
+}

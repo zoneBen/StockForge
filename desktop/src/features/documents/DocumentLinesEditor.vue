@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import MoneyText from '@/components/MoneyText.vue';
 import ProductPicker from '@/components/ProductPicker.vue';
+import { resolvePartnerPrice } from '@/api/client';
 import { formatQuantity } from '@/utils/money';
 import { decimalCompare, decimalDivide, decimalSubtract } from '@/utils/decimal';
 import {
@@ -31,6 +32,7 @@ interface Props {
   priceMasked: boolean;
   docType: string;
   sourceLocked?: boolean;
+  partnerId?: string;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -70,7 +72,7 @@ function updateLine(index: number, patch: Partial<DocumentLineModel>): void {
   );
 }
 
-function selectProduct(index: number, product: Product): void {
+async function selectProduct(index: number, product: Product): Promise<void> {
   const current = props.lines[index];
   const next = lineFromProduct(product, behavior.value);
   emit(
@@ -89,6 +91,32 @@ function selectProduct(index: number, product: Product): void {
         : line,
     ),
   );
+
+  // Apply the customer-specific price when one resolves for this quantity.
+  if (!props.partnerId || !priced.value || props.priceMasked) {
+    return;
+  }
+  try {
+    const resolved = await resolvePartnerPrice({
+      partnerId: props.partnerId,
+      productId: product.id,
+      skuId: product.default_sku_id,
+      quantity: current?.quantity?.trim() || '1',
+    });
+    if (!resolved.found || !resolved.price) {
+      return;
+    }
+    emit(
+      'update:lines',
+      props.lines.map((line) =>
+        line.product_id === product.id && line.unit_price === next.unit_price
+          ? { ...line, unit_price: resolved.price as string }
+          : line,
+      ),
+    );
+  } catch {
+    // A missing price is not an error; the product default price stays.
+  }
 }
 
 function clearProduct(index: number): void {

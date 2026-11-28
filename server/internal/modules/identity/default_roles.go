@@ -86,6 +86,7 @@ func defaultRoles() []builtinRole {
 		"inventory.stock.view", "inventory.ledger.view",
 		"printing.template.view", "printing.print.execute",
 		"reporting.dashboard.view", "reporting.sales.view",
+		"sales.partner_price.view",
 	)
 
 	purchasing := with(commonView,

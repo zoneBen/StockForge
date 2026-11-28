@@ -142,6 +142,8 @@ type idRequest struct {
 // Register mounts master-data endpoints. A nil service still registers routes
 // so OpenAPI generation works without a database.
 func Register(api huma.API, svc *Service) {
+	registerPartnerPrices(api, svc)
+
 	proj := policy.New()
 
 	huma.Register(api, huma.Operation{

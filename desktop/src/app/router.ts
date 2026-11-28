@@ -59,6 +59,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '单据编辑器' },
       },
       {
+        path: 'sales/prices',
+        name: 'sales-prices',
+        component: () => import('@/features/sales/PartnerPricesPage.vue'),
+        meta: { title: '客户专属价', permission: 'sales.partner_price.view' },
+      },
+      {
         path: 'retail',
         name: 'retail-cashier',
         component: () => import('@/features/retail/CashierPage.vue'),

@@ -85,6 +85,12 @@ const navSections: NavSection[] = [
         code: '06',
         permission: 'sales.sales_return.view',
       },
+      {
+        labelKey: 'nav.partnerPrices',
+        path: '/sales/prices',
+        code: '28',
+        permission: 'sales.partner_price.view',
+      },
     ],
   },
   {

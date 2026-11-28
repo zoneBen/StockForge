@@ -92,6 +92,7 @@ func AccessCatalogData() AccessCatalog {
 			{Resource: "finance.payment", Label: "收付款", Fields: fields("amount")},
 			{Resource: "finance.account", Label: "资金账户", Fields: fields("balance", "initial_amount")},
 			{Resource: "finance.ar_ap", Label: "应收应付", Fields: fields("total_amount", "paid_amount", "debt_amount")},
+			{Resource: "sales.partner_price", Label: "客户专属价", Fields: fields("price")},
 		},
 	}
 }

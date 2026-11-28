@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/shopspring/decimal"
 	"gopkg.in/yaml.v3"
 )
 
@@ -24,7 +25,15 @@ type Config struct {
 	Log       LogConfig       `yaml:"log"`
 	IDGen     IDGenConfig     `yaml:"idgen"`
 	App       AppConfig       `yaml:"app"`
+	Approval  ApprovalConfig  `yaml:"approval"`
 	Print     PrintConfig     `yaml:"print"`
+}
+
+// ApprovalConfig controls amount-based approval gates.
+type ApprovalConfig struct {
+	// HighValueThreshold is a decimal string. "0" disables the gate; when set,
+	// documents at or above it require approval.high_value.approve.
+	HighValueThreshold string `yaml:"high_value_threshold"`
 }
 
 // DiscoveryConfig controls the LAN UDP responder used by desktop/mobile
@@ -120,8 +129,9 @@ func Default() *Config {
 			AccessTTLMinutes: 30,
 			RefreshTTLDays:   14,
 		},
-		Log:   LogConfig{Level: "info", Format: "json"},
-		IDGen: IDGenConfig{Node: 1},
+		Log:      LogConfig{Level: "info", Format: "json"},
+		IDGen:    IDGenConfig{Node: 1},
+		Approval: ApprovalConfig{HighValueThreshold: "0"},
 		App: AppConfig{
 			ServerVersion:     "0.1.0",
 			MinClientVersions: map[string]string{"desktop": "0.1.0", "mobile": "0.1.0"},
@@ -188,6 +198,9 @@ func (c *Config) ValidateForServer() error {
 	}
 	if c.Auth.AccessTTLMinutes <= 0 || c.Auth.RefreshTTLDays <= 0 {
 		return errors.New("auth token TTLs must be > 0")
+	}
+	if !c.HighValueThresholdIsValid() {
+		return errors.New("approval.high_value_threshold must be a non-negative decimal")
 	}
 	if c.Discovery.Enabled {
 		if c.Discovery.Port < 1 || c.Discovery.Port > 65535 {
@@ -275,6 +288,7 @@ func applyEnv(cfg *Config) {
 	setString(&cfg.App.ServerVersion, "APP_SERVER_VERSION")
 	setStringMap(&cfg.App.MinClientVersions, "APP_MIN_CLIENT_DESKTOP", "desktop")
 	setStringMap(&cfg.App.MinClientVersions, "APP_MIN_CLIENT_MOBILE", "mobile")
+	setString(&cfg.Approval.HighValueThreshold, "APPROVAL_HIGH_VALUE_THRESHOLD")
 
 	setString(&cfg.Print.BrowserPath, "PRINT_BROWSER_PATH")
 	setString(&cfg.Print.CacheDir, "PRINT_CACHE_DIR")
@@ -358,4 +372,15 @@ func setStringMap(dst *map[string]string, key, mapKey string) {
 		*dst = map[string]string{}
 	}
 	(*dst)[mapKey] = v
+}
+
+// HighValueThresholdIsValid reports whether the configured threshold parses
+// and is non-negative.
+func (c *Config) HighValueThresholdIsValid() bool {
+	raw := strings.TrimSpace(c.Approval.HighValueThreshold)
+	if raw == "" {
+		return true
+	}
+	d, err := decimal.NewFromString(raw)
+	return err == nil && !d.IsNegative()
 }

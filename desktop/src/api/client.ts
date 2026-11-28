@@ -41,6 +41,9 @@ import type {
   PaginatedResult,
   Partner,
   PartnerInput,
+  PartnerPrice,
+  PartnerPriceInput,
+  PartnerPriceResolution,
   PartnerListParams,
   Product,
   ProductInput,
@@ -671,6 +674,63 @@ export async function getDashboardTodos(): Promise<DashboardTodos> {
   return requestData<DashboardTodos>({
     method: 'GET',
     path: `${API_PREFIX}/dashboard/todos`,
+  });
+}
+
+export async function listPartnerPrices(
+  params: { partnerId?: string; productId?: string; q?: string; page?: number; pageSize?: number } = {},
+): Promise<PaginatedResult<PartnerPrice>> {
+  const query = paginationQuery(params.page, params.pageSize);
+  addQuery(query, 'partner_id', params.partnerId);
+  addQuery(query, 'product_id', params.productId);
+  addQuery(query, 'q', params.q?.trim());
+  return requestPage<PartnerPrice>(`${API_PREFIX}/partner-prices`, query);
+}
+
+export async function createPartnerPrice(input: PartnerPriceInput): Promise<PartnerPrice> {
+  return requestData<PartnerPrice>({
+    method: 'POST',
+    path: `${API_PREFIX}/partner-prices`,
+    body: input,
+  });
+}
+
+export async function updatePartnerPrice(
+  id: string,
+  input: PartnerPriceInput,
+): Promise<PartnerPrice> {
+  return requestData<PartnerPrice>({
+    method: 'PUT',
+    path: `${API_PREFIX}/partner-prices/${encodeURIComponent(id)}`,
+    body: input,
+  });
+}
+
+export async function deletePartnerPrice(id: string): Promise<void> {
+  await requestData<unknown>({
+    method: 'DELETE',
+    path: `${API_PREFIX}/partner-prices/${encodeURIComponent(id)}`,
+  });
+}
+
+export async function resolvePartnerPrice(params: {
+  partnerId: string;
+  productId: string;
+  skuId?: string;
+  quantity: string;
+  date?: string;
+}): Promise<PartnerPriceResolution> {
+  const query: Record<string, string> = {
+    partner_id: params.partnerId,
+    product_id: params.productId,
+    quantity: params.quantity,
+  };
+  addQuery(query, 'sku_id', params.skuId);
+  addQuery(query, 'date', params.date);
+  return requestData<PartnerPriceResolution>({
+    method: 'GET',
+    path: `${API_PREFIX}/partner-prices/resolve`,
+    query,
   });
 }
 

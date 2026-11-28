@@ -625,6 +625,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/partner-prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List customer-specific prices (partner-scoped, price maskable) */
+        get: operations["partner-price.list"];
+        put?: never;
+        /** Create a customer-specific price tier */
+        post: operations["partner-price.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/partner-prices/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resolve the best customer price for a quantity and date */
+        get: operations["partner-price.resolve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/partner-prices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get one customer price tier */
+        get: operations["partner-price.get"];
+        /** Update a customer-specific price tier */
+        put: operations["partner-price.update"];
+        post?: never;
+        /** Delete a customer-specific price tier */
+        delete: operations["partner-price.delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/partners": {
         parameters: {
             query?: never;
@@ -2023,6 +2077,10 @@ export interface components {
             data: components["schemas"]["LedgerRowDTO"][] | null;
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeListProjectedPartnerPriceDTO: {
+            data: components["schemas"]["PartnerPriceDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeListProjectedPaymentSummaryDTO: {
             data: components["schemas"]["PaymentSummaryDTO"][] | null;
             meta: components["schemas"]["Meta"];
@@ -2081,8 +2139,16 @@ export interface components {
             data: components["schemas"]["PartnerDTO"];
             meta: components["schemas"]["Meta"];
         };
+        EnvelopePartnerPriceDTO: {
+            data: components["schemas"]["PartnerPriceDTO"];
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopePreviewDTO: {
             data: components["schemas"]["PreviewDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopePriceResolution: {
+            data: components["schemas"]["PriceResolution"];
             meta: components["schemas"]["Meta"];
         };
         EnvelopeProjectedARAPPageDTO: {
@@ -2099,6 +2165,10 @@ export interface components {
         };
         EnvelopeProjectedDocumentDTO: {
             data: components["schemas"]["DocumentDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeProjectedPartnerPriceDTO: {
+            data: components["schemas"]["PartnerPriceDTO"];
             meta: components["schemas"]["Meta"];
         };
         EnvelopeProjectedPaymentDTO: {
@@ -2397,6 +2467,23 @@ export interface components {
             phone: string | null;
             tax_no: string | null;
         };
+        PartnerPriceDTO: {
+            enabled: boolean;
+            id: string;
+            min_qty: string;
+            partner_id: string;
+            partner_name: string;
+            price: string;
+            product_code: string;
+            product_id: string;
+            product_name: string;
+            sku_barcode: string | null;
+            sku_id: string;
+            spec: string | null;
+            updated_at: string;
+            valid_from: string | null;
+            valid_to: string | null;
+        };
         PartnerRef: {
             id: string;
             name: string;
@@ -2514,6 +2601,25 @@ export interface components {
             doc_id?: string;
             /** @description html (default) or pdf */
             format?: string;
+        };
+        PriceBody: {
+            enabled?: boolean;
+            min_qty?: string;
+            partner_id: string;
+            price: string;
+            product_id: string;
+            sku_id?: string;
+            valid_from?: string;
+            valid_to?: string;
+        };
+        PriceResolution: {
+            found: boolean;
+            id: string | null;
+            min_qty: string | null;
+            price: string | null;
+            source: string;
+            valid_from: string | null;
+            valid_to: string | null;
         };
         PrintInfo: {
             template_doc_type: string;
@@ -4498,6 +4604,206 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeDocumentType"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "partner-price.list": {
+        parameters: {
+            query?: {
+                partner_id?: string;
+                product_id?: string;
+                q?: string;
+                page?: string;
+                page_size?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListProjectedPartnerPriceDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "partner-price.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopePartnerPriceDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "partner-price.resolve": {
+        parameters: {
+            query: {
+                partner_id: string;
+                product_id: string;
+                sku_id?: string;
+                quantity: string;
+                date?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopePriceResolution"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "partner-price.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeProjectedPartnerPriceDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "partner-price.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopePartnerPriceDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "partner-price.delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEmpty"];
                 };
             };
             /** @description Error */

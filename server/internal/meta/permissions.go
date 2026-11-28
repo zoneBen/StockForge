@@ -2,7 +2,7 @@ package meta
 
 // CatalogVersion increments whenever permission codes change; it is exposed
 // to clients so they can detect a stale capability cache.
-const CatalogVersion = 9
+const CatalogVersion = 10
 
 // Permission is one row of the permission catalog seeded into sys_permission.
 type Permission struct {
@@ -86,6 +86,9 @@ func Catalog() []Permission {
 		{"sales.retail_return.edit", "编辑零售退货", "ACTION", "sales.retail_return.view", "", 337},
 		{"sales.retail_return.approve", "审核零售退货", "ACTION", "sales.retail_return.view", "", 338},
 		{"sales.retail_return.void", "作废零售退货", "ACTION", "sales.retail_return.view", "", 339},
+		{"sales.partner_price.view", "查看客户专属价", "MENU", "", "", 340},
+		{"sales.partner_price.manage", "维护客户专属价", "ACTION", "sales.partner_price.view", "", 341},
+		{"sales.credit.override", "超信用额度审批", "ACTION", "sales.sales_delivery.approve", "", 342},
 
 		// Inventory.
 		{"inventory.stock.view", "查看库存", "MENU", "", "", 400},
@@ -153,6 +156,7 @@ func Catalog() []Permission {
 
 		// Reporting.
 		{"reporting.dashboard.view", "查看经营看板", "MENU", "", "", 790},
+		{"approval.high_value.approve", "大额单据审批", "ACTION", "", "", 780},
 		{"reporting.stock.view", "查看库存报表", "MENU", "", "", 800},
 		{"reporting.sales.view", "查看销售报表", "MENU", "", "", 801},
 		{"reporting.purchase.view", "查看采购报表", "MENU", "", "", 802},

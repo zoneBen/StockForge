@@ -32,6 +32,8 @@ import (
 	"stockforge/server/internal/modules/printing"
 	"stockforge/server/internal/modules/printjobs"
 	"stockforge/server/internal/modules/purchasing"
+
+	"github.com/shopspring/decimal"
 )
 
 // Set by GoReleaser via -ldflags.
@@ -154,6 +156,11 @@ func run(args []string) error {
 		inventoryPosting,
 		clock.System{},
 	)
+	if raw := cfg.Approval.HighValueThreshold; raw != "" {
+		if threshold, err := decimal.NewFromString(raw); err == nil {
+			purchasingService.SetHighValueThreshold(threshold)
+		}
+	}
 	financeService := finance.NewService(
 		finance.NewStore(db, ids, clock.System{}),
 		masterDataService,

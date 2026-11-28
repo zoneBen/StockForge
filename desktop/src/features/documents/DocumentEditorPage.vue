@@ -500,6 +500,7 @@ function fieldError(field: string): string | undefined {
               :price-masked="priceMasked"
               :doc-type="form.doc_type"
               :source-locked="sourceLocked"
+              :partner-id="form.partner_id || undefined"
               @update:lines="setLines"
             />
           </section>
