@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/auth/session_controller.dart';
 import '../../core/config/app_config.dart';
+import '../../shared/widgets/lan_server_picker.dart';
 
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
@@ -209,7 +210,19 @@ class SettingsPage extends ConsumerWidget {
                   return null;
                 },
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    final picked = await showLanServerPicker(dialogContext);
+                    if (picked != null) controller.text = picked;
+                  },
+                  icon: const Icon(Icons.wifi_find_outlined, size: 18),
+                  label: const Text('扫描局域网'),
+                ),
+              ),
+              const SizedBox(height: 8),
               Text(
                 '修改后当前会话将退出，需要重新登录。',
                 style: Theme.of(dialogContext).textTheme.bodySmall?.copyWith(

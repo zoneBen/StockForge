@@ -1,5 +1,6 @@
 ﻿param(
-    [Parameter(Mandatory = $true)][string]$AppDir
+    [Parameter(Mandatory = $true)][string]$AppDir,
+    [string]$Version = '0.0.0'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,6 +18,8 @@ $Mysqld = Join-Path $MysqlDir 'bin\mysqld.exe'
 $Mysql = Join-Path $MysqlDir 'bin\mysql.exe'
 $MysqlAdmin = Join-Path $MysqlDir 'bin\mysqladmin.exe'
 $ServerExe = Join-Path $BinDir 'stockforge-server.exe'
+# MySQL's option parser must not see a UTF-8 BOM before [mysqld].
+$Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
 function Write-Step([string]$Message) {
     Write-Host "[stockforge] $Message"
@@ -87,7 +90,7 @@ default-time-zone=+00:00
 max_connections=200
 log-error=$($LogDir.Replace('\', '/'))/mysql-error.log
 "@
-Set-Content -Path $MysqlIni -Value $mysqlIniText -Encoding UTF8
+[System.IO.File]::WriteAllText($MysqlIni, $mysqlIniText, $Utf8NoBom)
 
 $dataInitialized = Test-Path (Join-Path $MysqlData 'mysql')
 if (-not $dataInitialized) {
@@ -142,13 +145,19 @@ if (-not $upgrade -or -not $jwtSecret -or -not $dbPassword -or -not $dataInitial
 # StockForge Windows 单机配置（安装程序生成）
 # 敏感信息请限制为 SYSTEM/Administrators 可读。
 server:
-  bind: 127.0.0.1:8080
-  public_url: http://127.0.0.1:8080
+  # LAN clients connect directly; JWT authentication is still required.
+  bind: 0.0.0.0:8080
+  # Leave empty so discovery advertises this machine's LAN address.
+  public_url: ""
   allowed_origins: []
   read_timeout_seconds: 30
   write_timeout_seconds: 60
   idle_timeout_seconds: 120
   shutdown_timeout_seconds: 15
+discovery:
+  enabled: true
+  port: 47777
+  name: ""
 database:
   dsn: "stockforge:$dbPassword@tcp(127.0.0.1:3307)/stockforge?parseTime=true&loc=UTC&charset=utf8mb4&time_zone=%27%2B00%3A00%27"
   max_open: 20
@@ -165,10 +174,10 @@ log:
 idgen:
   node: 1
 app:
-  server_version: 1.0.0
+  server_version: "$Version"
   min_client_versions:
-    desktop: 1.0.0
-    mobile: 1.0.0
+    desktop: "$Version"
+    mobile: "$Version"
 print:
   browser_path: ""
   cache_dir: $dataRoot/pdf-cache
@@ -180,7 +189,7 @@ print:
   timeout_seconds: 15
   enabled: true
 "@
-    Set-Content -Path $ConfigPath -Value $configText -Encoding UTF8
+    [System.IO.File]::WriteAllText($ConfigPath, $configText, $Utf8NoBom)
 }
 
 # 配置仅 SYSTEM/Administrators 可读
@@ -202,6 +211,17 @@ for ($i = 0; $i -lt 45; $i++) {
 }
 if (-not $healthy) {
     Write-Warning '服务已安装但健康检查未通过，请查看 logs/StockForgeServer.err.log'
+}
+
+Write-Step '配置 Windows 防火墙（仅域/专用网络）'
+$firewallRules = @(
+    @{ Name = 'StockForge API (TCP 8080)'; Protocol = 'TCP'; Port = 8080 },
+    @{ Name = 'StockForge Discovery (UDP 47777)'; Protocol = 'UDP'; Port = 47777 }
+)
+foreach ($rule in $firewallRules) {
+    & netsh advfirewall firewall delete rule "name=$($rule.Name)" 2>$null | Out-Null
+    & netsh advfirewall firewall add rule "name=$($rule.Name)" dir=in action=allow `
+        "protocol=$($rule.Protocol)" "localport=$($rule.Port)" profile=domain,private | Out-Null
 }
 
 Write-Step '安装完成：MySQL=StockForgeMySQL，API=StockForgeServer（开机自启）'

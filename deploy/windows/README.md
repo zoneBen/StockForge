@@ -4,9 +4,13 @@
 
 1. 构建 Tauri 桌面端（`StockForge.exe`，不生成 Tauri 自带安装器）。
 2. 构建 `stockforge-server.exe`。
-3. 解压仓库内 `deploy/mysql-8.4.13.1-winx64.zip` 到 `dist/windows/mysql`。
+3. 从官方 CDN 下载并校验 `mysql-8.4.13.1-winx64.zip`（约 281 MB，SHA-256 固定），
+   解压到 `dist/windows/mysql`。该二进制不进入 git 仓库。
 4. 下载 NSSM 2.24 作为 Windows 服务包装器。
-5. 用 Inno Setup 生成 `StockForge-<version>-windows-x64.exe` 并附加到 GitHub Release。
+5. 用 Inno Setup 生成 `StockForge-<version>-windows-x64.exe`。
+6. 另生成绿色版 `StockForge-<version>-windows-x64-portable.zip`（bin/ + mysql/ +
+   启动脚本，配置与数据均在解压目录内，不安装服务）。
+7. 两个 Windows 产物都附加到 GitHub Release。
 
 安装布局（默认）：
 
@@ -27,7 +31,38 @@ C:\Program Files\StockForge\
 安装程序创建两个 Windows 服务并设为自动启动：
 
 - `StockForgeMySQL`：`mysqld --defaults-file=C:\Program Files\StockForge\etc\my.ini`，监听 `127.0.0.1:3307`。
-- `StockForgeServer`：依赖 `StockForgeMySQL`，监听 `127.0.0.1:8080`。
+- `StockForgeServer`：依赖 `StockForgeMySQL`，监听 `0.0.0.0:8080`（局域网客户端可直连，仍需账号认证）。
+
+安装程序同时添加防火墙入站规则（仅域/专用网络）：TCP 8080（API）与 UDP 47777（局域网发现），卸载时移除。
+
+> 从 v1.0.1 及更早版本升级时，安装程序会保留现有 `config.yaml`。旧配置通常为
+> `bind: 127.0.0.1:8080` 且没有 `discovery` 段；如需局域网访问/自动发现，请编辑
+> `etc\config.yaml`，将 `bind` 改为 `0.0.0.0:8080`、`public_url` 置空，并加入：
+>
+> ```yaml
+> discovery:
+>   enabled: true
+>   port: 47777
+>   name: ""
+> ```
+
+## Windows 绿色版（便携版）
+
+`StockForge-<version>-windows-x64-portable.zip` 解压即用，包含：
+
+```text
+bin\StockForge.exe / stockforge-server.exe
+mysql\                     # 内嵌 MySQL 8.4
+etc\                       # 首次启动生成 my.ini / config.yaml
+data\                      # MySQL 数据、附件、打印缓存/队列
+logs\
+scripts\                   # portable-run.ps1 / stop-portable.ps1
+start-stockforge.bat
+stop-stockforge.bat
+VERSION
+```
+
+双击 `start-stockforge.bat`：首次运行初始化 MySQL、生成随机账号与 JWT、启动 API 并打开桌面端；关闭桌面端后自动停止本次启动的进程。所有配置、数据、日志都在解压目录内，不安装服务、不写注册表；整个目录可移动（启动时按新路径重写 `my.ini`）。
 
 首次安装会：
 

@@ -26,6 +26,7 @@ pub fn run() {
             commands::auth::auth_status,
             commands::auth::auth_refresh,
             commands::api::api_request,
+            commands::discovery::discover_servers,
             commands::system::system_info,
         ])
         .run(tauri::generate_context!())

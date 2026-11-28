@@ -122,13 +122,30 @@ jobs:
           Copy-Item $desktopExe.FullName (Join-Path $stage 'StockForge.exe') -Force
           Get-ChildItem $releaseDir -Filter '*.dll' -File |
             Copy-Item -Destination $stage -Force
+          # tarball-style tar.exe is unreliable for large zip payloads on the
+          # Windows runner (it can exit 1 after a partial extract). 7-Zip ships
+          # with windows-latest and extracts the MySQL archive deterministically.
+          $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
+          if (-not (Test-Path $sevenZip)) { throw '7-Zip not found on runner' }
           $tmp = Join-Path $stage 'mysql-tmp'
           Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
           New-Item -ItemType Directory -Force -Path $tmp | Out-Null
-          & tar.exe -xf 'deploy/mysql-8.4.13.1-winx64.zip' -C $tmp
-          if ($LASTEXITCODE -ne 0) { throw "extract MySQL zip failed ($LASTEXITCODE)" }
+          # The 281 MB MySQL archive is intentionally not committed to git.
+          # Fetch the pinned official build and verify its checksum.
+          $mysqlZip = Join-Path $stage 'mysql.zip'
+          Invoke-WebRequest -Uri 'https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13.1-winx64.zip' -OutFile $mysqlZip
+          $mysqlSha = (Get-FileHash -Algorithm SHA256 -Path $mysqlZip).Hash.ToLower()
+          if ($mysqlSha -ne 'b96b13299bd0e74deaf543ae77d7aea5dac57bfae24ae30902d8899912a43382') {
+            throw "MySQL zip checksum mismatch: $mysqlSha"
+          }
+          & $sevenZip x $mysqlZip "-o$tmp" -y -bso0 -bsp0
+          if ($LASTEXITCODE -ge 2) { throw "extract MySQL zip failed ($LASTEXITCODE)" }
+          Remove-Item $mysqlZip -Force -ErrorAction SilentlyContinue
           $mysqlRoot = Join-Path $tmp 'mysql-8.4.13.1-winx64'
           if (-not (Test-Path $mysqlRoot)) { throw 'unexpected MySQL zip layout' }
+          if (-not (Test-Path (Join-Path $mysqlRoot 'bin/mysqld.exe'))) {
+            throw 'MySQL payload incomplete: bin/mysqld.exe missing'
+          }
           Remove-Item (Join-Path $mysqlRoot 'include') -Recurse -Force -ErrorAction SilentlyContinue
           Remove-Item (Join-Path $mysqlRoot 'docs') -Recurse -Force -ErrorAction SilentlyContinue
           Get-ChildItem $mysqlRoot -Recurse -Include '*.pdb','*.lib' -File -ErrorAction SilentlyContinue |
@@ -142,11 +159,36 @@ jobs:
           $nssmTmp = Join-Path $stage 'nssm-tmp'
           Remove-Item $nssmTmp -Recurse -Force -ErrorAction SilentlyContinue
           New-Item -ItemType Directory -Force -Path $nssmTmp | Out-Null
-          & tar.exe -xf $nssmZip -C $nssmTmp
-          if ($LASTEXITCODE -ne 0) { throw "extract NSSM zip failed ($LASTEXITCODE)" }
-          Copy-Item (Join-Path $nssmTmp 'nssm-2.24/win64/nssm.exe') (Join-Path $stage 'nssm.exe') -Force
+          & $sevenZip x $nssmZip "-o$nssmTmp" -y -bso0 -bsp0
+          if ($LASTEXITCODE -ge 2) { throw "extract NSSM zip failed ($LASTEXITCODE)" }
+          $nssmExe = Join-Path $nssmTmp 'nssm-2.24/win64/nssm.exe'
+          if (-not (Test-Path $nssmExe)) { throw 'NSSM payload incomplete: win64/nssm.exe missing' }
+          Copy-Item $nssmExe (Join-Path $stage 'nssm.exe') -Force
           Remove-Item $nssmZip, $nssmTmp -Recurse -Force -ErrorAction SilentlyContinue
           Get-ChildItem $stage | Select-Object Name, Length
+
+          # Portable ("green") build: same payload minus NSSM, plus launcher
+          # scripts. All config/data/logs live inside the extracted folder.
+          $portableStage = Join-Path $env:GITHUB_WORKSPACE 'dist/windows-portable'
+          Remove-Item $portableStage -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path (Join-Path $portableStage 'bin'),
+            (Join-Path $portableStage 'scripts') | Out-Null
+          Copy-Item (Join-Path $stage 'StockForge.exe') (Join-Path $portableStage 'bin') -Force
+          Copy-Item (Join-Path $stage 'stockforge-server.exe') (Join-Path $portableStage 'bin') -Force
+          Get-ChildItem $stage -Filter '*.dll' -File |
+            Copy-Item -Destination (Join-Path $portableStage 'bin') -Force
+          Copy-Item (Join-Path $stage 'mysql') (Join-Path $portableStage 'mysql') -Recurse -Force
+          Copy-Item 'deploy/windows/portable/start-stockforge.bat' $portableStage -Force
+          Copy-Item 'deploy/windows/portable/stop-stockforge.bat' $portableStage -Force
+          Copy-Item 'deploy/windows/portable/README.txt' (Join-Path $portableStage 'README.txt') -Force
+          Copy-Item 'deploy/windows/portable/portable-run.ps1' (Join-Path $portableStage 'scripts') -Force
+          Copy-Item 'deploy/windows/portable/stop-portable.ps1' (Join-Path $portableStage 'scripts') -Force
+          Set-Content -Path (Join-Path $portableStage 'VERSION') -Value $env:VERSION -Encoding ASCII
+          $portableZip = Join-Path $env:GITHUB_WORKSPACE "dist/StockForge-$env:VERSION-windows-x64-portable.zip"
+          Remove-Item $portableZip -Force -ErrorAction SilentlyContinue
+          Compress-Archive -Path (Join-Path $portableStage '*') -DestinationPath $portableZip -CompressionLevel Optimal
+          if (-not (Test-Path $portableZip)) { throw 'portable zip was not created' }
+          Get-Item $portableZip | Select-Object Name, Length
 
       - name: Install Inno Setup
         shell: pwsh
@@ -173,7 +215,9 @@ jobs:
           name: StockForge ${{ env.RELEASE_TAG }}
           draft: false
           prerelease: false
-          files: dist/windows/installer/*.exe
+          files: |
+            dist/windows/installer/*.exe
+            dist/StockForge-*-windows-x64-portable.zip
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

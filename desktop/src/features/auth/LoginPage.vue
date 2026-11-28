@@ -5,6 +5,7 @@ import { Alert, Button, Input } from 'ant-design-vue';
 import { useSessionStore } from '@/stores/session';
 import { errorMessage } from '@/api/client';
 import { isTauriRuntime } from '@/api/transport';
+import { discoverServers, type DiscoveredServer } from '@/api/discovery';
 
 const route = useRoute();
 const router = useRouter();
@@ -14,6 +15,9 @@ const serverUrl = ref(session.serverUrl || 'http://127.0.0.1:8080');
 const username = ref('');
 const password = ref('');
 const localError = ref<string | null>(null);
+const scanning = ref(false);
+const discovered = ref<DiscoveredServer[]>([]);
+const scanMessage = ref<string | null>(null);
 
 const displayError = computed(() => localError.value ?? session.error);
 const isSubmitting = computed(() => session.submitting);
@@ -32,6 +36,32 @@ watch([serverUrl, username, password], () => {
   localError.value = null;
   session.clearError();
 });
+
+async function scanLan(): Promise<void> {
+  scanning.value = true;
+  scanMessage.value = null;
+  discovered.value = [];
+  try {
+    const servers = await discoverServers();
+    discovered.value = servers;
+    if (servers.length === 1) {
+      serverUrl.value = servers[0].url;
+    } else if (servers.length === 0) {
+      scanMessage.value = isTauriRuntime()
+        ? '未发现局域网服务端。可手动填写地址（外网映射或端口转发）。'
+        : '浏览器模式不支持 UDP 扫描，请手动填写地址。';
+    }
+  } catch (error: unknown) {
+    scanMessage.value = errorMessage(error);
+  } finally {
+    scanning.value = false;
+  }
+}
+
+function useDiscovered(server: DiscoveredServer): void {
+  serverUrl.value = server.url;
+  scanMessage.value = null;
+}
 
 async function submit(): Promise<void> {
   localError.value = null;
@@ -121,15 +151,37 @@ async function submit(): Promise<void> {
         <form class="login-form" novalidate @submit.prevent="submit">
           <div class="field">
             <label for="server-url">服务器地址</label>
-            <Input
-              id="server-url"
-              v-model:value="serverUrl"
-              size="large"
-              placeholder="http://127.0.0.1:8080"
-              autocomplete="url"
-              :disabled="isSubmitting"
-            />
-            <span class="field__hint">支持反向代理子路径；末尾的 /api/v1 可省略。</span>
+            <div class="server-row">
+              <Input
+                id="server-url"
+                v-model:value="serverUrl"
+                size="large"
+                placeholder="http://127.0.0.1:8080"
+                autocomplete="url"
+                :disabled="isSubmitting"
+              />
+              <Button
+                size="large"
+                :loading="scanning"
+                :disabled="isSubmitting"
+                @click="scanLan"
+              >
+                {{ scanning ? '扫描中…' : '扫描局域网' }}
+              </Button>
+            </div>
+            <span class="field__hint">
+              支持反向代理子路径；末尾的 /api/v1 可省略。局域网可自动发现，外网请手动填写。
+            </span>
+            <ul v-if="discovered.length > 0" class="discovered-list">
+              <li v-for="server in discovered" :key="server.url">
+                <button type="button" @click="useDiscovered(server)">
+                  <strong>{{ server.name }}</strong>
+                  <span>{{ server.url }}</span>
+                  <em v-if="server.serverVersion">v{{ server.serverVersion }}</em>
+                </button>
+              </li>
+            </ul>
+            <p v-if="scanMessage" class="scan-message">{{ scanMessage }}</p>
           </div>
 
           <div class="field-grid">
@@ -428,6 +480,71 @@ async function submit(): Promise<void> {
   color: var(--ink-faint);
   font-size: 0.67rem;
   line-height: 1.4;
+}
+
+.server-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.scan-message {
+  margin: 2px 0 0;
+  color: var(--ink-muted);
+  font-size: 0.7rem;
+  line-height: 1.45;
+}
+
+.discovered-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.discovered-list button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft, transparent);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast, 120ms) ease,
+    transform var(--duration-fast, 120ms) ease;
+}
+
+.discovered-list button:hover,
+.discovered-list button:focus-visible {
+  border-color: var(--forge-orange);
+  transform: translateY(-1px);
+}
+
+.discovered-list strong {
+  font-size: 0.78rem;
+}
+
+.discovered-list span {
+  grid-column: 1;
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+}
+
+.discovered-list em {
+  grid-row: 1;
+  grid-column: 2;
+  color: var(--ink-faint);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-style: normal;
 }
 
 .field-grid {

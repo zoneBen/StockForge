@@ -1,32 +1,66 @@
 # StockForge 生产配置样例
 # 安装位置：/opt/apps/stockforge/etc/config.yaml
-# 首次安装后请修改 database.dsn、server.public_url 等值。
+# 首次安装后请修改 database.dsn 与 auth.jwt_secret（或使用环境变量注入）。
 # 敏感项优先用环境变量覆盖（前缀 STOCKFORGE_），不要把真实密钥写入包内文件。
 
 server:
+  # 局域网客户端直接连接；认证仍由 JWT + 权限系统强制。
   bind: 0.0.0.0:8080
-  public_url: https://stockforge.example.com
+  # 外网域名/反向代理地址。留空时局域网发现会广播本机网卡地址。
+  public_url: ""
   allowed_origins: []
+  read_timeout_seconds: 30
+  write_timeout_seconds: 60
+  idle_timeout_seconds: 120
+  shutdown_timeout_seconds: 15
+
+discovery:
+  # UDP 局域网发现：客户端广播探测，服务端单播应答。
+  # 外网/端口转发用户仍可手动填写服务器地址。
+  enabled: true
+  port: 47777
+  # 留空时使用主机名。
+  name: ""
 
 database:
-  # 使用环境变量 STOCKFORGE_DATABASE_DSN 覆盖；密码中特殊字符需 URL 编码
-  dsn: stockforge:CHANGE_ME@tcp(127.0.0.1:3306)/stockforge?parseTime=true&loc=UTC&charset=utf8mb4
+  # 使用环境变量 STOCKFORGE_DATABASE_DSN 覆盖；密码中特殊字符需 URL 编码。
+  dsn: ""
   max_open: 20
+  max_idle: 5
+  conn_max_lifetime: 30m
 
 auth:
+  # 至少 32 字符；建议由 systemd EnvironmentFile 注入
+  # STOCKFORGE_AUTH_JWT_SECRET，不要写入配置文件。
+  jwt_secret: ""
+  issuer: stockforge
   access_ttl_minutes: 30
   refresh_ttl_days: 14
-  # 由 systemd EnvironmentFile 或容器环境注入
-  # 留空；运行时由 STOCKFORGE_AUTH_JWT_SECRET 注入（至少 32 字符）
-  jwt_secret: ""
 
-storage:
-  root: /opt/apps/stockforge/data/files
-  max_upload_mb: 20
+log:
+  level: info
+  format: json
+
+idgen:
+  node: 1
+
+app:
+  server_version: "1.0.2"
+  min_client_versions:
+    desktop: "1.0.2"
+    mobile: "1.0.2"
 
 print:
-  # 留空时自动发现本机 Chrome/Edge；使用 Chromium sidecar 时设为 ws://127.0.0.1:9222
-  browser_url: ""
-  font_dir: /opt/apps/stockforge/share/fonts
-  cache_dir: /opt/apps/stockforge/data/pdf-cache
+  # 留空时自动发现本机 Chrome/Edge。
+  browser_path: ""
+  cache_dir: ./data/pdf-cache
+  spool_dir: ./data/print-spool
   timeout_seconds: 15
+  enabled: true
+  # 服务端打印队列；启用后手机/桌面可提交打印任务由服务端发起。
+  dispatch_enabled: false
+  # argv 模板；{file}=PDF 绝对路径，{printer}=请求的打印机。
+  # Linux 示例：["lp", "-d", "{printer}", "{file}"]
+  dispatch_command: []
+  poll_seconds: 5
+  retention_days: 30

@@ -18,6 +18,7 @@ import (
 	"stockforge/server/internal/core/clock"
 	"stockforge/server/internal/core/config"
 	"stockforge/server/internal/core/database"
+	"stockforge/server/internal/core/discovery"
 	"stockforge/server/internal/core/idgen"
 	"stockforge/server/internal/core/logging"
 	"stockforge/server/internal/demo"
@@ -228,6 +229,32 @@ func run(args []string) error {
 		ServerVersion:     cfg.App.ServerVersion,
 		MinClientVersions: cfg.App.MinClientVersions,
 	})
+
+	if cfg.Discovery.Enabled {
+		if len(discovery.CandidateURLs(cfg.Server.PublicURL, cfg.Server.Bind, nil)) == 0 {
+			logger.Warn("lan discovery enabled but no reachable URL",
+				"bind", cfg.Server.Bind,
+				"hint", "bind 0.0.0.0:8080 or set server.public_url")
+		} else {
+			responder, err := discovery.New(discovery.Config{
+				Enabled:   true,
+				Port:      cfg.Discovery.Port,
+				Name:      cfg.Discovery.Name,
+				PublicURL: cfg.Server.PublicURL,
+				Bind:      cfg.Server.Bind,
+				Version:   cfg.App.ServerVersion,
+			}, logger)
+			if err != nil {
+				return fmt.Errorf("init lan discovery: %w", err)
+			}
+			defer func() { _ = responder.Close() }()
+			go func() {
+				if err := <-responder.Start(rootCtx); err != nil {
+					logger.Warn("lan discovery stopped", "error", err)
+				}
+			}()
+		}
+	}
 
 	srv := &http.Server{
 		Addr:         cfg.Server.Bind,

@@ -17,13 +17,22 @@ const envPrefix = "STOCKFORGE_"
 
 // Config is the root configuration.
 type Config struct {
-	Server   ServerConfig   `yaml:"server"`
-	Database DatabaseConfig `yaml:"database"`
-	Auth     AuthConfig     `yaml:"auth"`
-	Log      LogConfig      `yaml:"log"`
-	IDGen    IDGenConfig    `yaml:"idgen"`
-	App      AppConfig      `yaml:"app"`
-	Print    PrintConfig    `yaml:"print"`
+	Server    ServerConfig    `yaml:"server"`
+	Discovery DiscoveryConfig `yaml:"discovery"`
+	Database  DatabaseConfig  `yaml:"database"`
+	Auth      AuthConfig      `yaml:"auth"`
+	Log       LogConfig       `yaml:"log"`
+	IDGen     IDGenConfig     `yaml:"idgen"`
+	App       AppConfig       `yaml:"app"`
+	Print     PrintConfig     `yaml:"print"`
+}
+
+// DiscoveryConfig controls the LAN UDP responder used by desktop/mobile
+// clients to auto-fill the server address. Manual entry still works for WAN.
+type DiscoveryConfig struct {
+	Enabled bool   `yaml:"enabled"`
+	Port    int    `yaml:"port"`
+	Name    string `yaml:"name"`
 }
 
 // ServerConfig controls the HTTP listener.
@@ -96,6 +105,10 @@ func Default() *Config {
 			WriteTimeoutSeconds:    60,
 			IdleTimeoutSeconds:     120,
 			ShutdownTimeoutSeconds: 15,
+		},
+		Discovery: DiscoveryConfig{
+			Enabled: true,
+			Port:    47777,
 		},
 		Database: DatabaseConfig{
 			MaxOpen:         20,
@@ -176,6 +189,14 @@ func (c *Config) ValidateForServer() error {
 	if c.Auth.AccessTTLMinutes <= 0 || c.Auth.RefreshTTLDays <= 0 {
 		return errors.New("auth token TTLs must be > 0")
 	}
+	if c.Discovery.Enabled {
+		if c.Discovery.Port < 1 || c.Discovery.Port > 65535 {
+			return fmt.Errorf("discovery.port must be between 1 and 65535, got %d", c.Discovery.Port)
+		}
+		if len(c.Discovery.Name) > 64 {
+			return errors.New("discovery.name must be at most 64 characters")
+		}
+	}
 	if c.Print.Enabled {
 		if c.Print.TimeoutSeconds <= 0 {
 			return errors.New("print.timeout_seconds must be > 0")
@@ -231,6 +252,10 @@ func applyEnv(cfg *Config) {
 	setInt(&cfg.Server.WriteTimeoutSeconds, "SERVER_WRITE_TIMEOUT_SECONDS")
 	setInt(&cfg.Server.IdleTimeoutSeconds, "SERVER_IDLE_TIMEOUT_SECONDS")
 	setInt(&cfg.Server.ShutdownTimeoutSeconds, "SERVER_SHUTDOWN_TIMEOUT_SECONDS")
+
+	setBool(&cfg.Discovery.Enabled, "DISCOVERY_ENABLED")
+	setInt(&cfg.Discovery.Port, "DISCOVERY_PORT")
+	setString(&cfg.Discovery.Name, "DISCOVERY_NAME")
 
 	setString(&cfg.Database.DSN, "DATABASE_DSN")
 	setInt(&cfg.Database.MaxOpen, "DATABASE_MAX_OPEN")

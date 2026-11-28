@@ -69,7 +69,7 @@ Name: "{group}\卸载 StockForge"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\StockForge"; Filename: "{app}\bin\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\install-service.ps1"" -AppDir ""{app}"""; StatusMsg: "正在初始化内嵌 MySQL 并安装服务..."; Flags: runhidden waituntilterminated; Tasks: startservice
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\install-service.ps1"" -AppDir ""{app}"" -Version ""{#STOCKFORGE_VERSION}"""; StatusMsg: "正在初始化内嵌 MySQL 并安装服务..."; Flags: runhidden waituntilterminated; Tasks: startservice
 
 [UninstallRun]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\uninstall-service.ps1"" -AppDir ""{app}"""; Flags: runhidden waituntilterminated; RunOnceId: "StockForgeRemoveServices"

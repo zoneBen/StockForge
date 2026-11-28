@@ -9,6 +9,13 @@ server:
   idle_timeout_seconds: 120
   shutdown_timeout_seconds: 15
 
+discovery:
+  # UDP 局域网发现（端口 47777）。客户端可自动填写服务器地址；
+  # 外网/端口转发场景仍支持手动填写。仅在 bind 非回环地址时有效。
+  enabled: true
+  port: 47777
+  name: ""
+
 database:
   # Required at runtime. Keep credentials in STOCKFORGE_DATABASE_DSN, not here.
   # Example: stockforge:change_me@tcp(127.0.0.1:3306)/stockforge?parseTime=true&loc=UTC&time_zone=%27%2B00%3A00%27
@@ -33,10 +40,10 @@ idgen:
   node: 1
 
 app:
-  server_version: 1.0.1
+  server_version: 1.0.2
   min_client_versions:
-    desktop: 1.0.1
-    mobile: 1.0.1
+    desktop: 1.0.2
+    mobile: 1.0.2
 
 print:
   # Empty means auto-detect Chrome/Edge in the usual install locations.

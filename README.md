@@ -4,9 +4,9 @@ StockForge 是面向 30 人以下中小企业（3–20 个日常用户）的轻�
 
 交付形态为 **Go 服务端 + Tauri 桌面端 + Flutter 移动端 + MySQL 8**。客户端不直连数据库，认证、权限、数据范围、字段脱敏、事务、审计与迁移全部由服务端负责。
 
-> **当前状态：M4-A（零售/小票/日结）完成，准备首个 v1.0.1 发布**。已实现主数据、采购/销售/调拨/盘点、财务收付款与应收应付、打印模板/批量打印/服务端打印队列、BOM/工作单/轻生产、零售收银与 58/80mm 小票。服务端、桌面端、移动端测试与真实 MySQL 集成测试通过；发行包由 GitHub Actions 构建。
+> **当前状态：M4-A（零售/小票/日结）完成，v1.0.2 首个正式发布**。已实现主数据、采购/销售/调拨/盘点、财务收付款与应收应付、打印模板/批量打印/服务端打印队列、BOM/工作单/轻生产、零售收银与 58/80mm 小票，以及局域网 UDP 自动发现服务器地址。服务端、桌面端、移动端测试通过；发行包由 GitHub Actions 构建。
 
-## 发布与打包（v1.0.1）
+## 发布与打包（v1.0.2）
 
 触发：推送 `v*` 标签，或手动运行 `.github/workflows/release.yml`（输入已存在的 tag）。
 
@@ -16,6 +16,9 @@ StockForge 是面向 30 人以下中小企业（3–20 个日常用户）的轻�
 | rpm | amd64 / arm64 | CentOS 7+，同样目录与 systemd 服务 |
 | tar.gz | amd64 / arm64 | 含 `install.sh` / `uninstall.sh`，安装后启用 `stockforge-server.service` |
 | Windows exe | x64 | 内嵌 MySQL 8.4 + NSSM，自定义端口 3307，自动安装 `StockForgeMySQL`/`StockForgeServer` 服务并设为开机自启；桌面端与 API 一并安装 |
+| Windows 绿色版 zip | x64 | 解压即用：`bin/` + 内嵌 MySQL + `start-stockforge.bat` / `stop-stockforge.bat`；配置、数据、日志全部位于解压目录，不安装服务、不写注册表 |
+
+局域网客户端可在登录页点击“扫描局域网”自动填写服务器地址（UDP 47777 广播探测，服务端单播应答）；外网映射、端口转发或反向代理用户仍可手动填写地址。
 
 Linux 默认目录：`/opt/apps/stockforge/{bin,etc,data,logs,share,scripts}`；配置 `/opt/apps/stockforge/etc/config.yaml`，敏感变量可由 `/opt/apps/stockforge/etc/stockforge.env` 注入。Windows 默认安装目录 `C:\Program Files\StockForge`，数据/日志保留在该目录，卸载保留 `data`/`logs`/`etc`。
 
@@ -142,7 +145,7 @@ cp deploy/env/.env.example deploy/env/.env
 docker compose --env-file deploy/env/.env -f deploy/docker-compose.yml up -d --build
 ```
 
-服务端产物：deb（amd64/arm64/armv7）、rpm（amd64/arm64）、tar.gz（含 `install.sh`/`uninstall.sh`）、Windows zip。Linux 安装布局固定为 `/opt/apps/stockforge/`，systemd 开机自启。详见 [docs/打包规范.txt](docs/打包规范.txt) 与 [docs/08-多端工程架构.md](docs/08-多端工程架构.md) §12。
+服务端产物：deb（amd64/arm64/armv7）、rpm（amd64/arm64）、tar.gz（含 `install.sh`/`uninstall.sh`）、Windows 安装版 exe 与 Windows 绿色版 zip。Linux 安装布局固定为 `/opt/apps/stockforge/`，systemd 开机自启。详见 [docs/打包规范.txt](docs/打包规范.txt)、[deploy/windows/README.md](deploy/windows/README.md) 与 [docs/08-多端工程架构.md](docs/08-多端工程架构.md) §12。
 
 > Docker 镜像未在当前环境构建（本机无 Docker）；脚本与编排已通过语法/配置校验。字体（Noto Sans CJK）未随仓库分发，生产环境需放入 `deploy/fonts/`，否则中文 PDF 可能缺字。
 

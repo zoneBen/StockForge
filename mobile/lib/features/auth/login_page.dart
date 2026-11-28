@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/auth/session_controller.dart';
 import '../../core/config/app_config.dart';
+import '../../shared/widgets/lan_server_picker.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
@@ -44,6 +45,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           username: _usernameController.text,
           password: _passwordController.text,
         );
+  }
+
+  Future<void> _scanLan() async {
+    final picked = await showLanServerPicker(context);
+    if (!mounted || picked == null) return;
+    setState(() => _serverController.text = picked);
   }
 
   String? _validateServerUrl(String? value) {
@@ -116,10 +123,18 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                   keyboardType: TextInputType.url,
                                   textInputAction: TextInputAction.next,
                                   autocorrect: false,
-                                  decoration: const InputDecoration(
+                                  decoration: InputDecoration(
                                     labelText: '服务器地址',
                                     hintText: 'https://stockforge.example.com',
-                                    prefixIcon: Icon(Icons.dns_outlined),
+                                    helperText: '局域网可扫描自动发现；外网/端口转发请手动填写',
+                                    prefixIcon: const Icon(Icons.dns_outlined),
+                                    suffixIcon: IconButton(
+                                      tooltip: '扫描局域网',
+                                      onPressed: busy ? null : _scanLan,
+                                      icon: const Icon(
+                                        Icons.wifi_find_outlined,
+                                      ),
+                                    ),
                                   ),
                                   validator: _validateServerUrl,
                                 ),
