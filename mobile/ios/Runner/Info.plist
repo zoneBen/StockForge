@@ -28,6 +28,11 @@
 	<true/>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>StockForge 需要访问本地网络以自动发现局域网内的服务器地址。</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
