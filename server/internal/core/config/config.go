@@ -27,6 +27,15 @@ type Config struct {
 	App       AppConfig       `yaml:"app"`
 	Approval  ApprovalConfig  `yaml:"approval"`
 	Print     PrintConfig     `yaml:"print"`
+	Storage   StorageConfig   `yaml:"storage"`
+}
+
+// StorageConfig controls the tenant-scoped upload directory.
+type StorageConfig struct {
+	// Dir is the root directory for uploaded product media and attachments.
+	Dir string `yaml:"dir"`
+	// MaxUploadMB is the largest accepted request body for POST /api/v1/files.
+	MaxUploadMB int `yaml:"max_upload_mb"`
 }
 
 // ApprovalConfig controls amount-based approval gates.
@@ -143,6 +152,10 @@ func Default() *Config {
 			TimeoutSeconds: 15,
 			Enabled:        true,
 		},
+		Storage: StorageConfig{
+			Dir:         "./data/files",
+			MaxUploadMB: 300,
+		},
 	}
 }
 
@@ -211,6 +224,12 @@ func (c *Config) ValidateForServer() error {
 		if len(c.Discovery.Name) > 64 {
 			return errors.New("discovery.name must be at most 64 characters")
 		}
+	}
+	if strings.TrimSpace(c.Storage.Dir) == "" {
+		c.Storage.Dir = "./data/files"
+	}
+	if c.Storage.MaxUploadMB <= 0 {
+		return errors.New("storage.max_upload_mb must be > 0")
 	}
 	if c.Print.Enabled {
 		if c.Print.TimeoutSeconds <= 0 {
@@ -305,6 +324,9 @@ func applyEnv(cfg *Config) {
 	setCSV(&cfg.Print.DispatchCommand, "PRINT_DISPATCH_COMMAND")
 	setInt(&cfg.Print.PollSeconds, "PRINT_POLL_SECONDS")
 	setInt(&cfg.Print.RetentionDays, "PRINT_RETENTION_DAYS")
+
+	setString(&cfg.Storage.Dir, "STORAGE_DIR")
+	setInt(&cfg.Storage.MaxUploadMB, "STORAGE_MAX_UPLOAD_MB")
 }
 
 func env(key string) (string, bool) {

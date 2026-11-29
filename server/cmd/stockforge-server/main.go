@@ -19,12 +19,14 @@ import (
 	"stockforge/server/internal/core/config"
 	"stockforge/server/internal/core/database"
 	"stockforge/server/internal/core/discovery"
+	"stockforge/server/internal/core/filestore"
 	"stockforge/server/internal/core/idgen"
 	"stockforge/server/internal/core/logging"
 	"stockforge/server/internal/demo"
 	"stockforge/server/internal/meta"
 	"stockforge/server/internal/modules/company"
 	"stockforge/server/internal/modules/dashboard"
+	"stockforge/server/internal/modules/files"
 	"stockforge/server/internal/modules/finance"
 	"stockforge/server/internal/modules/identity"
 	"stockforge/server/internal/modules/inventory"
@@ -143,6 +145,17 @@ func run(args []string) error {
 		return fmt.Errorf("init jwt manager: %w", err)
 	}
 
+	diskStore, err := filestore.New(cfg.Storage.Dir, clock.System{})
+	if err != nil {
+		return fmt.Errorf("init filestore: %w", err)
+	}
+	fileTokens, err := files.NewTokenSigner(cfg.Auth.JWTSecret, files.DefaultTokenTTL)
+	if err != nil {
+		return fmt.Errorf("init file token signer: %w", err)
+	}
+	fileService := files.NewService(files.NewStore(db, ids, clock.System{}, diskStore, fileTokens))
+	logger.Info("file store ready", "dir", diskStore.Root(), "max_upload_mb", cfg.Storage.MaxUploadMB)
+
 	store := identity.NewStore(db, ids, clock.System{})
 	identityService := identity.NewService(store, jwt, clock.System{}, identity.Settings{
 		ServerVersion:     cfg.App.ServerVersion,
@@ -245,6 +258,7 @@ func run(args []string) error {
 		Manufacturing:     manufacturingService,
 		Printing:          printingService,
 		PrintJobs:         printJobService,
+		Files:             fileService,
 		ServerVersion:     cfg.App.ServerVersion,
 		MinClientVersions: cfg.App.MinClientVersions,
 	})

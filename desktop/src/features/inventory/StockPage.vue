@@ -1,15 +1,19 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
+import { message } from 'ant-design-vue';
 import PageHeader from '@/components/PageHeader.vue';
 import MoneyText from '@/components/MoneyText.vue';
 import {
+  createDocument,
   errorMessage,
   listLedger,
   listStock,
   listWarehouses,
+  transitionDocument,
 } from '@/api/client';
 import { useCapabilitiesStore } from '@/stores/capabilities';
-import { formatDateTime } from '@/utils/date';
+import { formatDateTime, todayIso } from '@/utils/date';
 import { formatQuantity } from '@/utils/money';
 import {
   SUPPORTED_DOC_TYPES,
@@ -24,9 +28,17 @@ type InventoryTab = 'stock' | 'ledger';
 const PAGE_SIZE = 20;
 
 const capabilities = useCapabilitiesStore();
+const route = useRoute();
 
 const canViewStock = computed(() => capabilities.can('inventory.stock.view'));
 const canViewLedger = computed(() => capabilities.can('inventory.ledger.view'));
+const canCorrectStock = computed(
+  () =>
+    (capabilities.can('inventory.other_in.create') &&
+      capabilities.can('inventory.other_in.approve')) ||
+    (capabilities.can('inventory.other_out.create') &&
+      capabilities.can('inventory.other_out.approve')),
+);
 
 const tabs = computed(() =>
   [
@@ -54,6 +66,13 @@ const stockTotal = ref(0);
 const stockLoading = ref(false);
 const stockError = ref<string | null>(null);
 
+const correctionOpen = ref(false);
+const correcting = ref<StockRow | null>(null);
+const correctionDirection = ref<'IN' | 'OUT'>('IN');
+const correctionQuantity = ref('');
+const correctionReason = ref('');
+const correctionSaving = ref(false);
+
 const ledgerKeyword = ref('');
 const ledgerWarehouseId = ref('');
 const ledgerDocType = ref('');
@@ -73,6 +92,10 @@ const ledgerTotalPages = computed(() =>
 );
 
 onMounted(async () => {
+  const initialQuery = route.query.q;
+  if (typeof initialQuery === 'string') {
+    stockKeyword.value = initialQuery;
+  }
   await loadWarehouses();
   if (canViewStock.value) {
     await loadStock();
@@ -197,6 +220,65 @@ async function goToLedgerPage(next: number): Promise<void> {
   await loadLedger();
 }
 
+function openCorrection(row: StockRow): void {
+  correcting.value = row;
+  correctionDirection.value = 'IN';
+  correctionQuantity.value = '';
+  correctionReason.value = '';
+  correctionOpen.value = true;
+}
+
+async function submitCorrection(): Promise<void> {
+  const row = correcting.value;
+  const quantity = Number(correctionQuantity.value);
+  const reason = correctionReason.value.trim();
+  if (!row) {
+    return;
+  }
+  if (!Number.isFinite(quantity) || quantity <= 0) {
+    message.warning('修正数量必须大于 0');
+    return;
+  }
+  if (correctionDirection.value === 'OUT' && quantity > Number(row.quantity)) {
+    message.warning('盘亏数量不能超过当前库存');
+    return;
+  }
+  if (reason.length < 2) {
+    message.warning('请填写修正原因');
+    return;
+  }
+  correctionSaving.value = true;
+  try {
+    const docType = correctionDirection.value === 'IN' ? 'OTHER_IN' : 'OTHER_OUT';
+    const created = await createDocument({
+      doc_type: docType,
+      doc_date: todayIso(),
+      warehouse_id: row.warehouse_id,
+      remark: `库存修正：${reason}`,
+      lines: [
+        {
+          product_id: row.product_id,
+          sku_id: row.sku_id === '0' ? undefined : row.sku_id,
+          unit_id: row.unit_id,
+          quantity: String(quantity),
+          unit_price:
+            correctionDirection.value === 'IN' ? row.avg_cost ?? '0' : '0',
+          remark: reason,
+        },
+      ],
+    });
+    await transitionDocument(created.id, 'submit');
+    await transitionDocument(created.id, 'approve');
+    message.success(`库存修正已审核，单据号 ${created.doc_no}`);
+    correctionOpen.value = false;
+    await Promise.all([loadStock(), canViewLedger.value ? loadLedger() : Promise.resolve()]);
+  } catch (error: unknown) {
+    message.error(errorMessage(error));
+  } finally {
+    correctionSaving.value = false;
+  }
+}
+
 function docTypeLabel(docType: string): string {
   return docType ? documentTypeLabel(docType) : '—';
 }
@@ -303,11 +385,12 @@ function docTypeLabel(docType: string): string {
                   <th class="align-right">平均成本</th>
                   <th class="align-right">库存金额</th>
                   <th>更新时间</th>
+                  <th v-if="canCorrectStock">操作</th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-if="stockLoading">
-                  <td colspan="8" class="table-empty">
+                  <td :colspan="canCorrectStock ? 9 : 8" class="table-empty">
                     <span class="table-loading"><span class="spinner" />正在读取库存…</span>
                   </td>
                 </tr>
@@ -336,6 +419,11 @@ function docTypeLabel(docType: string): string {
                       />
                     </td>
                     <td class="muted-cell">{{ formatDateTime(row.updated_at) }}</td>
+                    <td v-if="canCorrectStock">
+                      <button type="button" class="row-link" @click="openCorrection(row)">
+                        修正
+                      </button>
+                    </td>
                   </tr>
                 </template>
                 <tr v-if="!stockLoading && stockItems.length === 0">
@@ -521,6 +609,53 @@ function docTypeLabel(docType: string): string {
         </section>
       </template>
     </template>
+
+    <div v-if="correctionOpen && correcting" class="modal-mask" @click.self="correctionOpen = false">
+      <div class="modal-card" role="dialog" aria-modal="true">
+        <h3>库存修正 · {{ correcting.product_name }}</h3>
+        <p class="correction-meta">
+          {{ correcting.warehouse_name }} · 当前库存
+          <strong>{{ formatQuantity(correcting.quantity) }} {{ correcting.unit_name }}</strong>
+        </p>
+        <div class="form-grid">
+          <label class="form-field">
+            <span>修正方向</span>
+            <select v-model="correctionDirection">
+              <option value="IN">盘盈（增加库存）</option>
+              <option value="OUT">盘亏（减少库存）</option>
+            </select>
+          </label>
+          <label class="form-field">
+            <span>数量</span>
+            <input v-model="correctionQuantity" inputmode="decimal" placeholder="修正数量" />
+          </label>
+        </div>
+        <label class="form-field">
+          <span>修正原因（必填）</span>
+          <textarea
+            v-model="correctionReason"
+            class="correction-reason"
+            maxlength="200"
+            placeholder="例如：盘点差异、历史数据纠正、退货未入库"
+          />
+        </label>
+        <p class="correction-hint">
+          保存后将生成并审核一张“{{ correctionDirection === 'IN' ? '其他入库' : '其他出库' }}”单据，
+          库存流水与审计日志保留完整痕迹；历史流水不会被修改。
+        </p>
+        <div class="modal-actions">
+          <button type="button" class="ghost-button" @click="correctionOpen = false">取消</button>
+          <button
+            type="button"
+            class="primary-button"
+            :disabled="correctionSaving"
+            @click="submitCorrection"
+          >
+            {{ correctionSaving ? '提交中…' : '保存修正' }}
+          </button>
+        </div>
+      </div>
+    </div>
   </section>
 </template>
 
@@ -530,5 +665,70 @@ function docTypeLabel(docType: string): string {
   margin-top: 2px;
   color: var(--ink-faint);
   font-size: 0.62rem;
+}
+
+.row-link {
+  border: 0;
+  background: transparent;
+  color: var(--flow-blue);
+  font-size: 0.72rem;
+  font-weight: 620;
+  cursor: pointer;
+}
+
+.row-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.correction-meta {
+  margin: -6px 0 16px;
+  color: var(--ink-muted);
+  font-size: 0.72rem;
+}
+
+.correction-reason {
+  min-height: 90px;
+}
+
+.correction-hint {
+  margin: 12px 0 0;
+  color: var(--ink-faint);
+  font-size: 0.66rem;
+  line-height: 1.6;
+}
+
+.modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.38);
+}
+
+.modal-card {
+  width: min(560px, 96vw);
+  max-height: 90vh;
+  padding: 24px;
+  overflow-y: auto;
+  border-radius: 10px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-md);
+}
+
+.modal-card h3 {
+  margin: 0 0 18px;
+  color: var(--ink-strong);
+  font-size: 1rem;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
 }
 </style>

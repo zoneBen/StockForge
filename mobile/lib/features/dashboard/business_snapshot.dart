@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,19 +8,53 @@ import '../../core/auth/session_controller.dart';
 import '../../core/permissions/permissions.dart';
 import '../../data/models/dashboard.dart';
 import '../../data/repositories/dashboard_repository.dart';
+import '../../data/repositories/finance_repository.dart';
 import 'dashboard_ui.dart';
 
 /// M4-B business snapshot shown on the mobile workbench.
-class BusinessSnapshot extends ConsumerWidget {
+class BusinessSnapshot extends ConsumerStatefulWidget {
   const BusinessSnapshot({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<BusinessSnapshot> createState() => _BusinessSnapshotState();
+}
+
+class _BusinessSnapshotState extends ConsumerState<BusinessSnapshot> {
+  static const List<({String label, int days})> _ranges = [
+    (label: '近 7 天', days: 7),
+    (label: '近 14 天', days: 14),
+    (label: '近 30 天', days: 30),
+    (label: '本月', days: 0),
+  ];
+
+  int _rangeDays = 14;
+
+  int get _activeDays => _rangeDays == 0 ? DateTime.now().day : _rangeDays;
+
+  @override
+  void initState() {
+    super.initState();
+    final session = ref.read(sessionControllerProvider);
+    if (session.can(Perm.financeARAPView)) {
+      // Monthly statements backfill from the previous month on the first app
+      // open; the server endpoint is idempotent.
+      unawaited(
+        ref
+            .read(financeRepositoryProvider)
+            .ensurePartnerStatements()
+            .then<void>((_) {})
+            .catchError((Object _) {}),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final session = ref.watch(sessionControllerProvider);
     if (!session.can(Perm.reportingDashboardView)) {
       return const SizedBox.shrink();
     }
-    final summary = ref.watch(dashboardSummaryProvider(14));
+    final summary = ref.watch(dashboardSummaryProvider(_activeDays));
     final todos = ref.watch(dashboardTodosProvider);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -37,19 +73,34 @@ class BusinessSnapshot extends ConsumerWidget {
             IconButton(
               tooltip: '刷新看板',
               onPressed: () {
-                ref.invalidate(dashboardSummaryProvider(14));
+                ref.invalidate(dashboardSummaryProvider(_activeDays));
                 ref.invalidate(dashboardTodosProvider);
               },
               icon: const Icon(Icons.refresh, size: 20),
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final range in _ranges)
+              ChoiceChip(
+                label: Text(range.label),
+                selected: _rangeDays == range.days,
+                onSelected: (_) {
+                  setState(() => _rangeDays = range.days);
+                },
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
         summary.when(
           loading: () => const _SnapshotLoading(),
           error: (error, _) => _SnapshotError(
             message: error.toString(),
-            onRetry: () => ref.invalidate(dashboardSummaryProvider(14)),
+            onRetry: () =>
+                ref.invalidate(dashboardSummaryProvider(_activeDays)),
           ),
           data: (data) => _MetricStrip(metrics: buildSnapshotMetrics(data)),
         ),
@@ -77,7 +128,7 @@ class BusinessSnapshot extends ConsumerWidget {
 
 String _periodCaption(DashboardSummary? summary) {
   if (summary == null) {
-    return '近 14 天';
+    return '读取中…';
   }
   return '${summary.period.from} — ${summary.period.to}';
 }
@@ -147,66 +198,86 @@ class _MetricCard extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final accent = metricColor(metric.tone, scheme);
-    return Container(
-      width: 150,
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: BoxDecoration(
-        color: scheme.surface,
+    final route = metric.route;
+    return Card(
+      elevation: 0,
+      color: scheme.surface,
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
+        side: BorderSide(
           color: metric.locked
               ? scheme.outlineVariant.withValues(alpha: 0.5)
               : accent.withValues(alpha: 0.35),
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 7,
-                height: 7,
-                decoration: BoxDecoration(
-                  color: accent,
-                  shape: BoxShape.circle,
+      child: InkWell(
+        key: ValueKey('snapshot_metric_${metric.tone}'),
+        onTap: route == null ? null : () => context.push(route),
+        child: SizedBox(
+          width: 150,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: accent,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Text(
+                        metric.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    if (route != null)
+                      Icon(
+                        Icons.chevron_right,
+                        size: 15,
+                        color: scheme.outline,
+                      ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 7),
-              Expanded(
-                child: Text(
-                  metric.label,
+                const Spacer(),
+                Text(
+                  metric.value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: metric.locked
+                        ? scheme.onSurfaceVariant
+                        : scheme.onSurface,
+                    letterSpacing: -0.4,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  metric.detail,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: scheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
                   ),
                 ),
-              ),
-            ],
-          ),
-          const Spacer(),
-          Text(
-            metric.value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: metric.locked ? scheme.onSurfaceVariant : scheme.onSurface,
-              letterSpacing: -0.4,
+              ],
             ),
           ),
-          const SizedBox(height: 2),
-          Text(
-            metric.detail,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -374,6 +445,7 @@ class _SnapshotError extends StatelessWidget {
 Color metricColor(String tone, ColorScheme scheme) {
   return switch (tone) {
     'sales' => scheme.primary,
+    'purchase' => scheme.tertiary,
     'receivable' => scheme.error,
     'stock' => const Color(0xFFC9861A),
     'workorder' => const Color(0xFF3C6E91),

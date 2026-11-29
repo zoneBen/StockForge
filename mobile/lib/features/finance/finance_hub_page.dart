@@ -41,6 +41,22 @@ class FinanceHubPage extends ConsumerWidget {
         permission: Perm.financeARAPView,
         accent: scheme.secondary,
       ),
+      _FinanceEntry(
+        path: '/finance/partner-ledger',
+        title: '往来流水',
+        caption: '伙伴对账流水与逐笔余额',
+        icon: Icons.receipt_long_outlined,
+        permission: Perm.financeARAPView,
+        accent: scheme.primary,
+      ),
+      _FinanceEntry(
+        path: '/finance/partner-statements',
+        title: '月度对账单',
+        caption: '月度快照、审核与不可变明细',
+        icon: Icons.fact_check_outlined,
+        permission: Perm.financeARAPView,
+        accent: scheme.tertiary,
+      ),
     ];
     final visible = entries
         .where((entry) => session.can(entry.permission))

@@ -232,6 +232,9 @@ app:
   min_client_versions:
     desktop: "$Version"
     mobile: "$Version"
+storage:
+  dir: $dataRoot/files
+  max_upload_mb: 300
 print:
   browser_path: ""
   cache_dir: $dataRoot/pdf-cache

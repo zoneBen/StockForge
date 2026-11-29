@@ -4,6 +4,7 @@ import PageHeader from '@/components/PageHeader.vue';
 import MoneyText from '@/components/MoneyText.vue';
 import AccountDrawer from './AccountDrawer.vue';
 import AccountLedgerDrawer from './AccountLedgerDrawer.vue';
+import AccountAdjustmentModal from './AccountAdjustmentModal.vue';
 import { errorMessage } from '@/api/client';
 import { listFinanceAccounts } from '@/api/finance';
 import { useCapabilitiesStore } from '@/stores/capabilities';
@@ -17,6 +18,7 @@ const capabilities = useCapabilitiesStore();
 const canView = computed(() => capabilities.can('finance.account.view'));
 const canCreate = computed(() => capabilities.can('finance.account.create'));
 const canEdit = computed(() => capabilities.can('finance.account.edit'));
+const canAdjust = computed(() => capabilities.can('finance.account.adjust'));
 const balanceMasked = computed(
   () => capabilities.fieldPolicy('finance.account', 'balance') !== 'VISIBLE',
 );
@@ -34,6 +36,8 @@ const drawerOpen = ref(false);
 const editing = ref<FinanceAccount | null>(null);
 const ledgerOpen = ref(false);
 const ledgerAccount = ref<FinanceAccount | null>(null);
+const adjustOpen = ref(false);
+const adjustingAccount = ref<FinanceAccount | null>(null);
 
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)));
 
@@ -113,7 +117,16 @@ function openLedger(account: FinanceAccount): void {
   ledgerOpen.value = true;
 }
 
+function openAdjust(account: FinanceAccount): void {
+  adjustingAccount.value = account;
+  adjustOpen.value = true;
+}
+
 async function onSaved(_saved: FinanceAccount): Promise<void> {
+  await loadAccounts();
+}
+
+async function onAdjusted(): Promise<void> {
   await loadAccounts();
 }
 </script>
@@ -255,6 +268,14 @@ async function onSaved(_saved: FinanceAccount): Promise<void> {
                         流水
                       </button>
                       <button
+                        v-if="canAdjust"
+                        type="button"
+                        class="row-link row-link--accent"
+                        @click="openAdjust(account)"
+                      >
+                        修正余额
+                      </button>
+                      <button
                         v-if="canEdit"
                         type="button"
                         class="row-link row-link--accent"
@@ -313,6 +334,12 @@ async function onSaved(_saved: FinanceAccount): Promise<void> {
       :open="ledgerOpen"
       :account="ledgerAccount"
       @close="ledgerOpen = false"
+    />
+    <AccountAdjustmentModal
+      :open="adjustOpen"
+      :account="adjustingAccount"
+      @close="adjustOpen = false"
+      @saved="onAdjusted"
     />
   </section>
 </template>

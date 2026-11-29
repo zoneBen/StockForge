@@ -27,6 +27,20 @@ func TestParseSummaryPeriod(t *testing.T) {
 	}
 }
 
+func TestParseOptionalID(t *testing.T) {
+	if id, err := parseOptionalID("", "partner_id"); err != nil || id != 0 {
+		t.Fatalf("empty id should mean no filter, got %d err=%v", id, err)
+	}
+	if id, err := parseOptionalID("42", "partner_id"); err != nil || id != 42 {
+		t.Fatalf("valid id rejected: %d err=%v", id, err)
+	}
+	for _, raw := range []string{"0", "-1", "abc"} {
+		if _, err := parseOptionalID(raw, "partner_id"); err == nil {
+			t.Fatalf("expected validation error for %q", raw)
+		}
+	}
+}
+
 func TestParseTrendsArgs(t *testing.T) {
 	now := time.Date(2026, 11, 28, 15, 4, 5, 0, time.UTC)
 

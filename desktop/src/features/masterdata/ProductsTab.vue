@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import MoneyText from '@/components/MoneyText.vue';
+import ProductAssetsDrawer from './ProductAssetsDrawer.vue';
 import ProductDrawer from './ProductDrawer.vue';
 import {
   errorMessage,
@@ -17,6 +18,7 @@ const PAGE_SIZE = 20;
 const capabilities = useCapabilitiesStore();
 const canCreate = computed(() => capabilities.can('masterdata.product.create'));
 const canEdit = computed(() => capabilities.can('masterdata.product.edit'));
+const canView = computed(() => capabilities.can('masterdata.product.view'));
 
 const keyword = ref('');
 const categoryId = ref('');
@@ -33,6 +35,8 @@ const optionsError = ref<string | null>(null);
 
 const drawerOpen = ref(false);
 const editing = ref<Product | null>(null);
+const assetsOpen = ref(false);
+const assetsProduct = ref<Product | null>(null);
 
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)));
 
@@ -105,6 +109,11 @@ function openCreate(): void {
 function openEdit(product: Product): void {
   editing.value = product;
   drawerOpen.value = true;
+}
+
+function openAssets(product: Product): void {
+  assetsProduct.value = product;
+  assetsOpen.value = true;
 }
 
 async function onSaved(_saved: Product): Promise<void> {
@@ -236,15 +245,25 @@ function categoryName(product: Product): string {
                   </span>
                 </td>
                 <td>
-                  <button
-                    v-if="canEdit"
-                    type="button"
-                    class="ghost-button small-button"
-                    @click="openEdit(product)"
-                  >
-                    编辑
-                  </button>
-                  <span v-else class="muted-cell">只读</span>
+                  <div class="row-actions">
+                    <button
+                      v-if="canView"
+                      type="button"
+                      class="ghost-button small-button"
+                      @click="openAssets(product)"
+                    >
+                      资料
+                    </button>
+                    <button
+                      v-if="canEdit"
+                      type="button"
+                      class="ghost-button small-button"
+                      @click="openEdit(product)"
+                    >
+                      编辑
+                    </button>
+                    <span v-if="!canView && !canEdit" class="muted-cell">只读</span>
+                  </div>
                 </td>
               </tr>
             </template>
@@ -286,5 +305,19 @@ function categoryName(product: Product): string {
       @close="drawerOpen = false"
       @saved="onSaved"
     />
+
+    <ProductAssetsDrawer
+      :open="assetsOpen"
+      :product="assetsProduct"
+      @close="assetsOpen = false"
+    />
   </section>
 </template>
+
+<style scoped>
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+</style>

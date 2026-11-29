@@ -115,9 +115,12 @@ type ManufacturingSummary struct {
 	CompletedInPeriod int64 `json:"completed_in_period"`
 }
 
-// CashSummary is the scoped account balance.
+// CashSummary is the scoped account balance. NetBalance subtracts open
+// payables when the caller may see them; otherwise it equals Balance.
 type CashSummary struct {
-	Balance string `json:"balance"`
+	Balance    string  `json:"balance"`
+	Payables   *string `json:"payables"`
+	NetBalance string  `json:"net_balance"`
 }
 
 // SummaryDTO is the dashboard KPI payload. A null section means the caller

@@ -10,6 +10,8 @@ import '../../../data/models/finance.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/money_text.dart';
 import '../finance_ui.dart';
+import 'account_adjustment_sheet.dart';
+import 'account_adjustments_sheet.dart';
 import 'account_ledger_controller.dart';
 
 /// Approved receipt/payment/transfer rows touching one account.
@@ -42,12 +44,35 @@ class AccountLedgerPage extends ConsumerWidget {
       FinanceUi.accountPolicy,
       'amount',
     );
+    final canAdjust = capabilities?.can(Perm.financeAccountAdjust) ?? false;
 
     return Column(
       children: [
         _LedgerHeader(
           state: state,
           balancePolicy: balancePolicy,
+          canAdjust: canAdjust,
+          onAdjust: () async {
+            final account = state.account;
+            if (account == null) return;
+            final saved = await showAccountAdjustmentSheet(
+              context,
+              account: account,
+            );
+            if (!saved) return;
+            await controller.refresh();
+          },
+          onHistory: () async {
+            final account = state.account;
+            if (account == null) return;
+            final changed = await showAccountAdjustmentsSheet(
+              context,
+              account: account,
+              canAdjust: canAdjust,
+            );
+            if (!changed) return;
+            await controller.refresh();
+          },
           onPickFrom: () async {
             final picked = await FinanceUi.pickDate(
               context,
@@ -84,6 +109,7 @@ class AccountLedgerPage extends ConsumerWidget {
             child: _LedgerBody(
               state: state,
               amountPolicy: amountPolicy,
+              balancePolicy: balancePolicy,
               onRetry: controller.refresh,
               onLoadMore: controller.loadMore,
             ),
@@ -98,6 +124,9 @@ class _LedgerHeader extends StatelessWidget {
   const _LedgerHeader({
     required this.state,
     required this.balancePolicy,
+    required this.canAdjust,
+    required this.onAdjust,
+    required this.onHistory,
     required this.onPickFrom,
     required this.onPickTo,
     required this.onClearFrom,
@@ -107,6 +136,9 @@ class _LedgerHeader extends StatelessWidget {
 
   final AccountLedgerState state;
   final FieldPolicy balancePolicy;
+  final bool canAdjust;
+  final VoidCallback onAdjust;
+  final VoidCallback onHistory;
   final VoidCallback onPickFrom;
   final VoidCallback onPickTo;
   final VoidCallback onClearFrom;
@@ -220,6 +252,20 @@ class _LedgerHeader extends StatelessWidget {
                 icon: const Icon(Icons.refresh, size: 16),
                 label: const Text('刷新'),
               ),
+              if (account != null)
+                TextButton.icon(
+                  key: const ValueKey('account_adjustment_history'),
+                  onPressed: onHistory,
+                  icon: const Icon(Icons.history, size: 16),
+                  label: const Text('调整记录'),
+                ),
+              if (account != null && canAdjust)
+                FilledButton.tonalIcon(
+                  key: const ValueKey('account_adjustment_new'),
+                  onPressed: onAdjust,
+                  icon: const Icon(Icons.tune, size: 16),
+                  label: const Text('余额调整'),
+                ),
             ],
           ),
           const SizedBox(height: 6),
@@ -261,12 +307,14 @@ class _LedgerBody extends StatelessWidget {
   const _LedgerBody({
     required this.state,
     required this.amountPolicy,
+    required this.balancePolicy,
     required this.onRetry,
     required this.onLoadMore,
   });
 
   final AccountLedgerState state;
   final FieldPolicy amountPolicy;
+  final FieldPolicy balancePolicy;
   final Future<void> Function() onRetry;
   final Future<void> Function() onLoadMore;
 
@@ -339,6 +387,7 @@ class _LedgerBody extends StatelessWidget {
         return _LedgerRowCard(
           row: state.items[index],
           amountPolicy: amountPolicy,
+          balancePolicy: balancePolicy,
         );
       },
     );
@@ -346,10 +395,15 @@ class _LedgerBody extends StatelessWidget {
 }
 
 class _LedgerRowCard extends StatelessWidget {
-  const _LedgerRowCard({required this.row, required this.amountPolicy});
+  const _LedgerRowCard({
+    required this.row,
+    required this.amountPolicy,
+    required this.balancePolicy,
+  });
 
   final FinanceLedgerRow row;
   final FieldPolicy amountPolicy;
+  final FieldPolicy balancePolicy;
 
   @override
   Widget build(BuildContext context) {
@@ -411,6 +465,51 @@ class _LedgerRowCard extends StatelessWidget {
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
+                  if (row.balanceBefore != null ||
+                      row.balanceAfter != null) ...[
+                    const SizedBox(height: 5),
+                    Row(
+                      children: [
+                        Text(
+                          '发生前 ',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                        Flexible(
+                          child: MoneyText(
+                            row.balanceBefore,
+                            policy: balancePolicy,
+                            symbol: '¥',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Text(
+                          ' → 发生后 ',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                        Flexible(
+                          child: MoneyText(
+                            row.balanceAfter,
+                            policy: balancePolicy,
+                            symbol: '¥',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),

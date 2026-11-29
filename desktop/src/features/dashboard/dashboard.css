@@ -137,6 +137,29 @@
   background: var(--surface-soft, #f5f7fa);
 }
 
+.kpi.is-clickable {
+  cursor: pointer;
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease,
+    border-color 160ms ease;
+}
+
+.kpi.is-clickable:hover,
+.kpi.is-clickable:focus-visible {
+  border-color: var(--kpi-accent);
+  box-shadow: var(--shadow-md);
+  outline: none;
+  transform: translateY(-1px);
+}
+
+.kpi__go {
+  margin-left: auto;
+  color: var(--kpi-accent);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
 .kpi__head {
   display: flex;
   align-items: baseline;

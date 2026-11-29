@@ -136,13 +136,19 @@ class DashboardManufacturing {
 }
 
 class DashboardCash {
-  const DashboardCash({required this.balance});
+  const DashboardCash({required this.balance, this.payables, this.netBalance});
 
   final String balance;
+  final String? payables;
+  final String? netBalance;
 
   factory DashboardCash.fromJson(Object? json) {
     final map = asJsonMap(json) ?? const <String, dynamic>{};
-    return DashboardCash(balance: asJsonString(map['balance']));
+    return DashboardCash(
+      balance: asJsonString(map['balance']),
+      payables: asJsonStringOrNull(map['payables']),
+      netBalance: asJsonStringOrNull(map['net_balance']),
+    );
   }
 }
 

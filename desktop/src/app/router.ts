@@ -29,6 +29,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '工作台' },
       },
       {
+        path: 'dashboard/:kind',
+        name: 'dashboard-detail',
+        component: () => import('@/features/dashboard/DashboardDetailPage.vue'),
+        meta: { title: '看板明细' },
+      },
+      {
         path: 'todos',
         name: 'todos',
         component: () => import('@/features/dashboard/TodosPage.vue'),
@@ -123,6 +129,12 @@ const routes: RouteRecordRaw[] = [
         name: 'finance-ar-ap',
         component: () => import('@/features/finance/ArApPage.vue'),
         meta: { title: '应收应付', permission: 'finance.ar_ap.view' },
+      },
+      {
+        path: 'finance/partner-statements',
+        name: 'finance-partner-statements',
+        component: () => import('@/features/finance/PartnerStatementsPage.vue'),
+        meta: { title: '月度对账单', permission: 'finance.ar_ap.view' },
       },
       {
         path: 'finance/general-ledger',

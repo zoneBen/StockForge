@@ -105,7 +105,8 @@ func defaultRoles() []builtinRole {
 		"finance.payment.approve", "finance.payment.void",
 		"finance.transfer.create", "finance.transfer.approve",
 		"finance.account.view", "finance.account.create", "finance.account.edit",
-		"finance.ar_ap.view",
+		"finance.account.adjust",
+		"finance.ar_ap.view", "finance.partner_statement.approve",
 		"printing.template.view", "printing.print.execute",
 		"reporting.dashboard.view", "reporting.sales.view", "reporting.purchase.view",
 	}

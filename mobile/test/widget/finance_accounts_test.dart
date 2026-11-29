@@ -99,4 +99,50 @@ void main() {
     expect(find.text('没有资金账户查看权限'), findsOneWidget);
     expect(find.text('现金账户'), findsNothing);
   });
+
+  testWidgets('adjustment action requires permission and saves a reason', (
+    tester,
+  ) async {
+    final repository = FakeFinanceRepository();
+    await pumpAccounts(
+      tester,
+      repository: repository,
+      permissions: <String>{Perm.financeAccountView, Perm.financeAccountAdjust},
+    );
+
+    final adjust = find.byKey(const ValueKey('account_adjust_1001'));
+    expect(adjust, findsOneWidget);
+
+    await tester.tap(adjust);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('adjustment_amount')), findsOneWidget);
+    expect(find.byKey(const ValueKey('adjustment_reason')), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('adjustment_amount')),
+      '100.00',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('adjustment_reason')),
+      '盘点差异调整',
+    );
+    await tester.tap(find.byKey(const ValueKey('adjustment_submit')));
+    await tester.pumpAndSettle();
+
+    expect(repository.adjustmentRequests, hasLength(1));
+    expect(repository.adjustmentRequests.single.accountId, '1001');
+    expect(repository.adjustmentRequests.single.amount, '100.00');
+    expect(repository.adjustmentRequests.single.reason, '盘点差异调整');
+    expect(find.text('余额调整已保存'), findsOneWidget);
+  });
+
+  testWidgets('adjustment action is hidden without permission', (tester) async {
+    await pumpAccounts(
+      tester,
+      repository: FakeFinanceRepository(),
+      permissions: <String>{Perm.financeAccountView},
+    );
+
+    expect(find.byKey(const ValueKey('account_adjust_1001')), findsNothing);
+  });
 }

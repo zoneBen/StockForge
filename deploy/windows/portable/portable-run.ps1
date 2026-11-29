@@ -213,6 +213,9 @@ app:
   min_client_versions:
     desktop: "$Version"
     mobile: "$Version"
+storage:
+  dir: ./data/files
+  max_upload_mb: 300
 print:
   browser_path: ""
   cache_dir: ./data/pdf-cache

@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import MoneyText from '@/components/MoneyText.vue';
 import PartnerDrawer from './PartnerDrawer.vue';
+import PartnerLedgerDrawer from './PartnerLedgerDrawer.vue';
 import { errorMessage, listPartners } from '@/api/client';
 import { useCapabilitiesStore } from '@/stores/capabilities';
 import {
@@ -15,6 +16,7 @@ const PAGE_SIZE = 20;
 const capabilities = useCapabilitiesStore();
 const canCreate = computed(() => capabilities.can('masterdata.partner.create'));
 const canEdit = computed(() => capabilities.can('masterdata.partner.edit'));
+const canViewLedger = computed(() => capabilities.can('finance.ar_ap.view'));
 
 const keyword = ref('');
 const partnerType = ref('');
@@ -27,6 +29,8 @@ const loadError = ref<string | null>(null);
 
 const drawerOpen = ref(false);
 const editing = ref<Partner | null>(null);
+const ledgerOpen = ref(false);
+const ledgerPartner = ref<Partner | null>(null);
 
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)));
 
@@ -83,6 +87,11 @@ function openCreate(): void {
 function openEdit(partner: Partner): void {
   editing.value = partner;
   drawerOpen.value = true;
+}
+
+function openLedger(partner: Partner): void {
+  ledgerPartner.value = partner;
+  ledgerOpen.value = true;
 }
 
 async function onSaved(_saved: Partner): Promise<void> {
@@ -190,15 +199,25 @@ async function onSaved(_saved: Partner): Promise<void> {
                   </span>
                 </td>
                 <td>
-                  <button
-                    v-if="canEdit"
-                    type="button"
-                    class="ghost-button small-button"
-                    @click="openEdit(partner)"
-                  >
-                    编辑
-                  </button>
-                  <span v-else class="muted-cell">只读</span>
+                  <div class="row-actions">
+                    <button
+                      v-if="canViewLedger"
+                      type="button"
+                      class="ghost-button small-button"
+                      @click="openLedger(partner)"
+                    >
+                      流水
+                    </button>
+                    <button
+                      v-if="canEdit"
+                      type="button"
+                      class="ghost-button small-button"
+                      @click="openEdit(partner)"
+                    >
+                      编辑
+                    </button>
+                    <span v-if="!canViewLedger && !canEdit" class="muted-cell">只读</span>
+                  </div>
                 </td>
               </tr>
             </template>
@@ -238,5 +257,18 @@ async function onSaved(_saved: Partner): Promise<void> {
       @close="drawerOpen = false"
       @saved="onSaved"
     />
+    <PartnerLedgerDrawer
+      :open="ledgerOpen"
+      :partner="ledgerPartner"
+      @close="ledgerOpen = false"
+    />
   </section>
 </template>
+
+<style scoped>
+.row-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+</style>

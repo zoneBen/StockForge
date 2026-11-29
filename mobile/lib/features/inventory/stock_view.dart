@@ -10,6 +10,7 @@ import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/money_text.dart';
 import 'inventory_controllers.dart';
 import 'inventory_widgets.dart';
+import 'stock_correction_sheet.dart';
 
 class StockView extends ConsumerWidget {
   const StockView({super.key});
@@ -30,6 +31,11 @@ class StockView extends ConsumerWidget {
     final state = ref.watch(stockListControllerProvider);
     final controller = ref.read(stockListControllerProvider.notifier);
     final capabilities = ref.watch(capabilitiesProvider);
+    final canCorrect =
+        (ref.watch(canProvider(Perm.otherInCreate)) &&
+            ref.watch(canProvider(Perm.otherInApprove))) ||
+        (ref.watch(canProvider(Perm.otherOutCreate)) &&
+            ref.watch(canProvider(Perm.otherOutApprove)));
     final costPolicy = fieldPolicyOf(capabilities, policyResource, 'avg_cost');
     final amountPolicy = fieldPolicyOf(
       capabilities,
@@ -110,6 +116,9 @@ class StockView extends ConsumerWidget {
                         item: state.items[index],
                         costPolicy: costPolicy,
                         amountPolicy: amountPolicy,
+                        canCorrect: canCorrect,
+                        onCorrect: () =>
+                            _correct(context, ref, state.items[index]),
                       ),
                     ),
                   ),
@@ -122,6 +131,8 @@ class StockView extends ConsumerWidget {
                       item: item,
                       costPolicy: costPolicy,
                       amountPolicy: amountPolicy,
+                      canCorrect: canCorrect,
+                      onCorrect: () => _correct(context, ref, item),
                     ),
                   ),
               if (state.hasMore)
@@ -139,16 +150,36 @@ class StockView extends ConsumerWidget {
   }
 }
 
+Future<void> _correct(
+  BuildContext context,
+  WidgetRef ref,
+  StockItem item,
+) async {
+  final saved = await showStockCorrectionSheet(context, ref, item);
+  if (saved == true) {
+    await ref.read(stockListControllerProvider.notifier).refresh();
+    if (context.mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('库存修正已审核，流水已更新')));
+    }
+  }
+}
+
 class _StockCard extends StatelessWidget {
   const _StockCard({
     required this.item,
     required this.costPolicy,
     required this.amountPolicy,
+    required this.canCorrect,
+    required this.onCorrect,
   });
 
   final StockItem item;
   final FieldPolicy costPolicy;
   final FieldPolicy amountPolicy;
+  final bool canCorrect;
+  final VoidCallback onCorrect;
 
   @override
   Widget build(BuildContext context) {
@@ -204,6 +235,13 @@ class _StockCard extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (canCorrect)
+                  IconButton(
+                    tooltip: '库存修正',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: onCorrect,
+                    icon: const Icon(Icons.tune, size: 18),
+                  ),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [

@@ -86,8 +86,7 @@ class _ProductionDocumentPageState
 
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final canPrint =
-        capabilities?.can(Perm.printingPrintExecute) ?? false;
+    final canPrint = capabilities?.can(Perm.printingPrintExecute) ?? false;
     final unitPricePolicy = fieldPolicyOf(
       capabilities,
       'manufacturing.work_order',
@@ -129,8 +128,7 @@ class _ProductionDocumentPageState
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        productionDocLabels[detail.docType] ??
-                            detail.docType,
+                        productionDocLabels[detail.docType] ?? detail.docType,
                         style: theme.textTheme.titleMedium?.copyWith(
                           color: Colors.white,
                           fontWeight: FontWeight.w700,

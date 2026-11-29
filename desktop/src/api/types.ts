@@ -560,12 +560,16 @@ export interface AccountLedgerParams {
 export interface AccountLedgerRow {
   id: string;
   doc_no: string;
-  payment_type: FinancePaymentType;
+  payment_type: FinancePaymentType | string;
+  /** PAYMENT or ADJUSTMENT. */
+  source_kind: 'PAYMENT' | 'ADJUSTMENT' | string;
   doc_date: string;
   partner: FinancePartnerRef | null;
   direction: 'IN' | 'OUT' | string;
   amount: string | null;
   signed_amount: string | null;
+  balance_before: string;
+  balance_after: string;
   remark: string;
 }
 
@@ -1315,6 +1319,8 @@ export interface DashboardManufacturingSummary {
 
 export interface DashboardCashSummary {
   balance: string;
+  payables: string | null;
+  net_balance: string;
 }
 
 export interface DashboardSummary {
@@ -1360,6 +1366,122 @@ export interface DashboardTodo {
 export interface DashboardTodos {
   items: DashboardTodo[];
   generated_at: string;
+}
+
+/* Dashboard drill-downs ------------------------------------------------ */
+
+export interface DashboardPagination {
+  page: number;
+  page_size: number;
+  total: number;
+}
+
+export interface DashboardDocumentRow {
+  id: string;
+  doc_no: string;
+  doc_type: string;
+  doc_date: string;
+  partner_name: string;
+  warehouse_name: string;
+  total_amount: string;
+  debt_amount: string;
+  status: string;
+}
+
+export interface DashboardDocumentPage {
+  period: DashboardPeriod;
+  items: DashboardDocumentRow[];
+  totals: { amount: string; count: number };
+  pagination: DashboardPagination;
+}
+
+export interface DashboardReceivableRow {
+  id: string;
+  doc_no: string;
+  doc_type: string;
+  doc_date: string;
+  customer: string;
+  total_amount: string;
+  paid_amount: string;
+  debt_amount: string;
+  due_date: string;
+  overdue_days: number;
+  status: string;
+}
+
+export interface DashboardReceivablesPage {
+  as_of: string;
+  items: DashboardReceivableRow[];
+  totals: {
+    open_amount: string;
+    open_count: number;
+    overdue_amount: string;
+    overdue_count: number;
+  };
+  pagination: DashboardPagination;
+}
+
+export interface DashboardStockAlertRow {
+  product_id: string;
+  product_code: string;
+  product_name: string;
+  spec: string | null;
+  sku: string | null;
+  warehouse_id: string | null;
+  warehouse_name: string | null;
+  current_qty: string;
+  safe_stock: string;
+  shortage: string;
+  unit: string;
+}
+
+export interface DashboardStockAlertsPage {
+  items: DashboardStockAlertRow[];
+  totals: { alert_count: number };
+  pagination: DashboardPagination;
+}
+
+export interface DashboardWorkOrderRow {
+  id: string;
+  doc_no: string;
+  product_code: string;
+  product_name: string;
+  unit: string;
+  planned_qty: string;
+  completed_qty: string;
+  progress_percent: number;
+  status: string;
+  planned_finish: string | null;
+  overdue: boolean;
+  overdue_days: number;
+}
+
+export interface DashboardWorkOrdersPage {
+  as_of: string;
+  items: DashboardWorkOrderRow[];
+  totals: {
+    open_count: number;
+    in_progress_count: number;
+    overdue_count: number;
+  };
+  pagination: DashboardPagination;
+}
+
+export interface DashboardCashAccount {
+  id: string;
+  name: string;
+  account_type: string;
+  balance: string;
+}
+
+export interface DashboardCashAccounts {
+  as_of: string;
+  accounts: DashboardCashAccount[];
+  totals: {
+    total_balance: string;
+    payables: string | null;
+    net_cash: string;
+  };
 }
 
 /* Role & user administration (M4-C foundation) -------------------------- */

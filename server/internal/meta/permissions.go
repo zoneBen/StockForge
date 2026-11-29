@@ -2,7 +2,7 @@ package meta
 
 // CatalogVersion increments whenever permission codes change; it is exposed
 // to clients so they can detect a stale capability cache.
-const CatalogVersion = 11
+const CatalogVersion = 12
 
 // Permission is one row of the permission catalog seeded into sys_permission.
 type Permission struct {
@@ -145,7 +145,9 @@ func Catalog() []Permission {
 		{"finance.account.view", "查看资金账户", "MENU", "", "", 610},
 		{"finance.account.create", "新增资金账户", "ACTION", "finance.account.view", "", 611},
 		{"finance.account.edit", "编辑资金账户", "ACTION", "finance.account.view", "", 612},
+		{"finance.account.adjust", "修正资金账户余额", "ACTION", "finance.account.view", "", 613},
 		{"finance.ar_ap.view", "查看应收应付", "MENU", "", "", 620},
+		{"finance.partner_statement.approve", "审核往来对账单", "ACTION", "finance.ar_ap.view", "", 621},
 
 		// Contracts and printing.
 		{"contract.contract.view", "查看合同", "MENU", "", "", 700},

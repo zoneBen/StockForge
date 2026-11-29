@@ -25,6 +25,13 @@ const (
 	BuiltinProductionReceiptCode = "BUILTIN_PRODUCTION_RECEIPT"
 	BuiltinRetailSaleCode        = "BUILTIN_RETAIL_SALE"
 	BuiltinRetailReturnCode      = "BUILTIN_RETAIL_RETURN"
+	BuiltinSalesReturnCode       = "BUILTIN_SALES_RETURN"
+	BuiltinPurchaseReturnCode    = "BUILTIN_PURCHASE_RETURN"
+	BuiltinTransferCode          = "BUILTIN_TRANSFER"
+	BuiltinStocktakeEntryCode    = "BUILTIN_STOCKTAKE_ENTRY"
+	BuiltinStocktakeAdjustCode   = "BUILTIN_STOCKTAKE_ADJUST"
+	BuiltinOtherInCode           = "BUILTIN_OTHER_IN"
+	BuiltinOtherOutCode          = "BUILTIN_OTHER_OUT"
 )
 
 // Seed installs the built-in templates, their version 1 snapshots and a
@@ -34,10 +41,27 @@ func Seed(ctx context.Context, db *sql.DB, ids *idgen.Generator, logger *slog.Lo
 		return fmt.Errorf("printing seed: database or id generator is nil")
 	}
 	store := NewStore(db, ids, clock.System{})
+	termsIDs, err := seedBuiltinTerms(ctx, store)
+	if err != nil {
+		return err
+	}
 	created := 0
 	for _, builtin := range builtinTemplates() {
 		existing, err := store.GetTemplateByCode(ctx, identity.TenantID, builtin.code)
 		if err == nil {
+			termsID := termsIDs[builtin.termsCode]
+			if existing.CurrentVersion == 1 {
+				// Seeded built-ins stay at version 1 until a user saves them;
+				// refresh their layout so existing installs receive new blocks
+				// (such as the clause section) without creating a duplicate.
+				if err := store.RefreshBuiltinTemplate(ctx, identity.TenantID, existing.ID, builtin.model, termsID); err != nil {
+					return fmt.Errorf("printing seed: refresh %s: %w", builtin.code, err)
+				}
+			} else if termsID != 0 && existing.TermsID == nil {
+				if err := store.SetTemplateTerms(ctx, identity.TenantID, existing.ID, termsID); err != nil {
+					return fmt.Errorf("printing seed: bind terms %s: %w", builtin.code, err)
+				}
+			}
 			if existing.IsDefault {
 				if _, berr := store.ResolveDefaultBinding(ctx, identity.TenantID, builtin.docType); errors.Is(berr, ErrNotFound) {
 					binding := &Binding{
@@ -83,6 +107,10 @@ func Seed(ctx context.Context, db *sql.DB, ids *idgen.Generator, logger *slog.Lo
 			IsDefault:      isDefault,
 			CreatedBy:      0,
 		}
+		if termsID := termsIDs[builtin.termsCode]; termsID != 0 {
+			id := termsID
+			t.TermsID = &id
+		}
 		if err := store.InsertTemplate(ctx, audit.Actor{TenantID: identity.TenantID}, t); err != nil {
 			return fmt.Errorf("printing seed: insert %s: %w", builtin.code, err)
 		}
@@ -97,22 +125,30 @@ func Seed(ctx context.Context, db *sql.DB, ids *idgen.Generator, logger *slog.Lo
 }
 
 type builtinTemplate struct {
-	code    string
-	name    string
-	docType string
-	model   TemplateModel
+	code      string
+	name      string
+	docType   string
+	termsCode string
+	model     TemplateModel
 }
 
 func builtinTemplates() []builtinTemplate {
 	return []builtinTemplate{
-		{BuiltinSalesOrderCode, "销售订单（内置）", purchasing.DocTypeSalesOrder, businessModel("销售订单")},
-		{BuiltinSalesDeliveryCode, "送货单（内置）", purchasing.DocTypeSalesDelivery, businessModel("送货单")},
-		{BuiltinPurchaseReceiptCode, "采购入库单（内置）", purchasing.DocTypePurchaseReceipt, businessModel("采购入库单")},
-		{BuiltinProductionIssueCode, "生产领料单（内置）", DocTypeProductionIssue, businessModel("生产领料单")},
-		{BuiltinProductionReturnCode, "生产退料单（内置）", DocTypeProductionReturn, businessModel("生产退料单")},
-		{BuiltinProductionReceiptCode, "完工入库单（内置）", DocTypeProductionReceipt, businessModel("完工入库单")},
-		{BuiltinRetailSaleCode, "零售小票（内置）", DocTypeRetailSale, retailReceiptModel("零售小票", "谢谢惠顾，欢迎再次光临！", false)},
-		{BuiltinRetailReturnCode, "零售退货小票（内置）", DocTypeRetailReturn, retailReceiptModel("零售退货小票", "退货已完成，感谢惠顾！", true)},
+		{BuiltinSalesOrderCode, "销售订单（内置）", purchasing.DocTypeSalesOrder, TermsSalesCode, businessModel("销售订单")},
+		{BuiltinSalesDeliveryCode, "送货单（内置）", purchasing.DocTypeSalesDelivery, TermsSalesCode, businessModel("送货单")},
+		{BuiltinSalesReturnCode, "销售退货单（内置）", purchasing.DocTypeSalesReturn, TermsReturnCode, businessModel("销售退货单")},
+		{BuiltinPurchaseReceiptCode, "采购入库单（内置）", purchasing.DocTypePurchaseReceipt, TermsPurchaseCode, businessModel("采购入库单")},
+		{BuiltinPurchaseReturnCode, "采购退货单（内置）", purchasing.DocTypePurchaseReturn, TermsReturnCode, businessModel("采购退货单")},
+		{BuiltinTransferCode, "调拨单（内置）", purchasing.DocTypeTransfer, TermsInventoryCode, businessModel("调拨单")},
+		{BuiltinStocktakeEntryCode, "盘点录入（内置）", purchasing.DocTypeStocktakeEntry, TermsInventoryCode, stocktakeModel("盘点录入")},
+		{BuiltinStocktakeAdjustCode, "盘点复盘（内置）", purchasing.DocTypeStocktakeAdjust, TermsInventoryCode, stocktakeModel("盘点复盘")},
+		{BuiltinOtherInCode, "其他入库单（内置）", purchasing.DocTypeOtherIn, TermsInventoryCode, businessModel("其他入库单")},
+		{BuiltinOtherOutCode, "其他出库单（内置）", purchasing.DocTypeOtherOut, TermsInventoryCode, businessModel("其他出库单")},
+		{BuiltinProductionIssueCode, "生产领料单（内置）", DocTypeProductionIssue, TermsProductionCode, businessModel("生产领料单")},
+		{BuiltinProductionReturnCode, "生产退料单（内置）", DocTypeProductionReturn, TermsProductionCode, businessModel("生产退料单")},
+		{BuiltinProductionReceiptCode, "完工入库单（内置）", DocTypeProductionReceipt, TermsProductionCode, businessModel("完工入库单")},
+		{BuiltinRetailSaleCode, "零售小票（内置）", DocTypeRetailSale, "", retailReceiptModel("零售小票", "谢谢惠顾，欢迎再次光临！", false)},
+		{BuiltinRetailReturnCode, "零售退货小票（内置）", DocTypeRetailReturn, "", retailReceiptModel("零售退货小票", "退货已完成，感谢惠顾！", true)},
 	}
 }
 
@@ -195,6 +231,9 @@ func businessModel(title string) TemplateModel {
 					},
 					{Type: BlockSpacer, Height: 4},
 					textBlock("备注：{{document.remark | default(\"-\")}}", nil),
+					{Type: BlockSpacer, Height: 6},
+					textBlock("约定条款", &TextStyle{Bold: true}),
+					textBlock("{{terms.content}}", nil),
 					{Type: BlockSpacer, Height: 14},
 					{
 						Type:   BlockSignature,
@@ -212,6 +251,34 @@ func businessModel(title string) TemplateModel {
 			},
 		},
 	}
+}
+
+// stocktakeModel reuses the business layout but shows both the book quantity
+// and the physically counted quantity.
+func stocktakeModel(title string) TemplateModel {
+	m := businessModel(title)
+	for i, block := range m.Blocks {
+		if block.Type != BlockBody {
+			continue
+		}
+		for j, inner := range block.Blocks {
+			if inner.Type != BlockTable {
+				continue
+			}
+			inner.Columns = []Column{
+				{Field: "line_no", Title: "序号", Width: "6%", Align: "center"},
+				{Field: "product_name", Title: "商品名称", Width: "26%"},
+				{Field: "spec", Title: "规格型号", Width: "18%"},
+				{Field: "quantity", Title: "账面数量", Width: "12%", Align: "right"},
+				{Field: "counted_quantity", Title: "实盘数量", Width: "12%", Align: "right"},
+				{Field: "unit_name", Title: "单位", Width: "8%", Align: "center"},
+				{Field: "amount", Title: "金额", Width: "18%", Align: "right", Format: "money"},
+			}
+			block.Blocks[j] = inner
+		}
+		m.Blocks[i] = block
+	}
+	return m
 }
 
 // retailReceiptModel is the 58mm thermal-receipt layout: compact company

@@ -11,6 +11,7 @@ import (
 	"stockforge/server/internal/core/apperr"
 	"stockforge/server/internal/core/authx"
 	"stockforge/server/internal/core/dec"
+	"stockforge/server/internal/core/httpx"
 	"stockforge/server/internal/core/scope"
 )
 
@@ -24,6 +25,12 @@ type queryStore interface {
 	StockCounts(ctx context.Context, tenantID int64, warehouseIDs []string, restricted bool) (skuCount, lowStockCount int64, value decimal.Decimal, err error)
 	WorkOrderCounts(ctx context.Context, tenantID int64, warehouseIDs []string, restricted bool, from, to, today time.Time) (open, inProgress, overdue, completed int64, err error)
 	AccountBalance(ctx context.Context, tenantID int64, accountIDs []string, restricted bool) (decimal.Decimal, error)
+
+	ListDocuments(ctx context.Context, tenantID int64, types []scopedDocType, f DocumentListFilter, page httpx.Pagination) ([]DocumentRow, DocumentTotals, error)
+	OpenReceivables(ctx context.Context, tenantID int64, f ReceivableFilter, partnerIDs []string, restricted bool, today time.Time, page httpx.Pagination) ([]ReceivableRow, ReceivablesTotals, error)
+	StockAlerts(ctx context.Context, tenantID int64, f StockAlertFilter, warehouseIDs []string, restricted bool, page httpx.Pagination) ([]StockAlertRow, int64, error)
+	OpenWorkOrders(ctx context.Context, tenantID int64, f WorkOrderFilter, warehouseIDs []string, restricted bool, today time.Time, page httpx.Pagination) ([]WorkOrderRow, WorkOrderTotals, error)
+	CashAccounts(ctx context.Context, tenantID int64, accountIDs []string, restricted bool) ([]CashAccountRow, decimal.Decimal, error)
 }
 
 // Service assembles permission-gated dashboard payloads.
@@ -137,7 +144,19 @@ func (s *Service) Summary(ctx context.Context, tenantID int64, caps *authx.Capab
 		if err != nil {
 			return nil, apperr.Internal("internal server error").WithCause(err)
 		}
-		out.Cash = &CashSummary{Balance: dec.FormatAmount(balance)}
+		cash := &CashSummary{
+			Balance:    dec.FormatAmount(balance),
+			NetBalance: dec.FormatAmount(balance),
+		}
+		if out.Payables != nil {
+			payables := out.Payables.OpenAmount
+			if payable, parseErr := dec.Parse(payables); parseErr == nil {
+				net := dec.Round(balance.Sub(payable), dec.ScaleAmount)
+				cash.NetBalance = dec.FormatAmount(net)
+			}
+			cash.Payables = &payables
+		}
+		out.Cash = cash
 	}
 	return out, nil
 }
@@ -216,7 +235,7 @@ func (s *Service) Todos(ctx context.Context, tenantID int64, caps *authx.Capabil
 			Detail:   "按商品汇总后低于安全库存的商品数",
 			Count:    lowCount,
 			Severity: "danger",
-			Link:     "/inventory",
+			Link:     "/dashboard/stock-alerts",
 		})
 	}
 
@@ -234,7 +253,7 @@ func (s *Service) Todos(ctx context.Context, tenantID int64, caps *authx.Capabil
 				Detail:   "超过约定账期仍未结清的单据",
 				Count:    position.OverdueCount,
 				Severity: map[string]string{"AR": "danger", "AP": "warning"}[family],
-				Link:     "/finance/ar-ap",
+				Link:     "/finance/ar-ap?type=" + family,
 			}
 			if position.OverdueCount > 0 {
 				amount := position.OverdueAmount
@@ -258,7 +277,7 @@ func (s *Service) Todos(ctx context.Context, tenantID int64, caps *authx.Capabil
 			Detail:   "计划完工日早于今天且尚未完成/关闭",
 			Count:    overdue,
 			Severity: "warning",
-			Link:     "/manufacturing/work-orders",
+			Link:     "/dashboard/work-orders",
 		})
 	}
 	return out, nil

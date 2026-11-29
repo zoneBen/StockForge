@@ -43,6 +43,13 @@ abstract final class Perm {
   static const String retailReturnApprove = 'sales.retail_return.approve';
   static const String retailReturnVoid = 'sales.retail_return.void';
 
+  static const String otherInView = 'inventory.other_in.view';
+  static const String otherInCreate = 'inventory.other_in.create';
+  static const String otherInApprove = 'inventory.other_in.approve';
+  static const String otherOutView = 'inventory.other_out.view';
+  static const String otherOutCreate = 'inventory.other_out.create';
+  static const String otherOutApprove = 'inventory.other_out.approve';
+
   static const String salesReturnView = 'sales.sales_return.view';
   static const String salesReturnCreate = 'sales.sales_return.create';
   static const String salesReturnEdit = 'sales.sales_return.edit';
@@ -62,6 +69,7 @@ abstract final class Perm {
   static const String stocktakeVoid = 'inventory.stocktake.void';
 
   static const String productView = 'masterdata.product.view';
+  static const String masterdataProductEdit = 'masterdata.product.edit';
   static const String partnerView = 'masterdata.partner.view';
   static const String warehouseView = 'masterdata.warehouse.view';
   static const String unitView = 'masterdata.unit.view';
@@ -103,6 +111,7 @@ abstract final class Perm {
   static const String financeAccountView = 'finance.account.view';
   static const String financeAccountCreate = 'finance.account.create';
   static const String financeAccountEdit = 'finance.account.edit';
+  static const String financeAccountAdjust = 'finance.account.adjust';
 
   static const String financePaymentView = 'finance.payment.view';
   static const String financePaymentCreate = 'finance.payment.create';
@@ -114,9 +123,14 @@ abstract final class Perm {
   static const String financeTransferApprove = 'finance.transfer.approve';
 
   static const String financeARAPView = 'finance.ar_ap.view';
+  static const String financePartnerStatementApprove =
+      'finance.partner_statement.approve';
 
   // M4-B dashboard / todo center.
   static const String reportingDashboardView = 'reporting.dashboard.view';
+  static const String reportingSalesView = 'reporting.sales.view';
+  static const String reportingPurchaseView = 'reporting.purchase.view';
+  static const String reportingStockView = 'reporting.stock.view';
 
   static const List<String> financeView = <String>[
     financeAccountView,

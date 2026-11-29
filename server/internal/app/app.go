@@ -23,6 +23,7 @@ import (
 	"stockforge/server/internal/meta"
 	"stockforge/server/internal/modules/company"
 	"stockforge/server/internal/modules/dashboard"
+	"stockforge/server/internal/modules/files"
 	"stockforge/server/internal/modules/finance"
 	"stockforge/server/internal/modules/identity"
 	"stockforge/server/internal/modules/inventory"
@@ -50,6 +51,7 @@ type Options struct {
 	Manufacturing     *manufacturing.Service
 	Printing          *printing.Service
 	PrintJobs         *printjobs.Service
+	Files             *files.Service
 	ServerVersion     string
 	MinClientVersions map[string]string
 }
@@ -85,10 +87,17 @@ func Build(opts Options) *App {
 	httpx.InstallHumaErrorHook()
 
 	router := chi.NewRouter()
+	uploadLimit := uploadRequestLimit(cfg)
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Body != nil {
-				r.Body = http.MaxBytesReader(w, r.Body, 4<<20)
+				limit := int64(defaultRequestBodyLimit)
+				// Only multipart uploads receive the larger body budget; every
+				// other endpoint keeps the 4 MiB ceiling.
+				if r.Method == http.MethodPost && r.URL.Path == "/api/v1/files" {
+					limit = uploadLimit
+				}
+				r.Body = http.MaxBytesReader(w, r.Body, limit)
 			}
 			next.ServeHTTP(w, r)
 		})
@@ -138,6 +147,7 @@ func Build(opts Options) *App {
 	company.Register(api, opts.Company)
 	dashboard.Register(api, opts.Dashboard)
 	masterdata.Register(api, opts.MasterData)
+	files.Register(api, opts.Files)
 	inventory.Register(api, opts.Inventory)
 	purchasing.Register(api, opts.Purchasing)
 	finance.Register(api, opts.Finance)
@@ -149,6 +159,22 @@ func Build(opts Options) *App {
 	router.Get("/healthz", a.healthz)
 	router.Get("/readyz", a.readyz)
 	return a
+}
+
+const (
+	defaultRequestBodyLimit int64 = 4 << 20
+	uploadOverheadBytes     int64 = 1 << 20
+	defaultMaxUploadMB            = 300
+)
+
+// uploadRequestLimit returns the request body budget for multipart uploads:
+// storage.max_upload_mb plus room for the multipart envelope.
+func uploadRequestLimit(cfg *config.Config) int64 {
+	mb := defaultMaxUploadMB
+	if cfg != nil && cfg.Storage.MaxUploadMB > 0 {
+		mb = cfg.Storage.MaxUploadMB
+	}
+	return int64(mb)<<20 + uploadOverheadBytes
 }
 
 // Handler returns the root http.Handler.

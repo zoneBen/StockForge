@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/auth/capabilities_provider.dart';
 import '../../core/permissions/capabilities.dart';
@@ -477,6 +478,7 @@ class _PartnersTab extends ConsumerWidget {
     }
 
     final asyncPartners = ref.watch(partnersProvider(filter));
+    final canLedger = ref.watch(canProvider(Perm.financeARAPView));
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
@@ -545,73 +547,90 @@ class _PartnersTab extends ConsumerWidget {
                         ? scheme.tertiary
                         : scheme.primary;
                     return Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 38,
-                              height: 38,
-                              decoration: BoxDecoration(
-                                color: accent.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(11),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: canLedger
+                            ? () => context.push(
+                                '/finance/partner-ledger?partner_id='
+                                '${Uri.encodeQueryComponent(partner.id)}',
+                              )
+                            : null,
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 38,
+                                height: 38,
+                                decoration: BoxDecoration(
+                                  color: accent.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(11),
+                                ),
+                                child: Icon(
+                                  partner.isSupplier
+                                      ? Icons.local_shipping_outlined
+                                      : Icons.storefront_outlined,
+                                  size: 19,
+                                  color: accent,
+                                ),
                               ),
-                              child: Icon(
-                                partner.isSupplier
-                                    ? Icons.local_shipping_outlined
-                                    : Icons.storefront_outlined,
-                                size: 19,
-                                color: accent,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          partner.name,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: theme.textTheme.titleSmall
-                                              ?.copyWith(
-                                                fontWeight: FontWeight.w700,
-                                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            partner.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.textTheme.titleSmall
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
                                         ),
-                                      ),
-                                      _MiniTag(
-                                        label: partner.typeLabel,
-                                        color: accent,
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    <String>[
-                                      partner.code,
-                                      if (partner.contact?.isNotEmpty ?? false)
-                                        partner.contact!,
-                                      if (partner.phone?.isNotEmpty ?? false)
-                                        partner.phone!,
-                                    ].join(' · '),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: scheme.onSurfaceVariant,
+                                        _MiniTag(
+                                          label: partner.typeLabel,
+                                          color: accent,
+                                        ),
+                                      ],
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      <String>[
+                                        partner.code,
+                                        if (partner.contact?.isNotEmpty ??
+                                            false)
+                                          partner.contact!,
+                                        if (partner.phone?.isNotEmpty ?? false)
+                                          partner.phone!,
+                                      ].join(' · '),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                            if (!partner.enabled)
-                              const _MiniTag(
-                                label: '停用',
-                                color: Color(0xFFB3261E),
-                              ),
-                          ],
+                              if (!partner.enabled)
+                                const _MiniTag(
+                                  label: '停用',
+                                  color: Color(0xFFB3261E),
+                                ),
+                              if (canLedger)
+                                Icon(
+                                  Icons.chevron_right,
+                                  size: 18,
+                                  color: scheme.outline,
+                                ),
+                            ],
+                          ),
                         ),
                       ),
                     );

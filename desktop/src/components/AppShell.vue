@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { RouterView, useRoute, useRouter } from 'vue-router';
 import AppSidebar from './AppSidebar.vue';
 import AppTopbar from './AppTopbar.vue';
+import { requestData } from '@/api/client';
 import { useSessionStore } from '@/stores/session';
 import { useCapabilitiesStore } from '@/stores/capabilities';
 
@@ -14,6 +15,27 @@ const capabilities = useCapabilitiesStore();
 const menuOpen = ref(false);
 const sidebarCollapsed = ref(false);
 const loggingOut = ref(false);
+const statementsEnsured = ref(false);
+
+// Monthly partner statements are generated from the previous month backwards
+// on the first app open. The server endpoint is idempotent, so a retry is safe.
+watch(
+  () => capabilities.loaded,
+  (loaded) => {
+    if (!loaded || statementsEnsured.value) {
+      return;
+    }
+    statementsEnsured.value = true;
+    if (!capabilities.can('finance.ar_ap.view')) {
+      return;
+    }
+    void requestData<unknown>({
+      method: 'POST',
+      path: '/api/v1/finance/partner-statements/ensure',
+    }).catch(() => undefined);
+  },
+  { immediate: true },
+);
 
 const pageTitle = computed(() => {
   const title = route.meta.title;

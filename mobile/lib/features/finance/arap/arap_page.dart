@@ -15,11 +15,28 @@ import '../finance_ui.dart';
 import 'arap_controller.dart';
 
 /// 应收应付 bills, totals and aging buckets.
-class ArapPage extends ConsumerWidget {
-  const ArapPage({super.key});
+class ArapPage extends ConsumerStatefulWidget {
+  const ArapPage({super.key, this.initialFamily});
+
+  /// Optional `AR` / `AP` from the dashboard todo deep link.
+  final String? initialFamily;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ArapPage> createState() => _ArapPageState();
+}
+
+class _ArapPageState extends ConsumerState<ArapPage> {
+  bool _familyApplied = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_familyApplied && widget.initialFamily != null) {
+      _familyApplied = true;
+      final initial = widget.initialFamily!;
+      Future<void>.microtask(
+        () => ref.read(arapControllerProvider.notifier).setFamily(initial),
+      );
+    }
     final canView = ref.watch(canProvider(Perm.financeARAPView));
     if (!canView) {
       return const EmptyState(

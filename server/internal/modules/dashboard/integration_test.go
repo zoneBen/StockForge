@@ -12,6 +12,7 @@ import (
 
 	"stockforge/server/internal/core/authx"
 	"stockforge/server/internal/core/database"
+	"stockforge/server/internal/core/httpx"
 	"stockforge/server/internal/core/idgen"
 )
 
@@ -84,7 +85,8 @@ func TestDashboardIntegration(t *testing.T) {
 	caps := &authx.Capabilities{
 		TenantID: tenantID, UserID: 1,
 		Permissions: []string{PermView, PermSales, PermPurchase, PermARAP, PermStock,
-			PermStockCost, PermWorkOrder, PermAccounts},
+			PermStockCost, PermWorkOrder, PermAccounts,
+			"sales.sales_delivery.view", "sales.retail_sale.view", "purchasing.purchase_receipt.view"},
 	}
 	from := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 
@@ -133,5 +135,57 @@ func TestDashboardIntegration(t *testing.T) {
 	if byCode["OVERDUE_AR"].Count != 1 || byCode["OVERDUE_AR"].Amount == nil ||
 		*byCode["OVERDUE_AR"].Amount != "10.0000" {
 		t.Fatalf("unexpected overdue AR todo: %+v", byCode["OVERDUE_AR"])
+	}
+
+	salesDocs, err := svc.SalesDocuments(ctx, tenantID, caps,
+		DocumentListFilter{From: from, To: today}, httpx.DefaultPagination())
+	if err != nil {
+		t.Fatalf("sales documents: %v", err)
+	}
+	if salesDocs.Totals.Amount != "150.0000" || salesDocs.Totals.Count != 2 || len(salesDocs.Items) != 2 {
+		t.Fatalf("unexpected sales documents: %+v", salesDocs)
+	}
+
+	purchaseDocs, err := svc.PurchaseDocuments(ctx, tenantID, caps,
+		DocumentListFilter{From: from, To: today}, httpx.DefaultPagination())
+	if err != nil {
+		t.Fatalf("purchase documents: %v", err)
+	}
+	if purchaseDocs.Totals.Amount != "70.0000" || purchaseDocs.Totals.Count != 1 {
+		t.Fatalf("unexpected purchase documents: %+v", purchaseDocs)
+	}
+
+	receivables, err := svc.Receivables(ctx, tenantID, caps, ReceivableFilter{}, httpx.DefaultPagination())
+	if err != nil {
+		t.Fatalf("receivables: %v", err)
+	}
+	if receivables.Totals.OpenAmount != "40.0000" || receivables.Totals.OpenCount != 2 ||
+		receivables.Totals.OverdueAmount != "10.0000" || receivables.Totals.OverdueCount != 1 {
+		t.Fatalf("unexpected receivables: %+v", receivables)
+	}
+
+	stockAlerts, err := svc.StockAlerts(ctx, tenantID, caps, StockAlertFilter{}, httpx.DefaultPagination())
+	if err != nil {
+		t.Fatalf("stock alerts: %v", err)
+	}
+	if stockAlerts.Totals.AlertCount != 0 {
+		t.Fatalf("unexpected stock alerts for private tenant: %+v", stockAlerts)
+	}
+
+	workOrders, err := svc.WorkOrders(ctx, tenantID, caps, WorkOrderFilter{}, httpx.DefaultPagination())
+	if err != nil {
+		t.Fatalf("work orders: %v", err)
+	}
+	if workOrders.Totals.OpenCount != 0 {
+		t.Fatalf("unexpected work orders for private tenant: %+v", workOrders)
+	}
+
+	cash, err := svc.CashAccounts(ctx, tenantID, caps)
+	if err != nil {
+		t.Fatalf("cash accounts: %v", err)
+	}
+	if cash.Totals.TotalBalance != "0.0000" || cash.Totals.Payables == nil ||
+		*cash.Totals.Payables != "70.0000" || cash.Totals.NetCash != "-70.0000" {
+		t.Fatalf("unexpected cash accounts: %+v", cash.Totals)
 	}
 }

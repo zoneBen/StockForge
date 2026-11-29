@@ -24,8 +24,9 @@ auth:
   jwt_secret: dev-only-not-for-production-change-me-0123456789
 
 storage:
-  root: ./data/files
-  max_upload_mb: 20
+  # 商品图片/视频与附件目录；可用 STOCKFORGE_STORAGE_DIR 覆盖。
+  dir: ./data/files
+  max_upload_mb: 300
 
 print:
   # docker compose -f deploy/docker-compose.dev.yml 启动的 headless Chromium

@@ -56,7 +56,8 @@ services:
       STOCKFORGE_DATABASE_DSN: "${MYSQL_USER:-stockforge}:${MYSQL_PASSWORD:?set MYSQL_PASSWORD in deploy/env/.env}@tcp(mysql:3306)/${MYSQL_DATABASE:-stockforge}?parseTime=true&loc=UTC&charset=utf8mb4"
       STOCKFORGE_DATABASE_MAX_OPEN: "20"
       STOCKFORGE_AUTH_JWT_SECRET: ${STOCKFORGE_AUTH_JWT_SECRET:?set STOCKFORGE_AUTH_JWT_SECRET in deploy/env/.env}
-      STOCKFORGE_STORAGE_ROOT: /opt/apps/stockforge/data/files
+      STOCKFORGE_STORAGE_DIR: /opt/apps/stockforge/data/files
+      STOCKFORGE_STORAGE_MAX_UPLOAD_MB: "300"
       STOCKFORGE_PRINT_BROWSER_URL: ws://chromium:9222
       STOCKFORGE_PRINT_FONT_DIR: /opt/apps/stockforge/share/fonts
       STOCKFORGE_PRINT_CACHE_DIR: /opt/apps/stockforge/data/pdf-cache

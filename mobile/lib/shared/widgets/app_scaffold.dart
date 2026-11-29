@@ -105,6 +105,7 @@ class AppScaffold extends ConsumerWidget {
         location.startsWith('/retail/') ||
         location.startsWith('/todos') ||
         _isFinanceDetail(location) ||
+        _isDashboardDetail(location) ||
         _isManufacturingDetail(location);
     final documentCode = _documentCodeFor(location);
     final documentSpec = DocumentTypes.tryOf(documentCode);
@@ -114,6 +115,7 @@ class AppScaffold extends ConsumerWidget {
               _productionDocumentTitle(location) ??
               _manufacturingTitleFor(location) ??
               _retailTitleFor(location) ??
+              _dashboardTitleFor(location) ??
               _financeTitleFor(location) ??
               (items.isEmpty ? 'StockForge' : strings(items[index].labelKey));
 
@@ -133,8 +135,11 @@ class AppScaffold extends ConsumerWidget {
                     context.go('/manufacturing/work-orders');
                   } else if (location.startsWith('/retail/')) {
                     context.go('/retail');
-                  } else if (location.startsWith('/todos')) {
+                  } else if (location.startsWith('/todos') ||
+                      location.startsWith('/dashboard/')) {
                     context.go('/');
+                  } else if (location.startsWith('/finance/partner-')) {
+                    context.go('/finance');
                   } else {
                     context.go('/documents');
                   }
@@ -241,11 +246,30 @@ String? _retailTitleFor(String location) {
 
 bool _isFinanceDetail(String location) {
   return location.startsWith('/finance/payments/') ||
+      location.startsWith('/finance/partner-') ||
       RegExp(r'^/finance/accounts/[^/]+/ledger$').hasMatch(location);
+}
+
+bool _isDashboardDetail(String location) {
+  return location.startsWith('/dashboard/');
+}
+
+String? _dashboardTitleFor(String location) {
+  return switch (location) {
+    '/dashboard/sales-documents' => '销售单据',
+    '/dashboard/purchase-documents' => '采购单据',
+    '/dashboard/receivables' => '应收未收',
+    '/dashboard/stock-alerts' => '库存预警',
+    '/dashboard/work-orders' => '在制工作单',
+    '/dashboard/cash-accounts' => '资金余额',
+    _ => location.startsWith('/dashboard/') ? '经营明细' : null,
+  };
 }
 
 String? _financeTitleFor(String location) {
   if (location == '/finance') return '财务';
+  if (location.startsWith('/finance/partner-ledger')) return '往来流水';
+  if (location.startsWith('/finance/partner-statements')) return '月度对账单';
   if (location.startsWith('/finance/accounts/')) return '账户台账';
   if (location.startsWith('/finance/accounts')) return '资金账户';
   if (location.startsWith('/finance/payments/new')) return '新建收付款';
@@ -280,6 +304,16 @@ class _FinanceNavBar extends ConsumerWidget {
               (
                 path: '/finance/arap',
                 label: '应收应付',
+                permission: Perm.financeARAPView,
+              ),
+              (
+                path: '/finance/partner-ledger',
+                label: '往来流水',
+                permission: Perm.financeARAPView,
+              ),
+              (
+                path: '/finance/partner-statements',
+                label: '月度对账单',
                 permission: Perm.financeARAPView,
               ),
             ]

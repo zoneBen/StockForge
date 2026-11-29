@@ -1,6 +1,8 @@
 import 'package:stockforge_mobile/core/network/api_error.dart';
+import 'package:stockforge_mobile/data/models/account_adjustment.dart';
 import 'package:stockforge_mobile/data/models/finance.dart';
 import 'package:stockforge_mobile/data/models/paged_result.dart';
+import 'package:stockforge_mobile/data/models/partner_statement.dart';
 import 'package:stockforge_mobile/data/repositories/finance_repository.dart';
 
 FinanceAccount fixtureAccount({
@@ -168,16 +170,174 @@ FinanceLedgerRow fixtureLedgerRow({
   String direction = 'IN',
   String amount = '100.0000',
   String signedAmount = '100.0000',
+  String? balanceBefore = '1000.0000',
+  String? balanceAfter = '1100.0000',
+  String sourceKind = 'PAYMENT',
+  String paymentType = FinanceTypes.receipt,
+  String docNo = 'SK-202611-00001',
 }) {
   return FinanceLedgerRow(
     id: id,
-    docNo: 'SK-202611-00001',
-    paymentType: FinanceTypes.receipt,
+    docNo: docNo,
+    paymentType: paymentType,
     docDate: '2026-11-28',
     direction: direction,
     partner: const FinanceRef(id: '3001', name: '示例客户'),
     amount: amount,
     signedAmount: signedAmount,
+    balanceBefore: balanceBefore,
+    balanceAfter: balanceAfter,
+    sourceKind: sourceKind,
+  );
+}
+
+PartnerStatementPartner fixtureStatementPartner({
+  String id = '3001',
+  String name = '示例客户',
+  String partnerType = 'CUSTOMER',
+}) {
+  return PartnerStatementPartner(
+    id: id,
+    code: 'KH-001',
+    name: name,
+    partnerType: partnerType,
+  );
+}
+
+PartnerLedgerRow fixturePartnerLedgerRow({
+  String date = '2026-11-20',
+  String docNo = 'XSCK-202611-00001',
+  String type = 'SALES_DELIVERY',
+  String increase = '120.0000',
+  String decrease = '0.0000',
+  String balance = '120.0000',
+}) {
+  return PartnerLedgerRow(
+    date: date,
+    docNo: docNo,
+    type: type,
+    docType: type,
+    paymentType: '',
+    sourceKind: 'DOCUMENT',
+    summary: '销售出库',
+    increase: increase,
+    decrease: decrease,
+    balance: balance,
+    sourceId: '5001',
+  );
+}
+
+PartnerLedgerResult fixturePartnerLedger({List<PartnerLedgerRow>? rows}) {
+  final ledgerRows =
+      rows ??
+      <PartnerLedgerRow>[
+        fixturePartnerLedgerRow(),
+        fixturePartnerLedgerRow(
+          date: '2026-11-25',
+          docNo: 'SK-202611-00001',
+          type: 'RECEIPT',
+          increase: '0.0000',
+          decrease: '20.0000',
+          balance: '100.0000',
+        ),
+      ];
+  return PartnerLedgerResult(
+    ledger: PartnerLedger(
+      partner: fixtureStatementPartner(),
+      period: const PartnerLedgerPeriod(from: '2026-11-01', to: '2026-11-30'),
+      openingBalance: '0.0000',
+      increaseTotal: '120.0000',
+      decreaseTotal: '20.0000',
+      closingBalance: '100.0000',
+      rows: ledgerRows,
+    ),
+    page: 1,
+    pageSize: 30,
+    total: ledgerRows.length,
+  );
+}
+
+PartnerStatementSummary fixtureStatementSummary({
+  String id = '7001',
+  String period = '2026-10',
+  String status = PartnerStatementStatus.pending,
+  String closingBalance = '100.0000',
+  String increaseTotal = '120.0000',
+  String decreaseTotal = '20.0000',
+}) {
+  return PartnerStatementSummary(
+    id: id,
+    partner: fixtureStatementPartner(),
+    period: period,
+    periodStart: '$period-01',
+    periodEnd: '$period-31',
+    openingBalance: '0.0000',
+    increaseTotal: increaseTotal,
+    decreaseTotal: decreaseTotal,
+    closingBalance: closingBalance,
+    lineCount: 2,
+    status: status,
+    generatedAt: '2026-11-01T00:00:00Z',
+    approvedBy: status == PartnerStatementStatus.approved ? '1' : null,
+    approvedAt: status == PartnerStatementStatus.approved
+        ? '2026-11-02T00:00:00Z'
+        : null,
+  );
+}
+
+PartnerStatementDetail fixtureStatementDetail({
+  PartnerStatementSummary? summary,
+  List<PartnerStatementLine>? lines,
+}) {
+  return PartnerStatementDetail(
+    summary: summary ?? fixtureStatementSummary(),
+    lines:
+        lines ??
+        <PartnerStatementLine>[
+          const PartnerStatementLine(
+            date: '2026-10-20',
+            docNo: 'XSCK-202610-00001',
+            type: 'SALES_DELIVERY',
+            summary: '销售出库',
+            increase: '120.0000',
+            decrease: '0.0000',
+            balance: '120.0000',
+          ),
+          const PartnerStatementLine(
+            date: '2026-10-25',
+            docNo: 'SK-202610-00001',
+            type: 'RECEIPT',
+            summary: '收款',
+            increase: '0.0000',
+            decrease: '20.0000',
+            balance: '100.0000',
+          ),
+        ],
+  );
+}
+
+AccountAdjustment fixtureAdjustment({
+  String id = '8001',
+  String direction = 'IN',
+  String amount = '100.0000',
+  String status = AccountAdjustmentStatus.approved,
+  String? reversesId,
+}) {
+  return AccountAdjustment(
+    id: id,
+    docNo: 'TZ-202611-00001',
+    accountId: '1001',
+    accountName: '现金账户',
+    amount: amount,
+    direction: direction,
+    balanceBefore: '1000.0000',
+    balanceAfter: direction == 'IN' ? '1100.0000' : '900.0000',
+    reason: '盘点差异调整',
+    status: status,
+    reversesId: reversesId,
+    reversedBy: null,
+    createdBy: '1',
+    createdAt: '2026-11-28T10:00:00Z',
   );
 }
 
@@ -191,6 +351,11 @@ class FakeFinanceRepository implements FinanceRepository {
     FinanceArapResult? arap,
     FinanceAgingResult? agingResult,
     List<FinanceLedgerRow>? ledgerRows,
+    PartnerLedgerResult? partnerLedgerResult,
+    PageResult<PartnerStatementSummary>? statements,
+    PartnerStatementDetail? statementDetail,
+    EnsurePartnerStatementsResult? ensureResult,
+    List<AccountAdjustment>? adjustments,
     this.createFailure,
     this.updateFailure,
     this.transitionFailure,
@@ -217,7 +382,26 @@ class FakeFinanceRepository implements FinanceRepository {
        paymentDetail = paymentDetail ?? fixturePaymentDetail(),
        arap = arap ?? fixtureArap(),
        agingResult = agingResult ?? fixtureAging(),
-       ledgerRows = ledgerRows ?? <FinanceLedgerRow>[fixtureLedgerRow()];
+       ledgerRows = ledgerRows ?? <FinanceLedgerRow>[fixtureLedgerRow()],
+       partnerLedgerResult = partnerLedgerResult ?? fixturePartnerLedger(),
+       statements =
+           statements ??
+           PageResult<PartnerStatementSummary>(
+             items: <PartnerStatementSummary>[fixtureStatementSummary()],
+             page: 1,
+             pageSize: 20,
+             total: 1,
+           ),
+       statementDetail = statementDetail ?? fixtureStatementDetail(),
+       ensureResult =
+           ensureResult ??
+           const EnsurePartnerStatementsResult(
+             generatedCount: 0,
+             partnerCount: 1,
+             throughPeriod: '2026-10',
+           ),
+       adjustmentItems =
+           adjustments ?? <AccountAdjustment>[fixtureAdjustment()];
 
   List<FinanceAccount> accounts;
   PageResult<FinancePaymentSummary> payments;
@@ -225,6 +409,11 @@ class FakeFinanceRepository implements FinanceRepository {
   FinanceArapResult arap;
   FinanceAgingResult agingResult;
   List<FinanceLedgerRow> ledgerRows;
+  PartnerLedgerResult partnerLedgerResult;
+  PageResult<PartnerStatementSummary> statements;
+  PartnerStatementDetail statementDetail;
+  EnsurePartnerStatementsResult ensureResult;
+  List<AccountAdjustment> adjustmentItems;
   ApiException? createFailure;
   ApiException? updateFailure;
   ApiException? transitionFailure;
@@ -234,6 +423,12 @@ class FakeFinanceRepository implements FinanceRepository {
   final List<FinanceAccountPayload> accountPayloads = <FinanceAccountPayload>[];
   final List<FinancePaymentPayload> paymentPayloads = <FinancePaymentPayload>[];
   final List<String> transitions = <String>[];
+  int ensureCalls = 0;
+  final List<String> approvedStatementIds = <String>[];
+  final List<({String accountId, String amount, String reason})>
+  adjustmentRequests = <({String accountId, String amount, String reason})>[];
+  final List<({String id, String reason})> reverseRequests =
+      <({String id, String reason})>[];
 
   @override
   Future<PageResult<FinanceAccount>> listAccounts({
@@ -404,6 +599,114 @@ class FakeFinanceRepository implements FinanceRepository {
       type: type,
       partners: agingResult.partners,
       totals: agingResult.totals,
+    );
+  }
+
+  @override
+  Future<PartnerLedgerResult> partnerLedger(
+    String partnerId, {
+    String? from,
+    String? to,
+    int page = 1,
+    int pageSize = 30,
+  }) async {
+    return partnerLedgerResult;
+  }
+
+  @override
+  Future<EnsurePartnerStatementsResult> ensurePartnerStatements() async {
+    ensureCalls++;
+    return ensureResult;
+  }
+
+  @override
+  Future<PageResult<PartnerStatementSummary>> listPartnerStatements({
+    String? partnerId,
+    String? period,
+    String? status,
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    final filtered = statements.items
+        .where(
+          (item) =>
+              (partnerId == null ||
+                  partnerId.isEmpty ||
+                  item.partner.id == partnerId) &&
+              (period == null || period.isEmpty || item.period == period) &&
+              (status == null || status.isEmpty || item.status == status),
+        )
+        .toList(growable: false);
+    return PageResult<PartnerStatementSummary>(
+      items: filtered,
+      page: page,
+      pageSize: pageSize,
+      total: filtered.length,
+    );
+  }
+
+  @override
+  Future<PartnerStatementDetail> getPartnerStatement(String id) async {
+    return statementDetail;
+  }
+
+  @override
+  Future<PartnerStatementDetail> approvePartnerStatement(String id) async {
+    approvedStatementIds.add(id);
+    final summary = fixtureStatementSummary(
+      id: id,
+      status: PartnerStatementStatus.approved,
+    );
+    statementDetail = PartnerStatementDetail(
+      summary: summary,
+      lines: statementDetail.lines,
+    );
+    return statementDetail;
+  }
+
+  @override
+  Future<AccountAdjustment> adjustAccount(
+    String accountId, {
+    required String amount,
+    required String reason,
+  }) async {
+    adjustmentRequests.add((
+      accountId: accountId,
+      amount: amount,
+      reason: reason,
+    ));
+    final adjustment = fixtureAdjustment(
+      direction: amount.startsWith('-') ? 'OUT' : 'IN',
+      amount: amount.replaceFirst('-', ''),
+    );
+    adjustmentItems = <AccountAdjustment>[adjustment, ...adjustmentItems];
+    return adjustment;
+  }
+
+  @override
+  Future<PageResult<AccountAdjustment>> listAdjustments(
+    String accountId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    return PageResult<AccountAdjustment>(
+      items: adjustmentItems,
+      page: page,
+      pageSize: pageSize,
+      total: adjustmentItems.length,
+    );
+  }
+
+  @override
+  Future<AccountAdjustment> reverseAdjustment(
+    String adjustmentId, {
+    required String reason,
+  }) async {
+    reverseRequests.add((id: adjustmentId, reason: reason));
+    return fixtureAdjustment(
+      id: '8999',
+      direction: 'OUT',
+      reversesId: adjustmentId,
     );
   }
 }

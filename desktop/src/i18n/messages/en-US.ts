@@ -49,6 +49,7 @@ const messages = {
   'nav.accounts': 'Accounts',
   'nav.payments': 'Receipts & payments',
   'nav.arap': 'AR / AP',
+  'nav.partner_statements': 'Partner statements',
   'nav.general_ledger': 'General ledger',
   'nav.config': 'Configuration',
   'nav.printing': 'Print templates',

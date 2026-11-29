@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../core/auth/session_controller.dart';
 import '../features/auth/login_page.dart';
+import '../features/dashboard/dashboard_drilldown_controller.dart';
+import '../features/dashboard/dashboard_drilldown_page.dart';
 import '../features/dashboard/dashboard_page.dart';
 import '../features/dashboard/todos_page.dart';
 import '../features/documents/document_editor_page.dart';
@@ -15,6 +17,8 @@ import '../features/finance/accounts/account_ledger_page.dart';
 import '../features/finance/accounts/accounts_page.dart';
 import '../features/finance/arap/arap_page.dart';
 import '../features/finance/finance_hub_page.dart';
+import '../features/finance/partner/partner_ledger_page.dart';
+import '../features/finance/partner/partner_statements_page.dart';
 import '../features/finance/payments/payment_editor_page.dart';
 import '../features/finance/payments/payments_page.dart';
 import '../features/inventory/inventory_page.dart';
@@ -64,6 +68,53 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/todos',
             name: 'todos',
             builder: (context, state) => const TodosPage(),
+          ),
+          GoRoute(
+            path: '/dashboard/sales-documents',
+            name: 'dashboardSalesDocuments',
+            builder: (context, state) => DashboardDrilldownPage(
+              kind: DashboardDrilldownKind.salesDocuments,
+              from: state.uri.queryParameters['from'],
+              to: state.uri.queryParameters['to'],
+            ),
+          ),
+          GoRoute(
+            path: '/dashboard/purchase-documents',
+            name: 'dashboardPurchaseDocuments',
+            builder: (context, state) => DashboardDrilldownPage(
+              kind: DashboardDrilldownKind.purchaseDocuments,
+              from: state.uri.queryParameters['from'],
+              to: state.uri.queryParameters['to'],
+            ),
+          ),
+          GoRoute(
+            path: '/dashboard/receivables',
+            name: 'dashboardReceivables',
+            builder: (context, state) => const DashboardDrilldownPage(
+              kind: DashboardDrilldownKind.receivables,
+            ),
+          ),
+          GoRoute(
+            path: '/dashboard/stock-alerts',
+            name: 'dashboardStockAlerts',
+            builder: (context, state) => DashboardDrilldownPage(
+              kind: DashboardDrilldownKind.stockAlerts,
+              warehouseId: state.uri.queryParameters['warehouse_id'],
+            ),
+          ),
+          GoRoute(
+            path: '/dashboard/work-orders',
+            name: 'dashboardWorkOrders',
+            builder: (context, state) => const DashboardDrilldownPage(
+              kind: DashboardDrilldownKind.workOrders,
+            ),
+          ),
+          GoRoute(
+            path: '/dashboard/cash-accounts',
+            name: 'dashboardCashAccounts',
+            builder: (context, state) => const DashboardDrilldownPage(
+              kind: DashboardDrilldownKind.cashAccounts,
+            ),
           ),
           GoRoute(
             path: '/documents',
@@ -182,7 +233,20 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/finance/arap',
             name: 'financeArap',
-            builder: (context, state) => const ArapPage(),
+            builder: (context, state) =>
+                ArapPage(initialFamily: state.uri.queryParameters['type']),
+          ),
+          GoRoute(
+            path: '/finance/partner-ledger',
+            name: 'financePartnerLedger',
+            builder: (context, state) => PartnerLedgerPage(
+              partnerId: state.uri.queryParameters['partner_id'] ?? '',
+            ),
+          ),
+          GoRoute(
+            path: '/finance/partner-statements',
+            name: 'financePartnerStatements',
+            builder: (context, state) => const PartnerStatementsPage(),
           ),
           GoRoute(
             path: '/settings',

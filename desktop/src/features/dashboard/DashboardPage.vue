@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import { RouterLink } from 'vue-router';
+import { RouterLink, useRouter } from 'vue-router';
 import PageHeader from '@/components/PageHeader.vue';
 import {
   errorMessage,
@@ -34,6 +34,16 @@ import type {
 
 const session = useSessionStore();
 const capabilities = useCapabilitiesStore();
+const router = useRouter();
+
+const KPI_DETAIL: Record<string, string> = {
+  SALE: 'sales',
+  BUY: 'purchases',
+  AR: 'receivables',
+  STK: 'stock-alerts',
+  WO: 'work-orders',
+  CASH: 'cash',
+};
 
 const ranges = [
   { days: 7, label: '近 7 天' },
@@ -153,6 +163,19 @@ function selectRange(days: number): void {
   rangeDays.value = days;
 }
 
+function openKpi(kpi: { code: string; muted: boolean }): void {
+  const kind = KPI_DETAIL[kpi.code];
+  if (!kind || kpi.muted) {
+    return;
+  }
+  const query: Record<string, string> = {};
+  if (kind === 'sales' || kind === 'purchases') {
+    query.from = isoDaysAgo(activeDays.value - 1);
+    query.to = todayIso();
+  }
+  void router.push({ path: `/dashboard/${kind}`, query });
+}
+
 function seriesColor(code: string): string {
   return SERIES_STYLES[code]?.color ?? '#8a949c';
 }
@@ -212,11 +235,20 @@ onMounted(async () => {
           v-for="kpi in kpis"
           :key="kpi.code"
           class="kpi"
-          :class="[`kpi--${kpi.tone}`, { 'is-muted': kpi.muted }]"
+          :class="[
+            `kpi--${kpi.tone}`,
+            { 'is-muted': kpi.muted, 'is-clickable': !kpi.muted },
+          ]"
+          :role="kpi.muted ? undefined : 'link'"
+          :tabindex="kpi.muted ? undefined : 0"
+          @click="openKpi(kpi)"
+          @keydown.enter="openKpi(kpi)"
+          @keydown.space.prevent="openKpi(kpi)"
         >
           <header class="kpi__head">
             <span class="kpi__code">{{ kpi.code }}</span>
             <span class="kpi__label">{{ kpi.label }}</span>
+            <span v-if="!kpi.muted" class="kpi__go" aria-hidden="true">→</span>
           </header>
           <strong class="kpi__value">{{ kpi.value }}</strong>
           <small class="kpi__detail">{{ kpi.detail }}</small>

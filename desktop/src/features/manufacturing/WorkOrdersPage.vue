@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import PageHeader from '@/components/PageHeader.vue';
 import WorkOrderDrawer from './WorkOrderDrawer.vue';
 import { errorMessage, listProducts, listWarehouses } from '@/api/client';
@@ -17,6 +18,7 @@ import type { Product, ShortageRow, Warehouse, WorkOrderSummary } from '@/api/ty
 type TabKey = 'work-orders' | 'shortage';
 
 const capabilities = useCapabilitiesStore();
+const route = useRoute();
 const canView = computed(() => capabilities.can('manufacturing.work_order.view'));
 const canCreate = computed(() => capabilities.can('manufacturing.work_order.create'));
 
@@ -39,6 +41,10 @@ const drawerOpen = ref(false);
 const editingId = ref<string | null>(null);
 
 onMounted(async () => {
+  const initialQuery = route.query.q;
+  if (typeof initialQuery === 'string') {
+    keyword.value = initialQuery;
+  }
   await Promise.all([loadProducts(), loadWarehouses()]);
   if (canView.value) {
     await loadWorkOrders();

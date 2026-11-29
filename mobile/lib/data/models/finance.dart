@@ -144,6 +144,9 @@ class FinanceLedgerRow {
     this.partner,
     this.amount,
     this.signedAmount,
+    this.balanceBefore,
+    this.balanceAfter,
+    this.sourceKind = 'PAYMENT',
     this.remark = '',
   });
 
@@ -155,11 +158,17 @@ class FinanceLedgerRow {
   final FinanceRef? partner;
   final String? amount;
   final String? signedAmount;
+  final String? balanceBefore;
+  final String? balanceAfter;
+  final String sourceKind; // PAYMENT / ADJUSTMENT
   final String remark;
 
   bool get isIn => direction == 'IN';
+  bool get isAdjustment =>
+      sourceKind == 'ADJUSTMENT' || paymentType == 'ADJUSTMENT';
 
-  String get typeLabel => FinanceTypes.label(paymentType);
+  String get typeLabel =>
+      isAdjustment ? '余额调整' : FinanceTypes.label(paymentType);
 
   factory FinanceLedgerRow.fromJson(Object? json) {
     final map = asJsonMap(json) ?? const <String, dynamic>{};
@@ -174,6 +183,9 @@ class FinanceLedgerRow {
           : FinanceRef.fromJson(map['partner']),
       amount: asJsonStringOrNull(map['amount']),
       signedAmount: asJsonStringOrNull(map['signed_amount']),
+      balanceBefore: asJsonStringOrNull(map['balance_before']),
+      balanceAfter: asJsonStringOrNull(map['balance_after']),
+      sourceKind: asJsonString(map['source_kind'], fallback: 'PAYMENT'),
       remark: asJsonString(map['remark']),
     );
   }

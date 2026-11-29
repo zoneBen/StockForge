@@ -117,6 +117,72 @@ class ApiClient {
     );
   }
 
+  Future<Envelope<T>> delete<T>(
+    String path, {
+    required JsonDecoder<T> decode,
+    Object? body,
+    Map<String, dynamic>? query,
+    CancelToken? cancelToken,
+  }) {
+    return _send(
+      () => _dio.delete<Object?>(
+        path,
+        data: body,
+        queryParameters: query,
+        cancelToken: cancelToken,
+      ),
+      decode,
+    );
+  }
+
+  /// Multipart upload with a longer send timeout for large product media.
+  ///
+  /// Authorization is still injected by [onRequest], so tokens never appear in
+  /// the URL. 401 handling and error mapping match the JSON helpers. Because a
+  /// [FormData] stream can only be consumed once, an expired token is handled
+  /// here with a fresh [rebuildFormData] instead of the generic interceptor
+  /// retry.
+  Future<Envelope<T>> postMultipart<T>(
+    String path, {
+    required FormData formData,
+    required JsonDecoder<T> decode,
+    Future<FormData> Function()? rebuildFormData,
+    CancelToken? cancelToken,
+    ProgressCallback? onSendProgress,
+  }) async {
+    Future<Envelope<T>> send(FormData data) {
+      return _send(
+        () => _dio.post<Object?>(
+          path,
+          data: data,
+          cancelToken: cancelToken,
+          onSendProgress: onSendProgress,
+          options: Options(
+            sendTimeout: _multipartTimeout,
+            receiveTimeout: _multipartTimeout,
+            extra: <String, Object?>{_skipRefreshKey: true},
+          ),
+        ),
+        decode,
+      );
+    }
+
+    try {
+      return await send(formData);
+    } on ApiException catch (error) {
+      if (error.statusCode != 401 || rebuildFormData == null) rethrow;
+      final refreshed = await _refreshOnce();
+      final token = _accessToken;
+      if (!refreshed || token == null || token.isEmpty) {
+        onUnauthorized?.call();
+        rethrow;
+      }
+      return send(await rebuildFormData());
+    }
+  }
+
+  static const Duration _multipartTimeout = Duration(minutes: 10);
+
   /// Refresh tokens use a dedicated call that is exempt from auto-refresh.
   Future<LoginResult> refreshAccessToken(String refreshToken) async {
     final envelope = await post<LoginResult>(

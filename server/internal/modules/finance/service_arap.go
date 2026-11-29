@@ -83,12 +83,31 @@ func (s *Service) AccountLedger(ctx context.Context, tenantID int64, caps *authx
 		return nil, 0, apperr.Validation("to must be on or after from")
 	}
 	partnerIDs, restricted := scope.PartnerIDs(caps, ScopePayment)
-	rows, total, err := s.store.AccountLedger(ctx, tenantID, accountID, partnerIDs, restricted, f, page)
+	rows, opening, err := s.store.AccountLedgerMerged(ctx, tenantID, accountID, partnerIDs, restricted, f)
 	if err != nil {
 		return nil, 0, internal(err)
 	}
-	out := make([]LedgerRowDTO, 0, len(rows))
-	for _, row := range rows {
+	balance := opening
+	for index := range rows {
+		rows[index].BalanceBefore = balance
+		if rows[index].Direction == "OUT" {
+			balance = dec.Round(balance.Sub(rows[index].Amount), dec.ScaleAmount)
+		} else {
+			balance = dec.Round(balance.Add(rows[index].Amount), dec.ScaleAmount)
+		}
+		rows[index].BalanceAfter = balance
+	}
+	total := int64(len(rows))
+	start := (page.Page - 1) * page.PageSize
+	if start > len(rows) {
+		start = len(rows)
+	}
+	end := start + page.PageSize
+	if end > len(rows) {
+		end = len(rows)
+	}
+	out := make([]LedgerRowDTO, 0, end-start)
+	for _, row := range rows[start:end] {
 		out = append(out, toLedgerDTO(row))
 	}
 	return out, total, nil

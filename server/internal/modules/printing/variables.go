@@ -65,6 +65,10 @@ var variableRegistry = map[string]variableDef{
 
 	"system.today":        {Label: "系统日期"},
 	"system.company_name": {Label: "公司名称"},
+
+	"terms.code":    {Label: "条款代码"},
+	"terms.name":    {Label: "条款名称"},
+	"terms.content": {Label: "条款内容"},
 }
 
 // lineFieldRegistry lists the table columns a template may bind to.

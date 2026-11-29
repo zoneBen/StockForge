@@ -11,6 +11,7 @@ import '../../../data/models/finance.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/money_text.dart';
 import '../finance_ui.dart';
+import 'account_adjustment_sheet.dart';
 import 'account_form_sheet.dart';
 import 'accounts_controller.dart';
 
@@ -66,6 +67,7 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
     final capabilities = ref.watch(capabilitiesProvider);
     final canCreate = capabilities?.can(Perm.financeAccountCreate) ?? false;
     final canEdit = capabilities?.can(Perm.financeAccountEdit) ?? false;
+    final canAdjust = capabilities?.can(Perm.financeAccountAdjust) ?? false;
     final balancePolicy = fieldPolicyOf(
       capabilities,
       FinanceUi.accountPolicy,
@@ -90,10 +92,23 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
             child: _AccountsBody(
               state: state,
               canEdit: canEdit,
+              canAdjust: canAdjust,
               balancePolicy: balancePolicy,
               onRetry: controller.refresh,
               onLoadMore: controller.loadMore,
               onEdit: _openForm,
+              onAdjust: (account) async {
+                final saved = await showAccountAdjustmentSheet(
+                  context,
+                  account: account,
+                );
+                if (!saved || !context.mounted) return;
+                await controller.refresh();
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(const SnackBar(content: Text('余额调整已保存')));
+              },
               onCreate: canCreate ? () => _openForm(null) : null,
             ),
           ),
@@ -277,19 +292,23 @@ class _AccountsBody extends StatelessWidget {
   const _AccountsBody({
     required this.state,
     required this.canEdit,
+    required this.canAdjust,
     required this.balancePolicy,
     required this.onRetry,
     required this.onLoadMore,
     required this.onEdit,
+    required this.onAdjust,
     required this.onCreate,
   });
 
   final AccountsState state;
   final bool canEdit;
+  final bool canAdjust;
   final FieldPolicy balancePolicy;
   final Future<void> Function() onRetry;
   final Future<void> Function() onLoadMore;
   final ValueChanged<FinanceAccount> onEdit;
+  final ValueChanged<FinanceAccount> onAdjust;
   final VoidCallback? onCreate;
 
   @override
@@ -365,8 +384,10 @@ class _AccountsBody extends StatelessWidget {
         return _AccountCard(
           account: account,
           canEdit: canEdit,
+          canAdjust: canAdjust,
           balancePolicy: balancePolicy,
           onEdit: () => onEdit(account),
+          onAdjust: () => onAdjust(account),
         );
       },
     );
@@ -377,14 +398,18 @@ class _AccountCard extends StatelessWidget {
   const _AccountCard({
     required this.account,
     required this.canEdit,
+    required this.canAdjust,
     required this.balancePolicy,
     required this.onEdit,
+    required this.onAdjust,
   });
 
   final FinanceAccount account;
   final bool canEdit;
+  final bool canAdjust;
   final FieldPolicy balancePolicy;
   final VoidCallback onEdit;
+  final VoidCallback onAdjust;
 
   @override
   Widget build(BuildContext context) {
@@ -462,14 +487,21 @@ class _AccountCard extends StatelessWidget {
                   ],
                 ),
               ),
+              if (canAdjust)
+                IconButton(
+                  key: ValueKey('account_adjust_${account.id}'),
+                  tooltip: '余额调整',
+                  onPressed: onAdjust,
+                  icon: const Icon(Icons.tune_outlined, size: 20),
+                ),
               if (canEdit)
                 IconButton(
                   key: ValueKey('account_edit_${account.id}'),
                   tooltip: '编辑账户',
                   onPressed: onEdit,
                   icon: const Icon(Icons.edit_outlined, size: 20),
-                )
-              else
+                ),
+              if (!canAdjust && !canEdit)
                 Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
             ],
           ),

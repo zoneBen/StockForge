@@ -220,8 +220,12 @@ export function buildKpis(summary: DashboardSummary): KpiCard[] {
     {
       code: 'CASH',
       label: '资金余额',
-      value: cash ? formatMoney(cash.balance) : '—',
-      detail: cash ? '账户数据范围内合计' : '无资金账户权限',
+      value: cash ? formatMoney(cash.net_balance) : '—',
+      detail: cash
+        ? cash.payables
+          ? `账户 ${formatMoney(cash.balance)} · 应付 ${formatMoney(cash.payables)}`
+          : '账户数据范围内合计'
+        : '无资金账户权限',
       tone: cash ? 'cash' : 'muted',
       muted: !cash,
     },

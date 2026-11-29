@@ -6,6 +6,23 @@
  */
 
 export interface paths {
+    "/api/v1/account-adjustments/{id}/reverse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Append the opposite correction and mark the original reversed */
+        post: operations["finance.account.adjustment.reverse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts": {
         parameters: {
             query?: never;
@@ -36,6 +53,24 @@ export interface paths {
         /** Update account name/type/enabled (balance is immutable) */
         put: operations["finance.account.update"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{id}/adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List balance corrections for one account */
+        get: operations["finance.account.adjustments"];
+        put?: never;
+        /** Append a signed balance correction (reason required) */
+        post: operations["finance.account.adjust"];
         delete?: never;
         options?: never;
         head?: never;
@@ -301,6 +336,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dashboard/cash-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Enabled finance accounts with balances and payables */
+        get: operations["dashboard.cash_accounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/purchase-documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Purchase documents that make up the period purchase KPI */
+        get: operations["dashboard.purchase_documents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/receivables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Open receivable bills as of today */
+        get: operations["dashboard.receivables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/sales-documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sales documents that make up the period sales KPI */
+        get: operations["dashboard.sales_documents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/stock-alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Products below their safe stock level */
+        get: operations["dashboard.stock_alerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboard/summary": {
         parameters: {
             query?: never;
@@ -344,6 +464,23 @@ export interface paths {
         };
         /** Daily sales/retail/purchase trend series */
         get: operations["dashboard.trends"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/work-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Open/in-progress work orders */
+        get: operations["dashboard.work_orders"];
         put?: never;
         post?: never;
         delete?: never;
@@ -456,6 +593,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload a product media or attachment file */
+        post: operations["files.upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/{id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stream file bytes using a signed token */
+        get: operations["files.content"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/finance/general-ledger": {
         parameters: {
             query?: never;
@@ -465,6 +636,91 @@ export interface paths {
         };
         /** General ledger: enabled account balances, open AR/AP and period cash movements */
         get: operations["finance.general_ledger.get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/partner-statements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List monthly partner statements (data-scoped) */
+        get: operations["finance.partner_statement.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/partner-statements/ensure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate missing monthly statements through the previous month */
+        post: operations["finance.partner_statement.ensure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/partner-statements/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a monthly partner statement with its line snapshot */
+        get: operations["finance.partner_statement.get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/partner-statements/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve a pending monthly statement (lines stay immutable) */
+        post: operations["finance.partner_statement.approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/partners/{id}/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Partner ledger with opening/closing balance and running rows */
+        get: operations["finance.partner.ledger"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1136,6 +1392,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/products/{id}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List product attachments (manuals/instructions) */
+        get: operations["masterdata.product.attachments.list"];
+        put?: never;
+        /** Attach a manual or instruction file to a product */
+        post: operations["masterdata.product.attachments.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/products/{id}/attachments/{attachmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update a product attachment */
+        put: operations["masterdata.product.attachments.update"];
+        post?: never;
+        /** Remove a product attachment */
+        delete: operations["masterdata.product.attachments.delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/products/{id}/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List product images and videos */
+        get: operations["masterdata.product.media.list"];
+        put?: never;
+        /** Attach an image or video to a product */
+        post: operations["masterdata.product.media.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/products/{id}/media/{mediaId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update a product image or video */
+        put: operations["masterdata.product.media.update"];
+        post?: never;
+        /** Remove a product image or video */
+        delete: operations["masterdata.product.media.delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retail/daily-close": {
         parameters: {
             query?: never;
@@ -1547,6 +1875,27 @@ export interface components {
             label: string;
             resource: string;
         };
+        AccountAdjustRequestBody: {
+            /** @description Signed decimal; positive increases the balance */
+            amount: string;
+            reason: string;
+        };
+        AccountAdjustmentDTO: {
+            account_id: string;
+            account_name: string;
+            amount: string;
+            balance_after: string;
+            balance_before: string;
+            created_at: string;
+            created_by: string;
+            direction: string;
+            doc_no: string;
+            id: string;
+            reason: string;
+            reversed_by?: string;
+            reverses_id?: string;
+            status: string;
+        };
         AccountBody: {
             /** @description CASH / BANK / WECHAT / ALIPAY / OTHER */
             account_type: string;
@@ -1566,6 +1915,9 @@ export interface components {
         ActivateRequest: {
             /** Format: int64 */
             version_no?: number;
+        };
+        AdjustmentReverseRequestBody: {
+            reason: string;
         };
         AgingBucketsDTO: {
             bucket_0_30: string;
@@ -1595,6 +1947,14 @@ export interface components {
             bill_paid: string;
             bill_total: string;
             id: string;
+        };
+        AttachmentDTO: {
+            created_at: string;
+            file: components["schemas"]["FileDTO"];
+            id: string;
+            product_id: string;
+            remark: string | null;
+            title: string;
         };
         BOMDTO: {
             base_qty: string;
@@ -1875,6 +2235,8 @@ export interface components {
         };
         CashSummary: {
             balance: string;
+            net_balance: string;
+            payables: string | null;
         };
         CategoryDTO: {
             id: string;
@@ -1939,6 +2301,11 @@ export interface components {
             version: string;
             warnings?: string[] | null;
         };
+        CreateAttachmentRequestBody: {
+            file_id: string;
+            remark?: string;
+            title: string;
+        };
         CreateCategoryRequestBody: {
             name: string;
             parent_id?: string;
@@ -1957,6 +2324,15 @@ export interface components {
             printer_name?: string;
             template_id?: string;
         };
+        CreateMediaRequestBody: {
+            file_id: string;
+            is_primary?: boolean;
+            /** @description IMAGE / VIDEO */
+            media_type: string;
+            /** Format: int64 */
+            sort_order?: number;
+            title?: string;
+        };
         CreateRequest: {
             display_name: string;
             login_name: string;
@@ -1974,6 +2350,132 @@ export interface components {
             decimals: number;
             /** @description Unit name, e.g. 个 / 箱 */
             name: string;
+        };
+        DashboardCashAccountDTO: {
+            account_type: string;
+            balance: string;
+            id: string;
+            name: string;
+        };
+        DashboardCashAccountsDTO: {
+            accounts: components["schemas"]["DashboardCashAccountDTO"][] | null;
+            as_of: string;
+            totals: components["schemas"]["DashboardCashAccountsTotalsDTO"];
+        };
+        DashboardCashAccountsTotalsDTO: {
+            net_cash: string;
+            payables: string | null;
+            total_balance: string;
+        };
+        DashboardDocumentDTO: {
+            debt_amount: string;
+            doc_date: string;
+            doc_no: string;
+            doc_type: string;
+            id: string;
+            partner_name: string;
+            status: string;
+            total_amount: string;
+            warehouse_name: string;
+        };
+        DashboardDocumentPageDTO: {
+            items: components["schemas"]["DashboardDocumentDTO"][] | null;
+            pagination: components["schemas"]["DashboardPaginationDTO"];
+            period: components["schemas"]["PeriodDTO"];
+            totals: components["schemas"]["DashboardDocumentTotalsDTO"];
+        };
+        DashboardDocumentTotalsDTO: {
+            amount: string;
+            /** Format: int64 */
+            count: number;
+        };
+        DashboardPaginationDTO: {
+            /** Format: int64 */
+            page: number;
+            /** Format: int64 */
+            page_size: number;
+            /** Format: int64 */
+            total: number;
+        };
+        DashboardReceivableDTO: {
+            customer: string;
+            debt_amount: string;
+            doc_date: string;
+            doc_no: string;
+            doc_type: string;
+            due_date: string;
+            id: string;
+            /** Format: int64 */
+            overdue_days: number;
+            paid_amount: string;
+            status: string;
+            total_amount: string;
+        };
+        DashboardReceivablesPageDTO: {
+            as_of: string;
+            items: components["schemas"]["DashboardReceivableDTO"][] | null;
+            pagination: components["schemas"]["DashboardPaginationDTO"];
+            totals: components["schemas"]["DashboardReceivablesTotalsDTO"];
+        };
+        DashboardReceivablesTotalsDTO: {
+            open_amount: string;
+            /** Format: int64 */
+            open_count: number;
+            overdue_amount: string;
+            /** Format: int64 */
+            overdue_count: number;
+        };
+        DashboardStockAlertDTO: {
+            current_qty: string;
+            product_code: string;
+            product_id: string;
+            product_name: string;
+            safe_stock: string;
+            shortage: string;
+            sku: string | null;
+            spec: string | null;
+            unit: string;
+            warehouse_id: string | null;
+            warehouse_name: string | null;
+        };
+        DashboardStockAlertsPageDTO: {
+            items: components["schemas"]["DashboardStockAlertDTO"][] | null;
+            pagination: components["schemas"]["DashboardPaginationDTO"];
+            totals: components["schemas"]["DashboardStockAlertsTotalsDTO"];
+        };
+        DashboardStockAlertsTotalsDTO: {
+            /** Format: int64 */
+            alert_count: number;
+        };
+        DashboardWorkOrderDTO: {
+            completed_qty: string;
+            doc_no: string;
+            id: string;
+            overdue: boolean;
+            /** Format: int64 */
+            overdue_days: number;
+            planned_finish: string | null;
+            planned_qty: string;
+            product_code: string;
+            product_name: string;
+            /** Format: int64 */
+            progress_percent: number;
+            status: string;
+            unit: string;
+        };
+        DashboardWorkOrdersPageDTO: {
+            as_of: string;
+            items: components["schemas"]["DashboardWorkOrderDTO"][] | null;
+            pagination: components["schemas"]["DashboardPaginationDTO"];
+            totals: components["schemas"]["DashboardWorkOrdersTotalsDTO"];
+        };
+        DashboardWorkOrdersTotalsDTO: {
+            /** Format: int64 */
+            in_progress_count: number;
+            /** Format: int64 */
+            open_count: number;
+            /** Format: int64 */
+            overdue_count: number;
         };
         DataScope: {
             account_ids?: string[] | null;
@@ -2093,8 +2595,23 @@ export interface components {
         Empty: {
             ok: boolean;
         };
+        EnsurePartnerStatementsDTO: {
+            /** Format: int64 */
+            generated_count: number;
+            /** Format: int64 */
+            partner_count: number;
+            through_period: string;
+        };
         EnvelopeAccessCatalog: {
             data: components["schemas"]["AccessCatalog"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeAccountAdjustmentDTO: {
+            data: components["schemas"]["AccountAdjustmentDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeAttachmentDTO: {
+            data: components["schemas"]["AttachmentDTO"];
             meta: components["schemas"]["Meta"];
         };
         EnvelopeBOMDTO: {
@@ -2129,12 +2646,40 @@ export interface components {
             data: components["schemas"]["CostSimulationDTO"];
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeDashboardCashAccountsDTO: {
+            data: components["schemas"]["DashboardCashAccountsDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeDashboardDocumentPageDTO: {
+            data: components["schemas"]["DashboardDocumentPageDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeDashboardReceivablesPageDTO: {
+            data: components["schemas"]["DashboardReceivablesPageDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeDashboardStockAlertsPageDTO: {
+            data: components["schemas"]["DashboardStockAlertsPageDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeDashboardWorkOrdersPageDTO: {
+            data: components["schemas"]["DashboardWorkOrdersPageDTO"];
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeDocumentType: {
             data: components["schemas"]["DocumentType"];
             meta: components["schemas"]["Meta"];
         };
         EnvelopeEmpty: {
             data: components["schemas"]["Empty"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeEnsurePartnerStatementsDTO: {
+            data: components["schemas"]["EnsurePartnerStatementsDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeFileDTO: {
+            data: components["schemas"]["FileDTO"];
             meta: components["schemas"]["Meta"];
         };
         EnvelopeGeneralLedgerDTO: {
@@ -2147,6 +2692,14 @@ export interface components {
         };
         EnvelopeJobDTO: {
             data: components["schemas"]["JobDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeListAccountAdjustmentDTO: {
+            data: components["schemas"]["AccountAdjustmentDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeListAttachmentDTO: {
+            data: components["schemas"]["AttachmentDTO"][] | null;
             meta: components["schemas"]["Meta"];
         };
         EnvelopeListBOMSummaryDTO: {
@@ -2173,8 +2726,16 @@ export interface components {
             data: components["schemas"]["LogDTO"][] | null;
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeListMediaDTO: {
+            data: components["schemas"]["MediaDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeListPartnerDTO: {
             data: components["schemas"]["PartnerDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeListPartnerStatementSummaryDTO: {
+            data: components["schemas"]["PartnerStatementSummaryDTO"][] | null;
             meta: components["schemas"]["Meta"];
         };
         EnvelopeListProjectedAccountDTO: {
@@ -2255,12 +2816,24 @@ export interface components {
             };
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeMediaDTO: {
+            data: components["schemas"]["MediaDTO"];
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopePartnerDTO: {
             data: components["schemas"]["PartnerDTO"];
             meta: components["schemas"]["Meta"];
         };
+        EnvelopePartnerLedgerDTO: {
+            data: components["schemas"]["PartnerLedgerDTO"];
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopePartnerPriceDTO: {
             data: components["schemas"]["PartnerPriceDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopePartnerStatementDetailDTO: {
+            data: components["schemas"]["PartnerStatementDetailDTO"];
             meta: components["schemas"]["Meta"];
         };
         EnvelopePreviewDTO: {
@@ -2376,6 +2949,16 @@ export interface components {
             type: string;
             visible_when?: string;
         };
+        FileDTO: {
+            content_type: string;
+            expires_at: string;
+            file_name: string;
+            id: string;
+            sha256: string;
+            /** Format: int64 */
+            size_bytes: number;
+            url: string;
+        };
         FinanceAccountRef: {
             id: string;
             name: string;
@@ -2475,6 +3058,8 @@ export interface components {
         };
         LedgerRowDTO: {
             amount: string;
+            balance_after: string;
+            balance_before: string;
             direction: string;
             doc_date: string;
             doc_no: string;
@@ -2483,6 +3068,7 @@ export interface components {
             payment_type: string;
             remark: string;
             signed_amount: string;
+            source_kind: string;
         };
         LineDTO: {
             amount: string;
@@ -2592,6 +3178,17 @@ export interface components {
             remark?: string;
             warehouse_id?: string;
         };
+        MediaDTO: {
+            created_at: string;
+            file: components["schemas"]["FileDTO"];
+            id: string;
+            is_primary: boolean;
+            media_type: string;
+            product_id: string;
+            /** Format: int64 */
+            sort_order: number;
+            title: string | null;
+        };
         Meta: {
             /** Format: int64 */
             page?: number;
@@ -2635,6 +3232,32 @@ export interface components {
             phone: string | null;
             tax_no: string | null;
         };
+        PartnerLedgerDTO: {
+            closing_balance: string;
+            decrease_total: string;
+            increase_total: string;
+            opening_balance: string;
+            partner: components["schemas"]["PartnerStatementPartnerDTO"];
+            period: components["schemas"]["PartnerLedgerPeriodDTO"];
+            rows: components["schemas"]["PartnerLedgerRowDTO"][] | null;
+        };
+        PartnerLedgerPeriodDTO: {
+            from: string;
+            to: string;
+        };
+        PartnerLedgerRowDTO: {
+            balance: string;
+            date: string;
+            decrease: string;
+            doc_no: string;
+            doc_type?: string;
+            increase: string;
+            payment_type?: string;
+            source_id: string;
+            source_kind: string;
+            summary: string;
+            type: string;
+        };
         PartnerPriceDTO: {
             enabled: boolean;
             id: string;
@@ -2655,6 +3278,56 @@ export interface components {
         PartnerRef: {
             id: string;
             name: string;
+        };
+        PartnerStatementDetailDTO: {
+            approved_at: string | null;
+            approved_by: string | null;
+            closing_balance: string;
+            decrease_total: string;
+            generated_at: string;
+            id: string;
+            increase_total: string;
+            /** Format: int64 */
+            line_count: number;
+            lines: components["schemas"]["PartnerStatementLine"][] | null;
+            opening_balance: string;
+            partner: components["schemas"]["PartnerStatementPartnerDTO"];
+            period: string;
+            period_end: string;
+            period_start: string;
+            status: string;
+        };
+        PartnerStatementLine: {
+            balance: string;
+            date: string;
+            decrease: string;
+            doc_no: string;
+            increase: string;
+            summary: string;
+            type: string;
+        };
+        PartnerStatementPartnerDTO: {
+            code: string;
+            id: string;
+            name: string;
+            partner_type: string;
+        };
+        PartnerStatementSummaryDTO: {
+            approved_at: string | null;
+            approved_by: string | null;
+            closing_balance: string;
+            decrease_total: string;
+            generated_at: string;
+            id: string;
+            increase_total: string;
+            /** Format: int64 */
+            line_count: number;
+            opening_balance: string;
+            partner: components["schemas"]["PartnerStatementPartnerDTO"];
+            period: string;
+            period_end: string;
+            period_start: string;
+            status: string;
         };
         PartnerUpsertBody: {
             address?: string;
@@ -3196,6 +3869,11 @@ export interface components {
             id: string;
             name: string;
         };
+        UpdateAttachmentRequestBody: {
+            file_id?: string;
+            remark?: string;
+            title: string;
+        };
         UpdateCompanyRequestBody: {
             /** @description Address (<=255 chars) */
             address?: string;
@@ -3215,6 +3893,12 @@ export interface components {
             tax_no?: string;
             /** @description Website (<=128 chars) */
             website?: string;
+        };
+        UpdateMediaRequestBody: {
+            is_primary?: boolean;
+            /** Format: int64 */
+            sort_order?: number;
+            title?: string;
         };
         UpdateRequest: {
             display_name: string;
@@ -3398,6 +4082,41 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "finance.account.adjustment.reverse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdjustmentReverseRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAccountAdjustmentDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
     "finance.account.list": {
         parameters: {
             query?: {
@@ -3519,6 +4238,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeProjectedAccountDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "finance.account.adjustments": {
+        parameters: {
+            query?: {
+                page?: string;
+                page_size?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListAccountAdjustmentDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "finance.account.adjust": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountAdjustRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAccountAdjustmentDTO"];
                 };
             };
             /** @description Error */
@@ -4182,6 +4970,182 @@ export interface operations {
             };
         };
     };
+    "dashboard.cash_accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeDashboardCashAccountsDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "dashboard.purchase_documents": {
+        parameters: {
+            query?: {
+                /** @description Start date YYYY-MM-DD (default: first day of the current month) */
+                from?: string;
+                /** @description End date YYYY-MM-DD (default: today) */
+                to?: string;
+                page?: string;
+                page_size?: string;
+                /** @description Matches document number or partner name */
+                q?: string;
+                partner_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeDashboardDocumentPageDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "dashboard.receivables": {
+        parameters: {
+            query?: {
+                page?: string;
+                page_size?: string;
+                /** @description Matches document number or customer name */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeDashboardReceivablesPageDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "dashboard.sales_documents": {
+        parameters: {
+            query?: {
+                /** @description Start date YYYY-MM-DD (default: first day of the current month) */
+                from?: string;
+                /** @description End date YYYY-MM-DD (default: today) */
+                to?: string;
+                page?: string;
+                page_size?: string;
+                /** @description Matches document number or partner name */
+                q?: string;
+                partner_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeDashboardDocumentPageDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "dashboard.stock_alerts": {
+        parameters: {
+            query?: {
+                page?: string;
+                page_size?: string;
+                /** @description Matches product code, name or spec */
+                q?: string;
+                warehouse_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeDashboardStockAlertsPageDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
     "dashboard.summary": {
         parameters: {
             query?: {
@@ -4266,6 +5230,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeTrendsDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "dashboard.work_orders": {
+        parameters: {
+            query?: {
+                page?: string;
+                page_size?: string;
+                /** @description Matches work-order number, product code or name */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeDashboardWorkOrdersPageDTO"];
                 };
             };
             /** @description Error */
@@ -4544,6 +5542,81 @@ export interface operations {
             };
         };
     };
+    "files.upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description File to upload
+                     */
+                    file: string;
+                    /** @description image, video or attachment (default attachment) */
+                    kind?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeFileDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "files.content": {
+        parameters: {
+            query: {
+                /** @description Signed download token from the file DTO */
+                token: string;
+                /** @description Set to 1 to force attachment disposition */
+                download?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
     "finance.general_ledger.get": {
         parameters: {
             query?: {
@@ -4565,6 +5638,172 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeGeneralLedgerDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "finance.partner_statement.list": {
+        parameters: {
+            query?: {
+                partner_id?: string;
+                /** @description YYYY-MM */
+                period?: string;
+                /** @description PENDING / APPROVED */
+                status?: string;
+                page?: string;
+                page_size?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListPartnerStatementSummaryDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "finance.partner_statement.ensure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEnsurePartnerStatementsDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "finance.partner_statement.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopePartnerStatementDetailDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "finance.partner_statement.approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopePartnerStatementDetailDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "finance.partner.ledger": {
+        parameters: {
+            query?: {
+                /** @description YYYY-MM-DD inclusive; omitted means full history */
+                from?: string;
+                /** @description YYYY-MM-DD inclusive; omitted means no upper bound */
+                to?: string;
+                page?: string;
+                page_size?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopePartnerLedgerDTO"];
                 };
             };
             /** @description Error */
@@ -6375,6 +7614,274 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeProjectedProductDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "masterdata.product.attachments.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListAttachmentDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "masterdata.product.attachments.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAttachmentRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAttachmentDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "masterdata.product.attachments.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                attachmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAttachmentRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAttachmentDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "masterdata.product.attachments.delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                attachmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEmpty"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "masterdata.product.media.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListMediaDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "masterdata.product.media.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMediaRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeMediaDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "masterdata.product.media.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                mediaId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMediaRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeMediaDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "masterdata.product.media.delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                mediaId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEmpty"];
                 };
             };
             /** @description Error */

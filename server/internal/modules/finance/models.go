@@ -350,28 +350,34 @@ type AgingResultDTO struct {
 
 // LedgerRow is one approved payment touching an account.
 type LedgerRow struct {
-	ID          int64
-	DocNo       string
-	PaymentType string
-	DocDate     time.Time
-	PartnerID   int64
-	PartnerName string
-	Direction   string // IN / OUT
-	Amount      decimal.Decimal
-	Remark      string
+	ID            int64
+	DocNo         string
+	PaymentType   string
+	SourceKind    string // PAYMENT / ADJUSTMENT
+	DocDate       time.Time
+	PartnerID     int64
+	PartnerName   string
+	Direction     string // IN / OUT
+	Amount        decimal.Decimal
+	Remark        string
+	BalanceBefore decimal.Decimal
+	BalanceAfter  decimal.Decimal
 }
 
 // LedgerRowDTO is one approved payment row touching an account.
 type LedgerRowDTO struct {
-	ID           string             `json:"id"`
-	DocNo        string             `json:"doc_no"`
-	PaymentType  string             `json:"payment_type"`
-	DocDate      string             `json:"doc_date"`
-	Partner      *FinancePartnerRef `json:"partner"`
-	Direction    string             `json:"direction"` // IN / OUT
-	Amount       string             `json:"amount"`
-	SignedAmount string             `json:"signed_amount"`
-	Remark       string             `json:"remark"`
+	ID            string             `json:"id"`
+	DocNo         string             `json:"doc_no"`
+	PaymentType   string             `json:"payment_type"`
+	SourceKind    string             `json:"source_kind"` // PAYMENT / ADJUSTMENT
+	DocDate       string             `json:"doc_date"`
+	Partner       *FinancePartnerRef `json:"partner"`
+	Direction     string             `json:"direction"` // IN / OUT
+	Amount        string             `json:"amount"`
+	SignedAmount  string             `json:"signed_amount"`
+	BalanceBefore string             `json:"balance_before"`
+	BalanceAfter  string             `json:"balance_after"`
+	Remark        string             `json:"remark"`
 }
 
 // BillTotals is the overall amount aggregate of a filtered AR/AP set.

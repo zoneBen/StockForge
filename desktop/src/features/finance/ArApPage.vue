@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import { RouterLink } from 'vue-router';
 import PageHeader from '@/components/PageHeader.vue';
 import MoneyText from '@/components/MoneyText.vue';
@@ -32,7 +33,8 @@ const amountMasked = computed(
     capabilities.fieldPolicy('finance.ar_ap', 'total_amount') !== 'VISIBLE',
 );
 
-const family = ref<ArApFamily>('AR');
+const route = useRoute();
+const family = ref<ArApFamily>(route.query.type === 'AP' ? 'AP' : 'AR');
 const partnerId = ref('');
 const fromDate = ref('');
 const toDate = ref('');

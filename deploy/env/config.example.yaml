@@ -45,14 +45,23 @@ idgen:
   node: 1
 
 app:
-  server_version: "1.5.0"
+  server_version: "1.6.0"
   min_client_versions:
-    desktop: "1.5.0"
-    mobile: "1.5.0"
+    desktop: "1.6.0"
+    mobile: "1.6.0"
 
 approval:
   # 0 表示关闭；大于 0 时，单据金额达到该值需要 approval.high_value.approve。
   high_value_threshold: "0"
+
+storage:
+  # 商品图片/视频与附件的租户隔离存储目录，布局：
+  # {dir}/{tenant_id}/{yyyy}/{mm}/{snowflake}{ext}。
+  # 可用 STOCKFORGE_STORAGE_DIR 覆盖；请与数据库一起备份该目录。
+  dir: ./data/files
+  # POST /api/v1/files 的最大请求体。分类上限：图片 15MB、视频 300MB、
+  # 附件 50MB。可用 STOCKFORGE_STORAGE_MAX_UPLOAD_MB 覆盖。
+  max_upload_mb: 300
 
 print:
   # 留空时自动发现本机 Chrome/Edge。

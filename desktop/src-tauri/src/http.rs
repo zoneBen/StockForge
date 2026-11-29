@@ -2,6 +2,8 @@ use std::collections::HashMap;
 use std::fmt;
 use std::time::Duration;
 
+use bytes::Bytes;
+use reqwest::multipart::{Form, Part};
 use reqwest::{Method, StatusCode};
 use serde::Serialize;
 use serde_json::Value;
@@ -114,6 +116,123 @@ pub async fn request(
     }
 
     Err(last_error.unwrap_or_else(|| ClientError::new("NETWORK_ERROR", "网络请求失败")))
+}
+
+/// Uploads one file as `multipart/form-data` to a relative `/api/...` path.
+///
+/// `data` is a reference-counted byte buffer: the caller can hand the same
+/// payload to a second attempt after a 401 without copying it, which keeps the
+/// 300 MB video ceiling to a single in-memory copy.
+pub async fn upload_file(
+    state: &ClientState,
+    path: &str,
+    file_name: &str,
+    content_type: &str,
+    kind: Option<&str>,
+    data: &Bytes,
+    access_token: Option<String>,
+) -> ClientResult<Value> {
+    validate_path(path)?;
+    let base_url = state.base_url()?;
+    let url = format!("{base_url}{path}");
+    upload_once(
+        state,
+        &url,
+        file_name,
+        content_type,
+        kind,
+        data,
+        &access_token,
+    )
+    .await
+}
+
+async fn upload_once(
+    state: &ClientState,
+    url: &str,
+    file_name: &str,
+    content_type: &str,
+    kind: Option<&str>,
+    data: &Bytes,
+    access_token: &Option<String>,
+) -> ClientResult<Value> {
+    let mime = sanitize_content_type(content_type);
+    let part = Part::bytes(Bytes::clone(data))
+        .file_name(sanitize_upload_name(file_name))
+        .mime_str(&mime)
+        .map_err(|_| ClientError::validation("文件类型不正确"))?;
+    let mut form = Form::new().part("file", part);
+    if let Some(kind) = kind.map(str::trim).filter(|value| !value.is_empty()) {
+        form = form.text("kind", kind.to_string());
+    }
+
+    let mut builder = state
+        .http
+        .post(url)
+        // The shared client timeout is tuned for JSON calls. Large video
+        // uploads need a longer budget on slow links.
+        .timeout(Duration::from_secs(600))
+        .header(reqwest::header::ACCEPT, "application/json")
+        .header("X-Client", "stockforge-desktop")
+        .multipart(form);
+    if let Some(token) = access_token.as_deref() {
+        builder = builder.bearer_auth(token);
+    }
+
+    let response = builder.send().await.map_err(transport_failure)?;
+    let status = response.status();
+    let text = response.text().await.map_err(|error| {
+        let mut failure = transport_failure(error);
+        failure.retryable = true;
+        failure
+    })?;
+
+    if status.is_success() {
+        if text.trim().is_empty() {
+            return Ok(Value::Null);
+        }
+        return serde_json::from_str(&text).map_err(|_| {
+            ClientError::new("INVALID_RESPONSE", "服务器返回了无法解析的响应")
+                .with_status(status)
+        });
+    }
+
+    let payload = serde_json::from_str::<Value>(&text).unwrap_or(Value::Null);
+    Err(error_from_response(status, payload))
+}
+
+/// Drops any directory component and characters that must not appear in a
+/// multipart `filename` parameter. The server validates the real type.
+fn sanitize_upload_name(raw: &str) -> String {
+    let base = raw
+        .trim()
+        .rsplit(|character| character == '/' || character == '\\')
+        .next()
+        .unwrap_or("");
+    let cleaned: String = base
+        .chars()
+        .filter(|character| !character.is_control())
+        .map(|character| match character {
+            '"' => '_',
+            other => other,
+        })
+        .collect();
+    let trimmed = cleaned.trim();
+    if trimmed.is_empty() {
+        return "upload".to_string();
+    }
+    trimmed.chars().take(200).collect()
+}
+
+fn sanitize_content_type(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return "application/octet-stream".to_string();
+    }
+    trimmed
+        .chars()
+        .filter(|character| !character.is_control())
+        .collect()
 }
 
 async fn send_once(
@@ -241,7 +360,7 @@ fn default_error(status: StatusCode) -> (&'static str, &'static str) {
 
 #[cfg(test)]
 mod tests {
-    use super::validate_path;
+    use super::{sanitize_content_type, sanitize_upload_name, validate_path};
 
     #[test]
     fn rejects_absolute_urls() {
@@ -256,5 +375,18 @@ mod tests {
     #[test]
     fn accepts_api_paths() {
         assert!(validate_path("/api/v1/me/capabilities").is_ok());
+    }
+
+    #[test]
+    fn strips_paths_and_control_characters_from_upload_names() {
+        assert_eq!(sanitize_upload_name("C:\\temp\\图片.png"), "图片.png");
+        assert_eq!(sanitize_upload_name("a\"b\nc.png"), "a_b_c.png");
+        assert_eq!(sanitize_upload_name("   "), "upload");
+    }
+
+    #[test]
+    fn defaults_empty_content_types() {
+        assert_eq!(sanitize_content_type(""), "application/octet-stream");
+        assert_eq!(sanitize_content_type(" image/png "), "image/png");
     }
 }

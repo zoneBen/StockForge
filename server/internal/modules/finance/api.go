@@ -533,6 +533,9 @@ func Register(api huma.API, svc *Service) {
 		}
 		return httpx.NewItem(httpx.TraceFrom(ctx), *out), nil
 	})
+
+	registerPartnerStatements(api, svc)
+	registerAccountAdjustments(api, svc)
 }
 
 func registerPaymentAction(api huma.API, svc *Service, proj *policy.Projector, action, operationID, summary string, permissions ...string) {

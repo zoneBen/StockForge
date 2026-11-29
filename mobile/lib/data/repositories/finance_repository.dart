@@ -3,9 +3,11 @@ import 'dart:math';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
+import '../models/account_adjustment.dart';
 import '../models/finance.dart';
 import '../models/json_utils.dart';
 import '../models/paged_result.dart';
+import '../models/partner_statement.dart';
 
 /// Create/update payload for a finance account.
 class FinanceAccountPayload {
@@ -148,6 +150,45 @@ abstract interface class FinanceRepository {
     required String type,
     String? asOf,
     String? partnerId,
+  });
+
+  Future<PartnerLedgerResult> partnerLedger(
+    String partnerId, {
+    String? from,
+    String? to,
+    int page,
+    int pageSize,
+  });
+
+  Future<EnsurePartnerStatementsResult> ensurePartnerStatements();
+
+  Future<PageResult<PartnerStatementSummary>> listPartnerStatements({
+    String? partnerId,
+    String? period,
+    String? status,
+    int page,
+    int pageSize,
+  });
+
+  Future<PartnerStatementDetail> getPartnerStatement(String id);
+
+  Future<PartnerStatementDetail> approvePartnerStatement(String id);
+
+  Future<AccountAdjustment> adjustAccount(
+    String accountId, {
+    required String amount,
+    required String reason,
+  });
+
+  Future<PageResult<AccountAdjustment>> listAdjustments(
+    String accountId, {
+    int page,
+    int pageSize,
+  });
+
+  Future<AccountAdjustment> reverseAdjustment(
+    String adjustmentId, {
+    required String reason,
   });
 }
 
@@ -367,6 +408,128 @@ class ApiFinanceRepository implements FinanceRepository {
         if (partnerId != null && partnerId.isNotEmpty) 'partner_id': partnerId,
       },
       decode: FinanceAgingResult.fromJson,
+    );
+    return envelope.data;
+  }
+
+  @override
+  Future<PartnerLedgerResult> partnerLedger(
+    String partnerId, {
+    String? from,
+    String? to,
+    int page = 1,
+    int pageSize = 30,
+  }) async {
+    final envelope = await _api.get<PartnerLedger>(
+      '/api/v1/finance/partners/${Uri.encodeComponent(partnerId)}/ledger',
+      query: <String, dynamic>{
+        if (from != null && from.isNotEmpty) 'from': from,
+        if (to != null && to.isNotEmpty) 'to': to,
+        'page': page,
+        'page_size': pageSize,
+      },
+      decode: PartnerLedger.fromJson,
+    );
+    final meta = envelope.meta;
+    return PartnerLedgerResult(
+      ledger: envelope.data,
+      page: meta?.page ?? page,
+      pageSize: meta?.pageSize ?? pageSize,
+      total: meta?.total ?? envelope.data.rows.length,
+      traceId: asJsonStringOrNull(meta?.extra?['trace_id']),
+    );
+  }
+
+  @override
+  Future<EnsurePartnerStatementsResult> ensurePartnerStatements() async {
+    final envelope = await _api.post<EnsurePartnerStatementsResult>(
+      '/api/v1/finance/partner-statements/ensure',
+      decode: EnsurePartnerStatementsResult.fromJson,
+      idempotencyKey: _idempotencyKey(),
+    );
+    return envelope.data;
+  }
+
+  @override
+  Future<PageResult<PartnerStatementSummary>> listPartnerStatements({
+    String? partnerId,
+    String? period,
+    String? status,
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    final envelope = await _api.get<List<PartnerStatementSummary>>(
+      '/api/v1/finance/partner-statements',
+      query: <String, dynamic>{
+        if (partnerId != null && partnerId.isNotEmpty) 'partner_id': partnerId,
+        if (period != null && period.isNotEmpty) 'period': period,
+        if (status != null && status.isNotEmpty) 'status': status,
+        'page': page,
+        'page_size': pageSize,
+      },
+      decode: (data) => decodeJsonList(data, PartnerStatementSummary.fromJson),
+    );
+    return PageResult.fromEnvelope(envelope);
+  }
+
+  @override
+  Future<PartnerStatementDetail> getPartnerStatement(String id) async {
+    final envelope = await _api.get<PartnerStatementDetail>(
+      '/api/v1/finance/partner-statements/${Uri.encodeComponent(id)}',
+      decode: PartnerStatementDetail.fromJson,
+    );
+    return envelope.data;
+  }
+
+  @override
+  Future<PartnerStatementDetail> approvePartnerStatement(String id) async {
+    final envelope = await _api.post<PartnerStatementDetail>(
+      '/api/v1/finance/partner-statements/${Uri.encodeComponent(id)}/approve',
+      decode: PartnerStatementDetail.fromJson,
+      idempotencyKey: _idempotencyKey(),
+    );
+    return envelope.data;
+  }
+
+  @override
+  Future<AccountAdjustment> adjustAccount(
+    String accountId, {
+    required String amount,
+    required String reason,
+  }) async {
+    final envelope = await _api.post<AccountAdjustment>(
+      '/api/v1/accounts/${Uri.encodeComponent(accountId)}/adjustments',
+      body: <String, Object?>{'amount': amount.trim(), 'reason': reason.trim()},
+      decode: AccountAdjustment.fromJson,
+      idempotencyKey: _idempotencyKey(),
+    );
+    return envelope.data;
+  }
+
+  @override
+  Future<PageResult<AccountAdjustment>> listAdjustments(
+    String accountId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    final envelope = await _api.get<List<AccountAdjustment>>(
+      '/api/v1/accounts/${Uri.encodeComponent(accountId)}/adjustments',
+      query: <String, dynamic>{'page': page, 'page_size': pageSize},
+      decode: (data) => decodeJsonList(data, AccountAdjustment.fromJson),
+    );
+    return PageResult.fromEnvelope(envelope);
+  }
+
+  @override
+  Future<AccountAdjustment> reverseAdjustment(
+    String adjustmentId, {
+    required String reason,
+  }) async {
+    final envelope = await _api.post<AccountAdjustment>(
+      '/api/v1/account-adjustments/${Uri.encodeComponent(adjustmentId)}/reverse',
+      body: <String, Object?>{'reason': reason.trim()},
+      decode: AccountAdjustment.fromJson,
+      idempotencyKey: _idempotencyKey(),
     );
     return envelope.data;
   }

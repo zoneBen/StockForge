@@ -95,15 +95,22 @@ func toLedgerDTO(row LedgerRow) LedgerRowDTO {
 	if row.Direction == "OUT" {
 		signed = signed.Neg()
 	}
+	sourceKind := row.SourceKind
+	if sourceKind == "" {
+		sourceKind = "PAYMENT"
+	}
 	out := LedgerRowDTO{
-		ID:           idString(row.ID),
-		DocNo:        row.DocNo,
-		PaymentType:  row.PaymentType,
-		DocDate:      row.DocDate.UTC().Format("2006-01-02"),
-		Direction:    row.Direction,
-		Amount:       dec.FormatAmount(row.Amount),
-		SignedAmount: dec.FormatAmount(signed),
-		Remark:       row.Remark,
+		ID:            idString(row.ID),
+		DocNo:         row.DocNo,
+		PaymentType:   row.PaymentType,
+		SourceKind:    sourceKind,
+		DocDate:       row.DocDate.UTC().Format("2006-01-02"),
+		Direction:     row.Direction,
+		Amount:        dec.FormatAmount(row.Amount),
+		SignedAmount:  dec.FormatAmount(signed),
+		BalanceBefore: dec.FormatAmount(row.BalanceBefore),
+		BalanceAfter:  dec.FormatAmount(row.BalanceAfter),
+		Remark:        row.Remark,
 	}
 	if row.PartnerID != 0 {
 		out.Partner = &FinancePartnerRef{ID: idString(row.PartnerID), Name: row.PartnerName}
