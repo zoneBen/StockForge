@@ -407,23 +407,57 @@ jobs:
         working-directory: mobile
         run: flutter pub get
 
+      - name: Resolve Android version
+        id: android_version
+        working-directory: mobile
+        run: |
+          RAW="$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | head -n1 | tr -d '\r')"
+          BUILD_NAME="${RAW%%+*}"
+          if [ "$BUILD_NAME" = "$RAW" ]; then BUILD_NUMBER="1"; else BUILD_NUMBER="${RAW#*+}"; fi
+          echo "name=$BUILD_NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "Android version: $BUILD_NAME ($BUILD_NUMBER)"
+
       - name: Build APK (split per ABI)
         working-directory: mobile
-        run: flutter build apk --release --split-per-abi
+        run: |
+          flutter build apk --release --split-per-abi \
+            --build-name="${{ steps.android_version.outputs.name }}" \
+            --build-number="${{ steps.android_version.outputs.code }}"
 
       - name: Build AAB
         working-directory: mobile
-        run: flutter build appbundle --release
+        run: |
+          flutter build appbundle --release \
+            --build-name="${{ steps.android_version.outputs.name }}" \
+            --build-number="${{ steps.android_version.outputs.code }}"
+
+      - name: Name Android packages with version
+        working-directory: mobile
+        run: |
+          VERSION="${{ steps.android_version.outputs.name }}"
+          OUT="build/app/outputs/release"
+          mkdir -p "$OUT"
+          for file in build/app/outputs/flutter-apk/*.apk; do
+            [ -e "$file" ] || continue
+            base="$(basename "$file" .apk)"
+            abi="${base#app-}"
+            abi="${abi%-release}"
+            cp "$file" "$OUT/StockForge-${VERSION}-android-${abi}.apk"
+          done
+          for file in build/app/outputs/bundle/release/*.aab; do
+            [ -e "$file" ] || continue
+            cp "$file" "$OUT/StockForge-${VERSION}-android.aab"
+          done
+          ls -l "$OUT"
 
       - name: Upload Android artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: stockforge-mobile-android
+          name: stockforge-mobile-android-${{ steps.android_version.outputs.name }}
           if-no-files-found: warn
           retention-days: 14
-          path: |
-            mobile/build/app/outputs/flutter-apk/*.apk
-            mobile/build/app/outputs/bundle/release/*.aab
+          path: mobile/build/app/outputs/release/*
 
       - name: Attach Android packages to release
         uses: softprops/action-gh-release@v2
@@ -431,8 +465,8 @@ jobs:
           # push tag 用 github.ref_name，workflow_dispatch 用手工输入的 tag。
           tag_name: ${{ inputs.tag || github.ref_name }}
           files: |
-            mobile/build/app/outputs/flutter-apk/*.apk
-            mobile/build/app/outputs/bundle/release/*.aab
+            mobile/build/app/outputs/release/*.apk
+            mobile/build/app/outputs/release/*.aab
           fail_on_unmatched_files: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
