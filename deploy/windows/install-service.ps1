@@ -119,6 +119,20 @@ if (-not (Test-Path $ServerExe)) { throw "缺少 $ServerExe" }
 
 $upgrade = Test-Path $ConfigPath
 
+# Older installers wrote dispatch_enabled: false. Printing now flows through
+# the server queue, so enable the dispatcher on upgrade. Only the flag is
+# flipped; an existing dispatch_command is left untouched.
+if ($upgrade -and (Test-Path $ConfigPath)) {
+    $existingConfigText = [System.IO.File]::ReadAllText($ConfigPath)
+    if ($existingConfigText -match '(?m)^(\s*dispatch_enabled:\s*)false\s*$') {
+        $existingConfigText = [regex]::Replace(
+            $existingConfigText,
+            '(?m)^(\s*dispatch_enabled:\s*)false\s*$',
+            '${1}true')
+        [System.IO.File]::WriteAllText($ConfigPath, $existingConfigText, $Utf8NoBom)
+    }
+}
+
 # ---------------------------------------------------------------------------
 # MySQL configuration
 # ---------------------------------------------------------------------------

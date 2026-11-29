@@ -153,6 +153,19 @@ if (-not $mysqlRunning) {
 # Database account and config.yaml (preserved across upgrades)
 # ---------------------------------------------------------------------------
 $existingConfig = Test-Path $ConfigPath
+
+# Older portable configs left the server print queue disabled. Enable native
+# dispatch on upgrade without touching a custom dispatch_command.
+if ($existingConfig) {
+    $existingConfigText = [System.IO.File]::ReadAllText($ConfigPath)
+    if ($existingConfigText -match '(?m)^(\s*dispatch_enabled:\s*)false\s*$') {
+        $existingConfigText = [regex]::Replace(
+            $existingConfigText,
+            '(?m)^(\s*dispatch_enabled:\s*)false\s*$',
+            '${1}true')
+        [System.IO.File]::WriteAllText($ConfigPath, $existingConfigText, $utf8NoBom)
+    }
+}
 $dbPassword = $null
 $jwtSecret = $null
 if ($existingConfig) {
