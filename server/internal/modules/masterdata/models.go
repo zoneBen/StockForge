@@ -111,6 +111,12 @@ type ProductDTO struct {
 	PrimaryImageURL *string `json:"primary_image_url"`
 }
 
+// ProductImageDTO is the signed primary image URL for one product.
+type ProductImageDTO struct {
+	ProductID string `json:"product_id"`
+	URL       string `json:"url"`
+}
+
 // UnitConversionInput is one conversion supplied on product create/update.
 type UnitConversionInput struct {
 	UnitID      int64

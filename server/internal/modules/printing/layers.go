@@ -60,7 +60,7 @@ func stampLayers(ctx context.Context, tenantID int64, model *TemplateModel, data
 		}
 		targetWidthMM := layerTargetWidthMM(layer, asset)
 		scale := targetWidthMM * mmToPt / float64(asset.WidthPx)
-		desc := layerWatermarkDesc(layer.X, layer.Y, scale, layerOpacity(layer))
+		desc := layerWatermarkDesc(layer.X, layer.Y, scale, layerOpacity(layer), layer.Rotation)
 		next, err := addImageWatermark(out, asset.Data, desc, layerPageSelection(layer.Page))
 		if err != nil {
 			return nil, fmt.Errorf("layers[%d]: %w", i,
@@ -278,9 +278,24 @@ func layerOpacity(layer *TemplateLayer) float64 {
 
 // layerWatermarkDesc builds the pdfcpu image-watermark description. Origin is
 // top-left, the y offset is negated because pdfcpu measures offsets upward.
-func layerWatermarkDesc(xMM, yMM, scale, opacity float64) string {
-	return fmt.Sprintf("pos:tl, off:%.3f %.3f, scale:%.6f abs, op:%.3f",
-		xMM*mmToPt, -(yMM * mmToPt), scale, opacity)
+//
+// A rotation is always emitted. Without an explicit "rot" pdfcpu falls back to
+// its default DiagonalLLToUR, which rotates every overlay along its box
+// diagonal (square QR images end up at 45°). Passing rot sets Diagonal to
+// NoDiagonal, so 0 keeps the overlay upright.
+func layerWatermarkDesc(xMM, yMM, scale, opacity, rotation float64) string {
+	return fmt.Sprintf("pos:tl, off:%.3f %.3f, scale:%.6f abs, op:%.3f, rot:%.2f",
+		xMM*mmToPt, -(yMM * mmToPt), scale, opacity, normalizeLayerRotation(rotation))
+}
+
+// normalizeLayerRotation clamps an out-of-range rotation to 0 (upright).
+// Validation rejects out-of-range values for new saves; this guard keeps a
+// template stored by an older server from rotating unpredictably.
+func normalizeLayerRotation(rotation float64) float64 {
+	if rotation < -180 || rotation > 180 {
+		return 0
+	}
+	return rotation
 }
 
 // addImageWatermark stamps one PNG/JPEG above the selected pages.

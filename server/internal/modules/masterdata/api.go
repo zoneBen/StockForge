@@ -28,7 +28,24 @@ type createUnitRequest struct {
 	}
 }
 
+type updateUnitRequest struct {
+	ID   string `path:"id" required:"true"`
+	Body struct {
+		Name     string `json:"name" required:"true" doc:"Unit name, e.g. 个 / 箱"`
+		Decimals int    `json:"decimals" doc:"Decimal places (0-6)" example:"0"`
+	}
+}
+
 type createCategoryRequest struct {
+	Body struct {
+		Name     string `json:"name" required:"true"`
+		ParentID string `json:"parent_id,omitempty"`
+		SortNo   int    `json:"sort_no,omitempty"`
+	}
+}
+
+type updateCategoryRequest struct {
+	ID   string `path:"id" required:"true"`
 	Body struct {
 		Name     string `json:"name" required:"true"`
 		ParentID string `json:"parent_id,omitempty"`
@@ -140,6 +157,10 @@ type idRequest struct {
 	ID string `path:"id" required:"true"`
 }
 
+type primaryImagesRequest struct {
+	ProductIDs string `query:"product_ids" required:"true" doc:"Comma-separated product ids (1-200)"`
+}
+
 // Register mounts master-data endpoints. A nil service still registers routes
 // so OpenAPI generation works without a database.
 func Register(api huma.API, svc *Service) {
@@ -198,6 +219,33 @@ func Register(api huma.API, svc *Service) {
 	})
 
 	huma.Register(api, huma.Operation{
+		OperationID: "masterdata.unit.update",
+		Method:      http.MethodPut,
+		Path:        "/api/v1/units/{id}",
+		Summary:     "Update a unit of measure",
+		Tags:        []string{"masterdata"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth(), authx.RequirePerm("masterdata.product.edit")},
+	}, func(ctx context.Context, in *updateUnitRequest) (*httpx.Item[UnitDTO], error) {
+		if svc == nil {
+			return nil, apperr.Internal("masterdata service is not configured")
+		}
+		actor, err := actorFrom(ctx)
+		if err != nil {
+			return nil, err
+		}
+		id, err := parseID(in.ID)
+		if err != nil {
+			return nil, err
+		}
+		out, err := svc.UpdateUnit(ctx, actor, id, in.Body.Name, in.Body.Decimals)
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewItem(httpx.TraceFrom(ctx), *out), nil
+	})
+
+	huma.Register(api, huma.Operation{
 		OperationID: "masterdata.category.list",
 		Method:      http.MethodGet,
 		Path:        "/api/v1/categories",
@@ -248,6 +296,40 @@ func Register(api huma.API, svc *Service) {
 			}
 		}
 		out, err := svc.CreateCategory(ctx, actor, in.Body.Name, parentID, in.Body.SortNo)
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewItem(httpx.TraceFrom(ctx), *out), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "masterdata.category.update",
+		Method:      http.MethodPut,
+		Path:        "/api/v1/categories/{id}",
+		Summary:     "Update a product category",
+		Tags:        []string{"masterdata"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth(), authx.RequirePerm("masterdata.product.edit")},
+	}, func(ctx context.Context, in *updateCategoryRequest) (*httpx.Item[CategoryDTO], error) {
+		if svc == nil {
+			return nil, apperr.Internal("masterdata service is not configured")
+		}
+		actor, err := actorFrom(ctx)
+		if err != nil {
+			return nil, err
+		}
+		id, err := parseID(in.ID)
+		if err != nil {
+			return nil, err
+		}
+		var parentID int64
+		if strings.TrimSpace(in.Body.ParentID) != "" {
+			parentID, err = parseID(in.Body.ParentID)
+			if err != nil {
+				return nil, err
+			}
+		}
+		out, err := svc.UpdateCategory(ctx, actor, id, in.Body.Name, parentID, in.Body.SortNo)
 		if err != nil {
 			return nil, err
 		}
@@ -480,6 +562,37 @@ func Register(api huma.API, svc *Service) {
 		}
 		projected := proj.Project(PolicyProduct, *out, authx.CapabilitiesFrom(ctx))
 		return httpx.NewItem(httpx.TraceFrom(ctx), httpx.NewProjected[ProductDTO](projected)), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "masterdata.product.primary_images",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/products/primary-images",
+		Summary:     "Get signed primary image URLs for products",
+		Tags:        []string{"masterdata"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
+	}, func(ctx context.Context, in *primaryImagesRequest) (*httpx.List[ProductImageDTO], error) {
+		if svc == nil {
+			return nil, apperr.Internal("masterdata service is not configured")
+		}
+		tenantID, err := tenantFrom(ctx)
+		if err != nil {
+			return nil, err
+		}
+		ids, err := parseProductIDs(in.ProductIDs)
+		if err != nil {
+			return nil, err
+		}
+		out, err := svc.PrimaryImageURLs(ctx, tenantID, ids)
+		if err != nil {
+			return nil, err
+		}
+		page := httpx.Pagination{Page: 1, PageSize: len(out)}
+		if page.PageSize == 0 {
+			page.PageSize = httpx.DefaultPageSize
+		}
+		return httpx.NewList(httpx.TraceFrom(ctx), out, page, int64(len(out))), nil
 	})
 
 	huma.Register(api, huma.Operation{
@@ -748,6 +861,36 @@ func parseID(raw string) (int64, error) {
 		return 0, apperr.Validation("id must be a positive integer string")
 	}
 	return id, nil
+}
+
+// parseProductIDs parses a comma-separated product id list, collapsing
+// duplicates while preserving first-seen order. It accepts 1-200 ids.
+func parseProductIDs(raw string) ([]int64, error) {
+	parts := strings.Split(raw, ",")
+	ids := make([]int64, 0, len(parts))
+	seen := make(map[int64]struct{}, len(parts))
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			return nil, apperr.Validation("product_ids is required")
+		}
+		id, err := strconv.ParseInt(part, 10, 64)
+		if err != nil || id <= 0 {
+			return nil, apperr.Validation("product_ids must be a comma-separated list of positive integers")
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	if len(ids) == 0 {
+		return nil, apperr.Validation("product_ids is required")
+	}
+	if len(ids) > 200 {
+		return nil, apperr.Validation("product_ids supports at most 200 ids")
+	}
+	return ids, nil
 }
 
 func parseBoolQuery(raw string) (*bool, error) {

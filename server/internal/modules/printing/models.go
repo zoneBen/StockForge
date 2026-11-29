@@ -160,6 +160,10 @@ type TemplateLayer struct {
 	// do not rasterise a human-readable caption (no server font rasteriser).
 	ShowText bool    `json:"show_text,omitempty"`
 	Opacity  float64 `json:"opacity,omitempty"` // 0..1 default 1
+	// Rotation is the overlay rotation in degrees, -180..180, 0 = upright.
+	// It is always passed to pdfcpu so its default diagonal rotation is never
+	// applied to square images such as QR codes.
+	Rotation float64 `json:"rotation,omitempty"`
 }
 
 // SealSpec controls the electronic seal stamp. Coordinates are millimetres from
@@ -586,6 +590,9 @@ func validateLayer(l *TemplateLayer, page PageSpec, widthMM, heightMM float64) e
 	if l.Opacity < 0 || l.Opacity > 1 {
 		return fmt.Errorf("opacity must be between 0 and 1")
 	}
+	if l.Rotation < -180 || l.Rotation > 180 {
+		return fmt.Errorf("旋转角度必须在 -180 到 180 度之间")
+	}
 	return nil
 }
 
@@ -711,8 +718,13 @@ func validateBlock(b *Block, depth int, count *int) error {
 		if strings.TrimSpace(b.Source) == "" {
 			return fmt.Errorf("table block requires source")
 		}
-		if _, ok := tableSources[strings.TrimSpace(b.Source)]; !ok {
+		source := strings.TrimSpace(b.Source)
+		if _, ok := tableSources[source]; !ok {
 			return fmt.Errorf("table source %q is not supported", b.Source)
+		}
+		registry := lineFieldRegistry
+		if source == TableSourceStatementLines {
+			registry = statementLinesFieldRegistry
 		}
 		if len(b.Columns) == 0 {
 			return fmt.Errorf("table block requires columns")
@@ -722,11 +734,12 @@ func validateBlock(b *Block, depth int, count *int) error {
 			if strings.TrimSpace(col.Field) == "" {
 				return fmt.Errorf("table columns[%d].field is required", i)
 			}
-			if _, ok := lineFieldRegistry[col.Field]; !ok {
+			label, ok := registry[col.Field]
+			if !ok {
 				return fmt.Errorf("unknown table field %q", col.Field)
 			}
 			if strings.TrimSpace(col.Title) == "" {
-				col.Title = lineFieldRegistry[col.Field]
+				col.Title = label
 			}
 			if err := validateWidth(col.Width); err != nil {
 				return fmt.Errorf("table columns[%d].width: %w", i, err)

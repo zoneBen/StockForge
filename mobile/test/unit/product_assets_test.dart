@@ -1,4 +1,6 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stockforge_mobile/core/network/api_client.dart';
 import 'package:stockforge_mobile/data/repositories/product_assets_repository.dart';
 
 void main() {
@@ -61,6 +63,82 @@ void main() {
       expect(productAssetTitleForFile('clip.mp4'), 'clip');
       expect(productAssetTitleForFile('no-extension'), 'no-extension');
       expect(productAssetTitleForFile('.hidden'), '.hidden');
+    });
+  });
+
+  group('primaryImageUrls', () {
+    test('maps rows and resolves relative urls in one request', () async {
+      RequestOptions? captured;
+      final dio = Dio();
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            captured = options;
+            handler.resolve(
+              Response<Object?>(
+                requestOptions: options,
+                statusCode: 200,
+                data: <String, Object?>{
+                  'data': <Object?>[
+                    <String, Object?>{
+                      'product_id': '1',
+                      'url': '/api/v1/files/1?signature=abc',
+                    },
+                    <String, Object?>{
+                      'product_id': '2',
+                      'url': 'https://cdn.example.com/two.png',
+                    },
+                  ],
+                  'meta': <String, Object?>{},
+                },
+              ),
+            );
+          },
+        ),
+      );
+      final repository = ProductAssetsRepository(
+        ApiClient(baseUrl: 'http://server:8080', dio: dio),
+      );
+
+      final urls = await repository.primaryImageUrls(<String>[
+        '1',
+        '2',
+        '1',
+        '',
+      ]);
+
+      expect(captured?.path, '/api/v1/products/primary-images');
+      expect(captured?.queryParameters['product_ids'], '1,2');
+      expect(urls.keys, containsAll(<String>['1', '2']));
+      expect(urls['1'], 'http://server:8080/api/v1/files/1?signature=abc');
+      expect(urls['2'], 'https://cdn.example.com/two.png');
+    });
+
+    test('returns an empty map without a request for blank ids', () async {
+      var requests = 0;
+      final dio = Dio();
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            requests += 1;
+            handler.resolve(
+              Response<Object?>(
+                requestOptions: options,
+                statusCode: 200,
+                data: <String, Object?>{'data': <Object?>[]},
+              ),
+            );
+          },
+        ),
+      );
+      final repository = ProductAssetsRepository(
+        ApiClient(baseUrl: 'http://server:8080', dio: dio),
+      );
+
+      final urls = await repository.primaryImageUrls(<String>['', '   ']);
+
+      expect(urls, isEmpty);
+      expect(requests, 0);
     });
   });
 }

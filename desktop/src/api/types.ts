@@ -466,6 +466,12 @@ export interface ProductDetail {
   attachment_count: number;
 }
 
+/** Signed primary-image URL for one product (only products with an image). */
+export interface ProductImageRef {
+  product_id: string;
+  url: string;
+}
+
 export interface ProductListParams {
   q?: string;
   categoryId?: string;
@@ -1711,6 +1717,8 @@ export interface CompanyProfile {
 export interface CompanyProfileInput {
   name: string;
   short_name?: string;
+  /** An empty string clears the uploaded logo. */
+  logo_file_id?: string;
   seal_file_id?: string;
   address?: string;
   phone?: string;

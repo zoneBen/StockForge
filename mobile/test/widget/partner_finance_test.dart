@@ -111,9 +111,40 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.byKey(const ValueKey('statement_print_7001')), findsNothing);
+
     await tester.tap(find.byKey(const ValueKey('partner_statement_7001')));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('statement_approve')), findsNothing);
+    expect(find.byKey(const ValueKey('statement_print')), findsNothing);
+  });
+
+  testWidgets('statement print actions follow the print permission', (
+    tester,
+  ) async {
+    final repository = FakeFinanceRepository();
+    await tester.pumpWidget(
+      app(
+        repository: repository,
+        page: const PartnerStatementsPage(),
+        permissions: <String>{
+          Perm.financeARAPView,
+          Perm.printingPrintExecute,
+          Perm.financePartnerStatementApprove,
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // List tile exposes a compact quick-print affordance.
+    expect(find.byKey(const ValueKey('statement_print_7001')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('partner_statement_7001')));
+    await tester.pumpAndSettle();
+
+    // The detail sheet still keeps the approve flow and adds print/share.
+    expect(find.byKey(const ValueKey('statement_print')), findsOneWidget);
+    expect(find.byKey(const ValueKey('statement_approve')), findsOneWidget);
   });
 }

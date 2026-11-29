@@ -18,6 +18,7 @@ const canManage = computed(() => capabilities.can('system.company.manage'));
 interface CompanyForm {
   name: string;
   short_name: string;
+  logo_file_id: string;
   seal_file_id: string;
   address: string;
   phone: string;
@@ -36,6 +37,8 @@ const saveError = ref<string | null>(null);
 const updatedAt = ref<string | null>(null);
 const sealUrl = ref('');
 const sealUploading = ref(false);
+const logoUrl = ref('');
+const logoUploading = ref(false);
 
 onMounted(load);
 
@@ -73,6 +76,11 @@ async function save(): Promise<void> {
 function assign(profile: CompanyProfile): void {
   form.name = profile.name ?? '';
   form.short_name = profile.short_name ?? '';
+  form.logo_file_id = profile.logo_file_id ?? '';
+  logoUrl.value = '';
+  if (form.logo_file_id) {
+    void loadLogoPreview(form.logo_file_id);
+  }
   form.seal_file_id = profile.seal_file_id ?? '';
   sealUrl.value = '';
   if (form.seal_file_id) {
@@ -92,6 +100,7 @@ function toInput(): CompanyProfileInput {
   return {
     name: form.name.trim(),
     short_name: form.short_name.trim(),
+    logo_file_id: form.logo_file_id,
     seal_file_id: form.seal_file_id || undefined,
     address: form.address.trim(),
     phone: form.phone.trim(),
@@ -107,6 +116,7 @@ function blankForm(): CompanyForm {
   return {
     name: '',
     short_name: '',
+    logo_file_id: '',
     seal_file_id: '',
     address: '',
     phone: '',
@@ -158,6 +168,48 @@ async function onSealSelected(event: Event): Promise<void> {
 function clearSeal(): void {
   form.seal_file_id = '';
   sealUrl.value = '';
+}
+
+async function loadLogoPreview(fileId: string): Promise<void> {
+  try {
+    const file = await getFile(fileId);
+    logoUrl.value = absoluteFileUrl(file.url);
+  } catch {
+    logoUrl.value = '';
+  }
+}
+
+async function onLogoSelected(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file || !canManage.value) {
+    return;
+  }
+  if (!/^image\//i.test(file.type)) {
+    saveError.value = '请选择图片文件（建议使用透明背景 PNG）';
+    return;
+  }
+  if (file.size > 15 * 1024 * 1024) {
+    saveError.value = '公司标志图片不能超过 15 MB';
+    return;
+  }
+  logoUploading.value = true;
+  saveError.value = null;
+  try {
+    const uploaded = await uploadProductFile(file, 'image');
+    form.logo_file_id = uploaded.id;
+    logoUrl.value = absoluteFileUrl(uploaded.url);
+  } catch (error: unknown) {
+    saveError.value = describeError(error).message;
+  } finally {
+    logoUploading.value = false;
+  }
+}
+
+function clearLogo(): void {
+  form.logo_file_id = '';
+  logoUrl.value = '';
 }
 
 function formatUpdatedAt(value: string | null): string {
@@ -281,38 +333,76 @@ function formatUpdatedAt(value: string | null): string {
           </label>
         </div>
 
-        <div class="seal-card">
-          <div>
-            <span class="seal-card__label">电子签章</span>
-            <p class="seal-card__hint">
-              上传透明背景的 PNG/JPEG 签章图片。启用签章的打印模板会把该图片盖到指定页面的指定位置。
-            </p>
-          </div>
-          <div class="seal-card__body">
-            <div class="seal-preview">
-              <img v-if="sealUrl" :src="sealUrl" alt="电子签章" />
-              <span v-else>未上传</span>
+        <div class="company-assets-grid">
+          <div class="seal-card">
+            <div>
+              <span class="seal-card__label">电子签章</span>
+              <p class="seal-card__hint">
+                上传透明背景的 PNG/JPEG 签章图片。启用签章的打印模板会把该图片盖到指定页面的指定位置。
+              </p>
             </div>
-            <div class="seal-card__actions">
-              <label class="ghost-button" :class="{ 'is-disabled': !canManage || sealUploading }">
-                {{ sealUploading ? '上传中…' : sealUrl ? '更换签章' : '上传签章' }}
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  hidden
+            <div class="seal-card__body">
+              <div class="seal-preview">
+                <img v-if="sealUrl" :src="sealUrl" alt="电子签章" />
+                <span v-else>未上传</span>
+              </div>
+              <div class="seal-card__actions">
+                <label class="ghost-button" :class="{ 'is-disabled': !canManage || sealUploading }">
+                  {{ sealUploading ? '上传中…' : sealUrl ? '更换签章' : '上传签章' }}
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    hidden
+                    :disabled="!canManage || sealUploading"
+                    @change="onSealSelected"
+                  />
+                </label>
+                <button
+                  v-if="sealUrl"
+                  type="button"
+                  class="ghost-button"
                   :disabled="!canManage || sealUploading"
-                  @change="onSealSelected"
-                />
-              </label>
-              <button
-                v-if="sealUrl"
-                type="button"
-                class="ghost-button"
-                :disabled="!canManage || sealUploading"
-                @click="clearSeal"
-              >
-                移除
-              </button>
+                  @click="clearSeal"
+                >
+                  移除
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="seal-card">
+            <div>
+              <span class="seal-card__label">公司标志 / Logo</span>
+              <p class="seal-card__hint">
+                用于打印模板页眉，也可作为图片图层插入任意位置；建议使用透明背景 PNG。
+              </p>
+            </div>
+            <div class="seal-card__body">
+              <div class="seal-preview">
+                <img v-if="logoUrl" :src="logoUrl" alt="公司标志" />
+                <span v-else>未上传</span>
+              </div>
+              <div class="seal-card__actions">
+                <label class="ghost-button" :class="{ 'is-disabled': !canManage || logoUploading }">
+                  {{ logoUploading ? '上传中…' : logoUrl ? '更换标志' : '上传标志' }}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    :disabled="!canManage || logoUploading"
+                    @change="onLogoSelected"
+                  />
+                </label>
+                <button
+                  v-if="logoUrl"
+                  type="button"
+                  class="ghost-button"
+                  :disabled="!canManage || logoUploading"
+                  @click="clearLogo"
+                >
+                  移除
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -342,6 +432,24 @@ function formatUpdatedAt(value: string | null): string {
 <style scoped>
 .company-card {
   padding: 20px 22px 22px;
+}
+
+.company-assets-grid {
+  display: grid;
+  gap: 14px;
+  margin: 18px 0 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.company-assets-grid .seal-card {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  margin: 0;
+}
+
+.company-assets-grid .seal-card__body {
+  justify-content: flex-start;
 }
 
 .seal-card {
@@ -425,5 +533,11 @@ function formatUpdatedAt(value: string | null): string {
   margin-top: 20px;
   padding-top: 16px;
   border-top: 1px solid var(--line);
+}
+
+@media (max-width: 900px) {
+  .company-assets-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

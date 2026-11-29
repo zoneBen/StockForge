@@ -9,6 +9,7 @@ import '../../../data/repositories/finance_repository.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/money_text.dart';
 import '../../masterdata/partner_search_sheet.dart';
+import '../../printing/print_document_sheet.dart';
 import '../finance_ui.dart';
 import 'partner_statements_controller.dart';
 
@@ -29,6 +30,7 @@ class PartnerStatementsPage extends ConsumerWidget {
     final capabilities = ref.watch(capabilitiesProvider);
     final canApprove =
         capabilities?.can(Perm.financePartnerStatementApprove) ?? false;
+    final canPrint = capabilities?.can(Perm.printingPrintExecute) ?? false;
     final state = ref.watch(partnerStatementsControllerProvider);
     final controller = ref.read(partnerStatementsControllerProvider.notifier);
 
@@ -59,6 +61,7 @@ class PartnerStatementsPage extends ConsumerWidget {
             child: _StatementsBody(
               state: state,
               canApprove: canApprove,
+              canPrint: canPrint,
               onRetry: controller.refresh,
               onLoadMore: controller.loadMore,
               onOpen: (summary) async {
@@ -77,6 +80,12 @@ class PartnerStatementsPage extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// Printable document label for a monthly statement: partner code + period.
+String statementPrintDocNo(PartnerStatementSummary summary) {
+  final code = summary.partner.code.trim();
+  return code.isEmpty ? summary.period : '$code · ${summary.period}';
 }
 
 Future<String?> _pickMonth(BuildContext context, String? current) async {
@@ -256,6 +265,7 @@ class _StatementsBody extends StatelessWidget {
   const _StatementsBody({
     required this.state,
     required this.canApprove,
+    required this.canPrint,
     required this.onRetry,
     required this.onLoadMore,
     required this.onOpen,
@@ -263,6 +273,7 @@ class _StatementsBody extends StatelessWidget {
 
   final PartnerStatementsState state;
   final bool canApprove;
+  final bool canPrint;
   final Future<void> Function() onRetry;
   final Future<void> Function() onLoadMore;
   final ValueChanged<PartnerStatementSummary> onOpen;
@@ -337,7 +348,14 @@ class _StatementsBody extends StatelessWidget {
         return _StatementCard(
           summary: summary,
           canApprove: canApprove,
+          canPrint: canPrint,
           onTap: () => onOpen(summary),
+          onPrint: () => showPrintDocumentSheet(
+            context,
+            docType: 'PARTNER_STATEMENT',
+            docId: summary.id,
+            docNo: statementPrintDocNo(summary),
+          ),
         );
       },
     );
@@ -348,12 +366,16 @@ class _StatementCard extends StatelessWidget {
   const _StatementCard({
     required this.summary,
     required this.canApprove,
+    required this.canPrint,
     required this.onTap,
+    required this.onPrint,
   });
 
   final PartnerStatementSummary summary;
   final bool canApprove;
+  final bool canPrint;
   final VoidCallback onTap;
+  final VoidCallback onPrint;
 
   @override
   Widget build(BuildContext context) {
@@ -384,6 +406,21 @@ class _StatementCard extends StatelessWidget {
                     ),
                   ),
                   FinancePill(label: summary.statusLabel, color: statusColor),
+                  if (canPrint) ...[
+                    const SizedBox(width: 2),
+                    IconButton(
+                      key: ValueKey('statement_print_${summary.id}'),
+                      tooltip: '打印 / 分享 PDF',
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints.tightFor(
+                        width: 32,
+                        height: 32,
+                      ),
+                      onPressed: onPrint,
+                      icon: const Icon(Icons.print_outlined, size: 18),
+                    ),
+                  ],
                 ],
               ),
               const SizedBox(height: 4),
@@ -593,6 +630,10 @@ class _PartnerStatementDetailSheetState
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final detail = _detail;
+    final canPrint =
+        ref.watch(capabilitiesProvider)?.can(Perm.printingPrintExecute) ??
+        false;
+    final canApprove = detail != null && detail.isPending && widget.canApprove;
     final height = MediaQuery.sizeOf(context).height * 0.86;
     return SizedBox(
       height: height,
@@ -623,20 +664,47 @@ class _PartnerStatementDetailSheetState
           ),
           Divider(height: 1, color: scheme.outlineVariant),
           Expanded(child: _buildContent(context)),
-          if (detail != null && detail.isPending && widget.canApprove)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-              child: FilledButton.icon(
-                key: const ValueKey('statement_approve'),
-                onPressed: _approving ? null : _approve,
-                icon: _approving
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.verified_outlined),
-                label: const Text('审核对账单'),
+          if (detail != null && (canPrint || canApprove))
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                child: Row(
+                  children: [
+                    if (canPrint)
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          key: const ValueKey('statement_print'),
+                          onPressed: () => showPrintDocumentSheet(
+                            context,
+                            docType: 'PARTNER_STATEMENT',
+                            docId: detail.summary.id,
+                            docNo: statementPrintDocNo(detail.summary),
+                          ),
+                          icon: const Icon(Icons.print_outlined, size: 18),
+                          label: const Text('打印 / 分享 PDF'),
+                        ),
+                      ),
+                    if (canPrint && canApprove) const SizedBox(width: 10),
+                    if (canApprove)
+                      Expanded(
+                        child: FilledButton.icon(
+                          key: const ValueKey('statement_approve'),
+                          onPressed: _approving ? null : _approve,
+                          icon: _approving
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.verified_outlined),
+                          label: const Text('审核对账单'),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
         ],

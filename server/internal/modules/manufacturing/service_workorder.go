@@ -875,6 +875,9 @@ func (s *Service) ShortageReport(ctx context.Context, tenantID int64, caps *auth
 		if shortage.IsNegative() {
 			shortage = decimal.Zero
 		}
+		if shortage.IsZero() {
+			continue
+		}
 		ref := refs[row.ProductID]
 		out = append(out, ShortageRowDTO{
 			ProductID: idString(row.ProductID), ProductCode: ref.Code, ProductName: ref.Name,

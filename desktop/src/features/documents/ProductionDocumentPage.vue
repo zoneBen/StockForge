@@ -3,8 +3,9 @@ import { computed, onMounted, ref } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 import PageHeader from '@/components/PageHeader.vue';
 import MoneyText from '@/components/MoneyText.vue';
+import ProductThumb from '@/components/ProductThumb.vue';
 import PrintPreviewDrawer from '@/features/printing/PrintPreviewDrawer.vue';
-import { errorMessage } from '@/api/client';
+import { errorMessage, listProductImages } from '@/api/client';
 import { getProductionDocument } from '@/api/manufacturing';
 import {
   documentStatusLabel,
@@ -31,6 +32,7 @@ const document = ref<DocumentDetail | null>(null);
 const loading = ref(false);
 const error = ref<string | null>(null);
 const printOpen = ref(false);
+const lineImages = ref<Record<string, string>>({});
 
 onMounted(load);
 
@@ -43,10 +45,35 @@ async function load(): Promise<void> {
   error.value = null;
   try {
     document.value = await getProductionDocument(documentId.value, docType.value);
+    void loadLineImages(document.value);
   } catch (loadError: unknown) {
     error.value = errorMessage(loadError);
   } finally {
     loading.value = false;
+  }
+}
+
+/** Thumbnails are best-effort; missing images keep the placeholder. */
+async function loadLineImages(detail: DocumentDetail | null): Promise<void> {
+  if (!detail) {
+    return;
+  }
+  const productIds = detail.lines.map((line) => line.product_id).filter(Boolean);
+  if (productIds.length === 0) {
+    return;
+  }
+  try {
+    const images = await listProductImages(productIds);
+    if (images.length === 0) {
+      return;
+    }
+    const next = { ...lineImages.value };
+    for (const image of images) {
+      next[image.product_id] = image.url;
+    }
+    lineImages.value = next;
+  } catch {
+    // Keep placeholders; the document must stay readable.
   }
 }
 </script>
@@ -133,10 +160,17 @@ async function load(): Promise<void> {
                   <tr v-for="line in document.lines" :key="line.id">
                     <td class="mono-cell">{{ line.line_no }}</td>
                     <td>
-                      <RouterLink :to="`/products/${line.product_id}`" class="mono-cell product-link">
-                        {{ line.product_code }}
-                      </RouterLink>
-                      <span class="muted-cell"> · {{ line.product_name }}</span>
+                      <div class="product-cell">
+                        <ProductThumb
+                          :url="lineImages[line.product_id]"
+                          :size="28"
+                          :alt="line.product_name"
+                        />
+                        <RouterLink :to="`/products/${line.product_id}`" class="mono-cell product-link">
+                          {{ line.product_code }}
+                        </RouterLink>
+                        <span class="muted-cell"> · {{ line.product_name }}</span>
+                      </div>
                     </td>
                     <td class="muted-cell">{{ line.spec || '—' }}</td>
                     <td class="align-right mono-cell">{{ formatQuantity(line.quantity) }} {{ line.unit_name }}</td>
@@ -228,6 +262,12 @@ async function load(): Promise<void> {
   color: var(--ink-strong);
   font-family: var(--font-mono);
   font-size: 1.05rem;
+}
+
+.product-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .policy-note {

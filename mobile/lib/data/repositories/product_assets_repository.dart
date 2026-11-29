@@ -131,6 +131,46 @@ class ProductAssetsRepository {
     return envelope.data;
   }
 
+  /// Batch-loads main-image URLs for [productIds].
+  ///
+  /// The endpoint only returns products that have a main image, so missing ids
+  /// are simply absent from the map. URLs are resolved to absolute, directly
+  /// renderable URLs. Ids are de-duplicated and chunked so a large page never
+  /// produces an oversized query string.
+  Future<Map<String, String>> primaryImageUrls(
+    List<String> productIds, {
+    CancelToken? cancelToken,
+  }) async {
+    final ids = <String>{
+      for (final id in productIds)
+        if (id.trim().isNotEmpty) id.trim(),
+    }.toList(growable: false);
+    if (ids.isEmpty) return const <String, String>{};
+
+    const chunkSize = 200;
+    final urls = <String, String>{};
+    for (var start = 0; start < ids.length; start += chunkSize) {
+      final end = start + chunkSize < ids.length
+          ? start + chunkSize
+          : ids.length;
+      final envelope = await _api.get<List<_PrimaryImageRef>>(
+        '/api/v1/products/primary-images',
+        query: <String, dynamic>{
+          'product_ids': ids.sublist(start, end).join(','),
+        },
+        decode: (data) => decodeJsonList(data, _PrimaryImageRef.fromJson),
+        cancelToken: cancelToken,
+      );
+      for (final image in envelope.data) {
+        final url = resolveFileUrl(image.url);
+        if (image.productId.isNotEmpty && url.isNotEmpty) {
+          urls[image.productId] = url;
+        }
+      }
+    }
+    return Map<String, String>.unmodifiable(urls);
+  }
+
   /// Uploads a local file to `/api/v1/files` and returns its server metadata.
   Future<FileAsset> uploadFile(
     File file, {
@@ -267,6 +307,22 @@ class ProductAssetsRepository {
   }
 }
 
+/// One `{product_id, url}` row from `/api/v1/products/primary-images`.
+class _PrimaryImageRef {
+  const _PrimaryImageRef({required this.productId, required this.url});
+
+  final String productId;
+  final String url;
+
+  factory _PrimaryImageRef.fromJson(Object? json) {
+    final map = asJsonMap(json) ?? const <String, dynamic>{};
+    return _PrimaryImageRef(
+      productId: asJsonString(map['product_id']),
+      url: asJsonString(map['url']),
+    );
+  }
+}
+
 String _productPath(String productId) =>
     '/api/v1/products/${Uri.encodeComponent(productId)}';
 
@@ -312,4 +368,19 @@ final productAttachmentsProvider = FutureProvider.autoDispose
       return ref
           .watch(productAssetsRepositoryProvider)
           .listAttachments(productId);
+    });
+
+/// Main-image URLs for a stable, comma-joined product id list.
+///
+/// The family key keeps one request per rendered page/load instead of one
+/// request per row. An empty key resolves to an empty map without a network
+/// call.
+final productPrimaryImageUrlsProvider = FutureProvider.autoDispose
+    .family<Map<String, String>, String>((ref, joinedProductIds) {
+      final ids = joinedProductIds
+          .split(',')
+          .map((id) => id.trim())
+          .where((id) => id.isNotEmpty)
+          .toList(growable: false);
+      return ref.watch(productAssetsRepositoryProvider).primaryImageUrls(ids);
     });

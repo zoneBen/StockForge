@@ -2,12 +2,15 @@
 import { computed, ref } from 'vue';
 import type { CompanyAsset } from '@/api/companyAssets';
 import {
+  COMPANY_LOGO_LABEL,
+  COMPANY_LOGO_SOURCE,
   PRINT_BARCODE_TYPE_OPTIONS,
   PRINT_LAYER_PAGE_OPTIONS,
   createDefaultLayer,
   layerContentLabel,
   layerOpacityLabel,
   layerPageLabel,
+  layerRotationLabel,
   layerSizeLabel,
   layerTypeLabel,
   validateLayer,
@@ -43,6 +46,7 @@ interface LayerDraft {
   width: number;
   height: number;
   opacity: number;
+  rotation: number;
   content: string;
   barcode_type: PrintBarcodeType;
   show_text: boolean;
@@ -62,8 +66,10 @@ const isFreeSizeDraft = computed(
 );
 const draftImageMissing = computed(() => {
   const source = layerDraft.value.source.trim();
-  return Boolean(source) && !props.companyAssets.some(
-    (asset) => companyAssetValue(asset.code) === source,
+  return (
+    Boolean(source) &&
+    source !== COMPANY_LOGO_SOURCE &&
+    !props.companyAssets.some((asset) => companyAssetValue(asset.code) === source)
   );
 });
 
@@ -77,6 +83,7 @@ function toDraft(layer: PrintLayer): LayerDraft {
     width: layer.width,
     height: layer.height,
     opacity: layer.opacity,
+    rotation: layer.rotation,
     content: layer.content ?? '',
     barcode_type: layer.barcode_type ?? 'CODE128',
     show_text: layer.show_text ?? true,
@@ -100,6 +107,7 @@ function fromDraft(draft: LayerDraft): PrintLayer {
     width: numeric(draft.width, 0),
     height: numeric(draft.height, 0),
     opacity: numeric(draft.opacity, 1),
+    rotation: numeric(draft.rotation, 0),
   };
   if (draft.type === 'barcode') {
     layer.content = draft.content.trim();
@@ -218,6 +226,7 @@ function deleteLayer(index: number): void {
             <th>页面</th>
             <th>X / Y</th>
             <th>尺寸</th>
+            <th>旋转</th>
             <th>不透明度</th>
             <th>操作</th>
           </tr>
@@ -238,6 +247,7 @@ function deleteLayer(index: number): void {
             <td>{{ layerPageLabel(layer.page) }}</td>
             <td class="layer-coords">{{ layer.x }} / {{ layer.y }}</td>
             <td>{{ layerSizeLabel(layer) }}</td>
+            <td class="layer-coords">{{ layerRotationLabel(layer) }}</td>
             <td>{{ layerOpacityLabel(layer) }}</td>
             <td class="layer-actions">
               <template v-if="!readonly">
@@ -298,6 +308,21 @@ function deleteLayer(index: number): void {
             <small v-if="layerFieldErrors.opacity" class="form-error">
               {{ layerFieldErrors.opacity }}
             </small>
+          </label>
+          <label class="form-field">
+            <span>旋转（度）</span>
+            <input
+              v-model.number="layerDraft.rotation"
+              type="number"
+              min="-180"
+              max="180"
+              step="1"
+              placeholder="0"
+            />
+            <small v-if="layerFieldErrors.rotation" class="form-error">
+              {{ layerFieldErrors.rotation }}
+            </small>
+            <small v-else class="form-hint">0 度保持条形码 / 二维码水平正向。</small>
           </label>
           <label class="form-field">
             <span>X（mm）</span>
@@ -392,6 +417,7 @@ function deleteLayer(index: number): void {
             <option value="">
               {{ companyAssetsLoading ? '读取中…' : '请选择' }}
             </option>
+            <option :value="COMPANY_LOGO_SOURCE">{{ COMPANY_LOGO_LABEL }}</option>
             <option
               v-for="asset in companyAssets"
               :key="asset.id"

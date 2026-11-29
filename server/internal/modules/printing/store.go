@@ -114,11 +114,12 @@ func (s *Store) CompanyProfile(ctx context.Context, tenantID int64) (CompanyProf
 		SELECT name,
 		       COALESCE(short_name, ''), COALESCE(address, ''), COALESCE(phone, ''),
 		       COALESCE(email, ''), COALESCE(tax_no, ''), COALESCE(bank_name, ''),
-		       COALESCE(bank_account, ''), COALESCE(website, ''), COALESCE(seal_file_id, 0)
+		       COALESCE(bank_account, ''), COALESCE(website, ''), COALESCE(logo_file_id, 0),
+		       COALESCE(seal_file_id, 0)
 		FROM sys_company_profile
 		WHERE tenant_id = ?`, tenantID).
 		Scan(&out.Name, &out.ShortName, &out.Address, &out.Phone, &out.Email,
-			&out.TaxNo, &out.BankName, &out.BankAccount, &out.Website, &out.SealFileID)
+			&out.TaxNo, &out.BankName, &out.BankAccount, &out.Website, &out.LogoFileID, &out.SealFileID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return CompanyProfile{}, nil
 	}

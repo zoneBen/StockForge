@@ -6,8 +6,10 @@ import '../../core/permissions/capabilities.dart';
 import '../../core/permissions/permissions.dart';
 import '../../core/utils/money.dart';
 import '../../data/models/stock.dart';
+import '../../data/repositories/product_assets_repository.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/money_text.dart';
+import '../../shared/widgets/product_thumbnail.dart';
 import 'inventory_controllers.dart';
 import 'inventory_widgets.dart';
 import 'stock_correction_sheet.dart';
@@ -30,6 +32,17 @@ class StockView extends ConsumerWidget {
 
     final state = ref.watch(stockListControllerProvider);
     final controller = ref.read(stockListControllerProvider.notifier);
+    final imageIds = <String>{
+      for (final item in state.items)
+        if (item.productId.isNotEmpty) item.productId,
+    }.toList(growable: false);
+    final imageUrls = imageIds.isEmpty
+        ? const <String, String>{}
+        : ref
+                  .watch(productPrimaryImageUrlsProvider(imageIds.join(',')))
+                  .asData
+                  ?.value ??
+              const <String, String>{};
     final capabilities = ref.watch(capabilitiesProvider);
     final canCorrect =
         (ref.watch(canProvider(Perm.otherInCreate)) &&
@@ -114,6 +127,7 @@ class StockView extends ConsumerWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                       child: _StockCard(
                         item: state.items[index],
+                        imageUrl: imageUrls[state.items[index].productId],
                         costPolicy: costPolicy,
                         amountPolicy: amountPolicy,
                         canCorrect: canCorrect,
@@ -129,6 +143,7 @@ class StockView extends ConsumerWidget {
                     padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
                     child: _StockCard(
                       item: item,
+                      imageUrl: imageUrls[item.productId],
                       costPolicy: costPolicy,
                       amountPolicy: amountPolicy,
                       canCorrect: canCorrect,
@@ -173,9 +188,11 @@ class _StockCard extends StatelessWidget {
     required this.amountPolicy,
     required this.canCorrect,
     required this.onCorrect,
+    this.imageUrl,
   });
 
   final StockItem item;
+  final String? imageUrl;
   final FieldPolicy costPolicy;
   final FieldPolicy amountPolicy;
   final bool canCorrect;
@@ -195,19 +212,7 @@ class _StockCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: scheme.tertiaryContainer,
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                  child: Icon(
-                    Icons.inventory_2_outlined,
-                    size: 19,
-                    color: scheme.onTertiaryContainer,
-                  ),
-                ),
+                ProductThumbnail(imageUrl: imageUrl, size: 46),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(

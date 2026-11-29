@@ -155,6 +155,7 @@ describe('serialization and save model', () => {
       y: 10,
       width: 50,
       height: 15,
+      rotation: 0,
       content: '{{document.no}}',
       barcode_type: 'CODE128',
       show_text: true,
@@ -239,6 +240,22 @@ describe('validation', () => {
     expect(
       validateLayer({ ...createDefaultLayer('image'), source: 'company.asset.wechat' }).ok,
     ).toBe(true);
+  });
+
+  it('serializes rotation to two decimals and bounds it to ±180°', () => {
+    expect(serializeLayer(barcodeLayer({ rotation: 12.345 })).rotation).toBe(12.35);
+    expect(validateLayer(barcodeLayer({ rotation: 0 })).ok).toBe(true);
+    expect(validateLayer(barcodeLayer({ rotation: 180 })).ok).toBe(true);
+    expect(validateLayer(barcodeLayer({ rotation: -180 })).ok).toBe(true);
+    expect(validateLayer(barcodeLayer({ rotation: 180.1 })).errors.rotation).toContain(
+      '旋转角度',
+    );
+    expect(validateLayer(barcodeLayer({ rotation: Number.NaN })).errors.rotation).toContain(
+      '旋转角度',
+    );
+    expect(readLayers([{ type: 'barcode', content: 'x', width: 20, height: 10 }])[0].rotation).toBe(
+      0,
+    );
   });
 
   it('allows natural size (0) for image and seal', () => {

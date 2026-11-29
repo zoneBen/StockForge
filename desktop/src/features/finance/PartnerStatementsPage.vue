@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import PageHeader from '@/components/PageHeader.vue';
 import MoneyText from '@/components/MoneyText.vue';
+import PrintPreviewDrawer from '@/features/printing/PrintPreviewDrawer.vue';
 import { errorMessage, listPartners } from '@/api/client';
 import {
   approvePartnerStatement,
@@ -35,6 +36,7 @@ const canView = computed(() => capabilities.can('finance.ar_ap.view'));
 const canApprove = computed(() =>
   capabilities.can('finance.partner_statement.approve'),
 );
+const canPrint = computed(() => capabilities.can('printing.print.execute'));
 
 const partners = ref<Partner[]>([]);
 const partnerError = ref<string | null>(null);
@@ -56,6 +58,10 @@ const detail = ref<PartnerStatementDetail | null>(null);
 const detailLoading = ref(false);
 const detailError = ref<string | null>(null);
 const approving = ref(false);
+
+const printOpen = ref(false);
+const printDocId = ref('');
+const printDocNo = ref('');
 
 let bootstrapped = false;
 
@@ -212,6 +218,18 @@ function lineTypeLabel(type: string): string {
     ? paymentTypeLabel(type)
     : documentTypeLabel(type);
 }
+
+function statementDocNo(statement: PartnerStatementSummary): string {
+  const code = statement.partner?.code?.trim() ?? '';
+  return code ? `${code}-${statement.period}` : statement.period;
+}
+
+function openPrint(statement: PartnerStatementSummary): void {
+  printDocId.value = statement.id;
+  printDocNo.value = statementDocNo(statement);
+  printOpen.value = true;
+}
+
 </script>
 
 <template>
@@ -345,13 +363,23 @@ function lineTypeLabel(type: string): string {
                   </td>
                   <td class="mono-cell">{{ formatDateTime(item.generated_at) }}</td>
                   <td>
-                    <button
-                      type="button"
-                      class="ghost-button small-button"
-                      @click="openDetail(item)"
-                    >
-                      查看
-                    </button>
+                    <div class="row-actions">
+                      <button
+                        type="button"
+                        class="ghost-button small-button"
+                        @click="openDetail(item)"
+                      >
+                        查看
+                      </button>
+                      <button
+                        v-if="canPrint"
+                        type="button"
+                        class="ghost-button small-button"
+                        @click="openPrint(item)"
+                      >
+                        打印 / PDF
+                      </button>
+                    </div>
                   </td>
                 </tr>
               </template>
@@ -484,6 +512,14 @@ function lineTypeLabel(type: string): string {
           <div class="modal-actions">
             <button type="button" class="ghost-button" @click="closeDetail">关闭</button>
             <button
+              v-if="canPrint"
+              type="button"
+              class="ghost-button"
+              @click="openPrint(detail)"
+            >
+              打印 / PDF
+            </button>
+            <button
               v-if="canApprove && detail.status === 'PENDING'"
               type="button"
               class="primary-button"
@@ -496,6 +532,14 @@ function lineTypeLabel(type: string): string {
         </template>
       </div>
     </div>
+
+    <PrintPreviewDrawer
+      :open="printOpen"
+      doc-type="PARTNER_STATEMENT"
+      :doc-id="printDocId"
+      :doc-no="printDocNo"
+      @close="printOpen = false"
+    />
   </section>
 </template>
 
@@ -505,6 +549,12 @@ function lineTypeLabel(type: string): string {
   margin-top: 2px;
   color: var(--ink-faint);
   font-size: 0.62rem;
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .statement-head {
@@ -567,10 +617,12 @@ function lineTypeLabel(type: string): string {
   border-radius: var(--radius-md);
 }
 
+/* Kept below the shared SideDrawer (z-index 70/71) so the print drawer can
+   open on top of the still-usable statement detail modal. */
 .modal-mask {
   position: fixed;
   inset: 0;
-  z-index: 1200;
+  z-index: 60;
   display: flex;
   align-items: center;
   justify-content: center;

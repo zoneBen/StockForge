@@ -21,6 +21,7 @@ type CompanyProfile struct {
 	BankName    string
 	BankAccount string
 	Website     string
+	LogoFileID  int64
 	SealFileID  int64
 }
 
@@ -43,9 +44,9 @@ func buildPrintData(company CompanyProfile, terms *Terms, partner *masterdata.Pa
 		"bank_name":    company.BankName,
 		"bank_account": company.BankAccount,
 		"website":      company.Website,
-		// File storage for sys_company_profile.logo_file_id is not implemented
-		// yet, so built-in templates get a bundled mark rather than a broken
-		// image. Seal remains empty until a signature/seal service exists.
+		// The bundled mark is the fallback; an uploaded company logo replaces
+		// it through attachLogoImage after the profile is loaded. Seal stays
+		// empty until the seal loader resolves it.
 		"logo":   defaultLogo(),
 		"seal":   "",
 		"asset":  map[string]any{},
@@ -225,7 +226,11 @@ func SampleData(company CompanyProfile, terms *Terms, userDisplay, docType strin
 			{LineNo: 2, ProductCode: "RAW-BOX-001", ProductName: "包装盒", Spec: strPtr("牛皮纸"), UnitName: "个", Quantity: "2.000000", UnitPrice: "15.500000", Amount: "31.0000", FulfilledQuantity: "0.000000", ReturnedQuantity: "0.000000"},
 		},
 	}
-	return buildPrintData(company, terms, partner, doc, userDisplay, PageInfo{Current: 1, Total: 1}, now)
+	data := buildPrintData(company, terms, partner, doc, userDisplay, PageInfo{Current: 1, Total: 1}, now)
+	// Statement variables always resolve during previews; a non-statement
+	// template simply ignores them.
+	data["statement"] = sampleStatementData(now)
+	return data
 }
 
 func docTypeName(docType string) string {
@@ -240,6 +245,8 @@ func docTypeName(docType string) string {
 		return "零售小票"
 	case DocTypeRetailReturn:
 		return "零售退货小票"
+	case DocTypePartnerStatement:
+		return "往来对账单"
 	}
 	if dt, ok := meta.Get(docType); ok {
 		return dt.Name

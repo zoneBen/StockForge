@@ -2,9 +2,10 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { RouterLink } from 'vue-router';
 import PageHeader from '@/components/PageHeader.vue';
+import ProductThumb from '@/components/ProductThumb.vue';
 import BomDrawer from './BomDrawer.vue';
 import BomCostDrawer from './BomCostDrawer.vue';
-import { errorMessage, listProducts } from '@/api/client';
+import { errorMessage, listProductImages, listProducts } from '@/api/client';
 import {
   activateBom,
   deactivateBom,
@@ -35,6 +36,7 @@ const loading = ref(false);
 const listError = ref<string | null>(null);
 const actionError = ref<string | null>(null);
 const actionBusy = ref<string | null>(null);
+const bomImages = ref<Record<string, string>>({});
 
 const products = ref<Product[]>([]);
 const optionsError = ref<string | null>(null);
@@ -82,12 +84,34 @@ async function loadBoms(): Promise<void> {
       q: keyword.value.trim() || undefined,
     });
     total.value = items.value.length;
+    void loadBomImages(items.value);
   } catch (error: unknown) {
     listError.value = errorMessage(error);
     items.value = [];
     total.value = 0;
   } finally {
     loading.value = false;
+  }
+}
+
+/** Thumbnails are best-effort; missing images fall back to the placeholder. */
+async function loadBomImages(rows: BomSummary[]): Promise<void> {
+  const productIds = rows.map((row) => row.product_id).filter(Boolean);
+  if (productIds.length === 0) {
+    return;
+  }
+  try {
+    const images = await listProductImages(productIds);
+    if (images.length === 0) {
+      return;
+    }
+    const next = { ...bomImages.value };
+    for (const image of images) {
+      next[image.product_id] = image.url;
+    }
+    bomImages.value = next;
+  } catch {
+    // Keep placeholders; the BOM list must stay usable.
   }
 }
 
@@ -236,13 +260,20 @@ async function toggleActive(bom: BomSummary): Promise<void> {
               <template v-else>
                 <tr v-for="bom in items" :key="bom.id">
                   <td>
-                    <RouterLink
-                      :to="`/products/${bom.product_id}`"
-                      class="product-link"
-                    >
-                      <span class="mono-cell">{{ bom.product_code }}</span>
-                      <span class="muted-cell"> · {{ bom.product_name }}</span>
-                    </RouterLink>
+                    <div class="product-cell">
+                      <ProductThumb
+                        :url="bomImages[bom.product_id]"
+                        :size="34"
+                        :alt="bom.product_name"
+                      />
+                      <RouterLink
+                        :to="`/products/${bom.product_id}`"
+                        class="product-link"
+                      >
+                        <span class="mono-cell">{{ bom.product_code }}</span>
+                        <span class="muted-cell"> · {{ bom.product_name }}</span>
+                      </RouterLink>
+                    </div>
                   </td>
                   <td>{{ bom.name }}</td>
                   <td class="mono-cell">{{ bom.version }}</td>
@@ -324,6 +355,12 @@ async function toggleActive(bom: BomSummary): Promise<void> {
 .row-link:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+.product-cell {
+  display: flex;
+  align-items: center;
+  gap: 9px;
 }
 
 .product-link {

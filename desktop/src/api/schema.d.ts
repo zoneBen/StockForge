@@ -318,6 +318,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update a product category */
+        put: operations["masterdata.category.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/company": {
         parameters: {
             query?: never;
@@ -1444,6 +1461,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/products/primary-images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get signed primary image URLs for products */
+        get: operations["masterdata.product.primary_images"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/products/search": {
         parameters: {
             query?: never;
@@ -1736,6 +1770,23 @@ export interface paths {
         put?: never;
         /** Create a unit of measure */
         post: operations["masterdata.unit.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/units/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update a unit of measure */
+        put: operations["masterdata.unit.update"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2952,6 +3003,10 @@ export interface components {
             data: components["schemas"]["PrinterDTO"][] | null;
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeListProductImageDTO: {
+            data: components["schemas"]["ProductImageDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeListProjectedAccountDTO: {
             data: components["schemas"]["AccountDTO"][] | null;
             meta: components["schemas"]["Meta"];
@@ -3777,6 +3832,10 @@ export interface components {
             product: components["schemas"]["ProductDTO"];
             recent_sales: components["schemas"]["ProductRecentSaleDTO"][] | null;
         };
+        ProductImageDTO: {
+            product_id: string;
+            url: string;
+        };
         ProductRecentSaleDTO: {
             amount: string;
             doc_date: string;
@@ -4091,6 +4150,8 @@ export interface components {
             /** Format: double */
             opacity?: number;
             page?: string;
+            /** Format: double */
+            rotation?: number;
             show_text?: boolean;
             source?: string;
             type: string;
@@ -4217,6 +4278,12 @@ export interface components {
             remark?: string;
             title: string;
         };
+        UpdateCategoryRequestBody: {
+            name: string;
+            parent_id?: string;
+            /** Format: int64 */
+            sort_no?: number;
+        };
         UpdateCompanyRequestBody: {
             /** @description Address (<=255 chars) */
             address?: string;
@@ -4226,6 +4293,8 @@ export interface components {
             bank_name?: string;
             /** @description Email (<=128 chars) */
             email?: string;
+            /** @description Uploaded logo image file id (empty clears) */
+            logo_file_id?: string;
             /** @description Company name (<=128 chars) */
             name: string;
             /** @description Phone (<=32 chars) */
@@ -4249,6 +4318,16 @@ export interface components {
             display_name: string;
             /** Format: int64 */
             status: number;
+        };
+        UpdateUnitRequestBody: {
+            /**
+             * Format: int64
+             * @description Decimal places (0-6)
+             * @example 0
+             */
+            decimals: number;
+            /** @description Unit name, e.g. 个 / 箱 */
+            name: string;
         };
         UserAdmin: {
             created_at: string;
@@ -5230,6 +5309,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CreateCategoryRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeCategoryDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "masterdata.category.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCategoryRequestBody"];
             };
         };
         responses: {
@@ -8100,6 +8214,38 @@ export interface operations {
             };
         };
     };
+    "masterdata.product.primary_images": {
+        parameters: {
+            query: {
+                /** @description Comma-separated product ids (1-200) */
+                product_ids: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListProductImageDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
     "masterdata.product.search": {
         parameters: {
             query?: {
@@ -8929,6 +9075,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CreateUnitRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeUnitDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "masterdata.unit.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUnitRequestBody"];
             };
         };
         responses: {

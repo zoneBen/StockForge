@@ -6,6 +6,8 @@ import {
   errorMessage,
   listCategories,
   listUnits,
+  updateCategory,
+  updateUnit,
 } from '@/api/client';
 import { useCapabilitiesStore } from '@/stores/capabilities';
 import { describeError } from '@/utils/errors';
@@ -13,6 +15,7 @@ import type { Category, Unit } from '@/api/types';
 
 const capabilities = useCapabilitiesStore();
 const canCreate = computed(() => capabilities.can('masterdata.product.create'));
+const canEdit = computed(() => capabilities.can('masterdata.product.edit'));
 
 const units = ref<Unit[]>([]);
 const categories = ref<Category[]>([]);
@@ -26,6 +29,21 @@ const unitError = ref<string | null>(null);
 const categoryForm = reactive({ name: '', parent_id: '', sort_no: '0' });
 const categorySaving = ref(false);
 const categoryError = ref<string | null>(null);
+
+const unitEditOpen = ref(false);
+const unitEditId = ref('');
+const unitEditForm = reactive({ name: '', decimals: '0' });
+const unitEditSaving = ref(false);
+const unitEditError = ref<string | null>(null);
+
+const categoryEditOpen = ref(false);
+const categoryEditId = ref('');
+const categoryEditForm = reactive({ name: '', parent_id: '', sort_no: '0' });
+const categoryEditSaving = ref(false);
+const categoryEditError = ref<string | null>(null);
+const categoryParentOptions = computed(() =>
+  categories.value.filter((category) => category.id !== categoryEditId.value),
+);
 
 onMounted(loadOptions);
 
@@ -97,6 +115,91 @@ async function submitCategory(): Promise<void> {
   }
 }
 
+function openUnitEdit(unit: Unit): void {
+  unitEditId.value = unit.id;
+  unitEditForm.name = unit.name;
+  unitEditForm.decimals = String(unit.decimals);
+  unitEditError.value = null;
+  unitEditOpen.value = true;
+}
+
+function closeUnitEdit(): void {
+  unitEditOpen.value = false;
+  unitEditId.value = '';
+  unitEditError.value = null;
+}
+
+async function saveUnitEdit(): Promise<void> {
+  if (unitEditSaving.value || !unitEditId.value) {
+    return;
+  }
+  unitEditError.value = null;
+  if (!unitEditForm.name.trim()) {
+    unitEditError.value = '请填写单位名称';
+    return;
+  }
+  const decimals = Number(unitEditForm.decimals || 0);
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 6) {
+    unitEditError.value = '小数位必须是 0 到 6 之间的整数';
+    return;
+  }
+  unitEditSaving.value = true;
+  try {
+    await updateUnit(unitEditId.value, { name: unitEditForm.name.trim(), decimals });
+    closeUnitEdit();
+    await loadOptions();
+  } catch (error: unknown) {
+    unitEditError.value = describeError(error).message;
+  } finally {
+    unitEditSaving.value = false;
+  }
+}
+
+function openCategoryEdit(category: Category): void {
+  categoryEditId.value = category.id;
+  categoryEditForm.name = category.name;
+  categoryEditForm.parent_id = category.parent_id ?? '';
+  categoryEditForm.sort_no = String(category.sort_no ?? 0);
+  categoryEditError.value = null;
+  categoryEditOpen.value = true;
+}
+
+function closeCategoryEdit(): void {
+  categoryEditOpen.value = false;
+  categoryEditId.value = '';
+  categoryEditError.value = null;
+}
+
+async function saveCategoryEdit(): Promise<void> {
+  if (categoryEditSaving.value || !categoryEditId.value) {
+    return;
+  }
+  categoryEditError.value = null;
+  if (!categoryEditForm.name.trim()) {
+    categoryEditError.value = '请填写分类名称';
+    return;
+  }
+  if (categoryEditForm.parent_id === categoryEditId.value) {
+    categoryEditError.value = '上级分类不能是当前分类本身';
+    return;
+  }
+  const sortNo = Number(categoryEditForm.sort_no || 0);
+  categoryEditSaving.value = true;
+  try {
+    await updateCategory(categoryEditId.value, {
+      name: categoryEditForm.name.trim(),
+      parent_id: categoryEditForm.parent_id || undefined,
+      sort_no: Number.isFinite(sortNo) ? sortNo : 0,
+    });
+    closeCategoryEdit();
+    await loadOptions();
+  } catch (error: unknown) {
+    categoryEditError.value = describeError(error).message;
+  } finally {
+    categoryEditSaving.value = false;
+  }
+}
+
 function parentName(category: Category): string {
   if (!category.parent_id) {
     return '—';
@@ -150,11 +253,12 @@ function parentName(category: Category): string {
                 <th>名称</th>
                 <th class="align-right">小数位</th>
                 <th>ID</th>
+                <th v-if="canEdit">操作</th>
               </tr>
             </thead>
             <tbody>
               <tr v-if="loading">
-                <td colspan="3" class="table-empty">
+                <td :colspan="canEdit ? 4 : 3" class="table-empty">
                   <span class="table-loading"><span class="spinner" />读取中…</span>
                 </td>
               </tr>
@@ -163,10 +267,19 @@ function parentName(category: Category): string {
                   <td><strong>{{ unit.name }}</strong></td>
                   <td class="align-right mono-cell">{{ unit.decimals }}</td>
                   <td class="muted-cell mono-cell">{{ unit.id }}</td>
+                  <td v-if="canEdit">
+                    <button
+                      type="button"
+                      class="ghost-button small-button"
+                      @click="openUnitEdit(unit)"
+                    >
+                      编辑
+                    </button>
+                  </td>
                 </tr>
               </template>
               <tr v-if="!loading && units.length === 0">
-                <td colspan="3" class="table-empty">
+                <td :colspan="canEdit ? 4 : 3" class="table-empty">
                   <div class="empty-copy"><strong>还没有单位</strong></div>
                 </td>
               </tr>
@@ -215,11 +328,12 @@ function parentName(category: Category): string {
                 <th>名称</th>
                 <th>上级</th>
                 <th class="align-right">排序</th>
+                <th v-if="canEdit">操作</th>
               </tr>
             </thead>
             <tbody>
               <tr v-if="loading">
-                <td colspan="3" class="table-empty">
+                <td :colspan="canEdit ? 4 : 3" class="table-empty">
                   <span class="table-loading"><span class="spinner" />读取中…</span>
                 </td>
               </tr>
@@ -228,10 +342,19 @@ function parentName(category: Category): string {
                   <td><strong>{{ category.name }}</strong></td>
                   <td class="muted-cell">{{ parentName(category) }}</td>
                   <td class="align-right mono-cell">{{ category.sort_no }}</td>
+                  <td v-if="canEdit">
+                    <button
+                      type="button"
+                      class="ghost-button small-button"
+                      @click="openCategoryEdit(category)"
+                    >
+                      编辑
+                    </button>
+                  </td>
                 </tr>
               </template>
               <tr v-if="!loading && categories.length === 0">
-                <td colspan="3" class="table-empty">
+                <td :colspan="canEdit ? 4 : 3" class="table-empty">
                   <div class="empty-copy"><strong>还没有分类</strong></div>
                 </td>
               </tr>
@@ -239,6 +362,98 @@ function parentName(category: Category): string {
           </table>
         </div>
       </section>
+    </div>
+
+    <div v-if="unitEditOpen" class="modal-mask" @click.self="closeUnitEdit">
+      <div class="modal-card" role="dialog" aria-modal="true" aria-label="编辑计量单位">
+        <h3>编辑计量单位</h3>
+        <div v-if="unitEditError" class="notice-banner notice-banner--error" role="alert">
+          <span>{{ unitEditError }}</span>
+        </div>
+        <div class="form-grid">
+          <label class="form-field">
+            <span>名称</span>
+            <input
+              v-model="unitEditForm.name"
+              type="text"
+              maxlength="32"
+              autocomplete="off"
+            />
+          </label>
+          <label class="form-field">
+            <span>小数位</span>
+            <input v-model="unitEditForm.decimals" type="number" min="0" max="6" step="1" />
+          </label>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="ghost-button" :disabled="unitEditSaving" @click="closeUnitEdit">
+            取消
+          </button>
+          <button
+            type="button"
+            class="primary-button"
+            :disabled="unitEditSaving"
+            @click="saveUnitEdit"
+          >
+            {{ unitEditSaving ? '保存中…' : '保存单位' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="categoryEditOpen" class="modal-mask" @click.self="closeCategoryEdit">
+      <div class="modal-card" role="dialog" aria-modal="true" aria-label="编辑商品分类">
+        <h3>编辑商品分类</h3>
+        <div v-if="categoryEditError" class="notice-banner notice-banner--error" role="alert">
+          <span>{{ categoryEditError }}</span>
+        </div>
+        <div class="form-grid">
+          <label class="form-field">
+            <span>名称</span>
+            <input
+              v-model="categoryEditForm.name"
+              type="text"
+              maxlength="64"
+              autocomplete="off"
+            />
+          </label>
+          <label class="form-field">
+            <span>上级分类</span>
+            <select v-model="categoryEditForm.parent_id">
+              <option value="">顶层分类</option>
+              <option
+                v-for="category in categoryParentOptions"
+                :key="category.id"
+                :value="category.id"
+              >
+                {{ category.name }}
+              </option>
+            </select>
+          </label>
+          <label class="form-field">
+            <span>排序</span>
+            <input v-model="categoryEditForm.sort_no" type="number" step="1" />
+          </label>
+        </div>
+        <div class="modal-actions">
+          <button
+            type="button"
+            class="ghost-button"
+            :disabled="categoryEditSaving"
+            @click="closeCategoryEdit"
+          >
+            取消
+          </button>
+          <button
+            type="button"
+            class="primary-button"
+            :disabled="categoryEditSaving"
+            @click="saveCategoryEdit"
+          >
+            {{ categoryEditSaving ? '保存中…' : '保存分类' }}
+          </button>
+        </div>
+      </div>
     </div>
   </section>
 </template>
@@ -273,6 +488,44 @@ function parentName(category: Category): string {
 
 .inline-form__error {
   padding: 0 18px 10px;
+}
+
+.modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.38);
+}
+
+.modal-card {
+  width: min(520px, 96vw);
+  max-height: 90vh;
+  padding: 24px;
+  overflow-y: auto;
+  border-radius: 10px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-md);
+}
+
+.modal-card h3 {
+  margin: 0 0 18px;
+  color: var(--ink-strong);
+  font-size: 1rem;
+}
+
+.modal-card .notice-banner {
+  margin-bottom: 14px;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
 }
 
 @media (max-width: 900px) {

@@ -69,6 +69,17 @@ var variableRegistry = map[string]variableDef{
 	"terms.code":    {Label: "条款代码"},
 	"terms.name":    {Label: "条款名称"},
 	"terms.content": {Label: "条款内容"},
+
+	"statement.period":          {Label: "对账期间"},
+	"statement.period_start":    {Label: "对账起始日期"},
+	"statement.period_end":      {Label: "对账截止日期"},
+	"statement.opening_balance": {Label: "期初余额", Sensitive: true},
+	"statement.increase_total":  {Label: "本期增加合计", Sensitive: true},
+	"statement.decrease_total":  {Label: "本期减少合计", Sensitive: true},
+	"statement.closing_balance": {Label: "期末余额", Sensitive: true},
+	"statement.line_count":      {Label: "对账明细数量"},
+	"statement.status":          {Label: "对账状态"},
+	"statement.status_name":     {Label: "对账状态名称"},
 }
 
 // lineFieldRegistry lists the table columns a template may bind to.
@@ -88,9 +99,26 @@ var lineFieldRegistry = map[string]string{
 	"counted_quantity":   "实盘数量",
 }
 
+// TableSourceStatementLines is the statement line collection source.
+const TableSourceStatementLines = "statement.lines"
+
+// statementLinesFieldRegistry lists the columns a statement line table may
+// bind to. It is separate from lineFieldRegistry because the row shapes differ.
+var statementLinesFieldRegistry = map[string]string{
+	"date":      "日期",
+	"doc_no":    "单号",
+	"type":      "类型",
+	"type_name": "类型名称",
+	"summary":   "摘要",
+	"increase":  "增加",
+	"decrease":  "减少",
+	"balance":   "余额",
+}
+
 // tableSources are the only collection variables a table may render.
 var tableSources = map[string]string{
-	"document.lines": "商品明细",
+	"document.lines":          "商品明细",
+	TableSourceStatementLines: "对账明细",
 }
 
 // allowedFilters is the whitelist registered into html/template. Nothing that

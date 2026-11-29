@@ -302,7 +302,12 @@ class DashboardDrilldownController extends Notifier<DashboardDrilldownState> {
       final rows = await ref
           .read(manufacturingRepositoryProvider)
           .listShortage();
-      final entries = rows.map(_shortageEntry).toList(growable: false);
+      // The server already drops non-positive rows, but filter defensively so
+      // an older/rolled-back server can never render an empty shortage table.
+      final entries = rows
+          .where((row) => (num.tryParse(row.shortageQty.trim()) ?? 0) > 0)
+          .map(_shortageEntry)
+          .toList(growable: false);
       return _ShortageResult(entries: entries, total: entries.length);
     } on ApiException catch (error) {
       return _ShortageResult(error: error.message);

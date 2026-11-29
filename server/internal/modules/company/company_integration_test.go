@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"os"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -45,10 +47,19 @@ func TestCompanyProfileIntegration(t *testing.T) {
 	}
 	defer func() {
 		_, _ = db.ExecContext(context.Background(), `DELETE FROM sys_company_profile WHERE tenant_id = ?`, tenantID)
+		_, _ = db.ExecContext(context.Background(), `DELETE FROM sys_file WHERE tenant_id = ?`, tenantID)
 		_, _ = db.ExecContext(context.Background(), `DELETE FROM sys_audit_log WHERE tenant_id = ?`, tenantID)
 	}()
 
 	ids := idgen.MustNew(986)
+	logoFileID := ids.Next()
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO sys_file
+		    (id, tenant_id, original_name, content_type, size_bytes, sha256, storage_key, created_at)
+		VALUES (?, ?, 'logo.png', 'image/png', 4, ?, ?, CURRENT_TIMESTAMP(3))`,
+		logoFileID, tenantID, strings.Repeat("0", 64), "test/logo.png"); err != nil {
+		t.Fatalf("insert logo file: %v", err)
+	}
 	svc := NewService(NewStore(db, ids, clock.System{}))
 
 	empty, err := svc.Get(ctx, tenantID)
@@ -63,6 +74,7 @@ func TestCompanyProfileIntegration(t *testing.T) {
 	updated, err := svc.Update(ctx, actor, CompanyProfileInput{
 		Name:        "  测试有限公司  ",
 		ShortName:   "测试公司",
+		LogoFileID:  strconv.FormatInt(logoFileID, 10),
 		Address:     "上海市浦东新区世纪大道 1 号",
 		Phone:       "021-12345678",
 		Email:       "finance@example.com",
@@ -83,12 +95,16 @@ func TestCompanyProfileIntegration(t *testing.T) {
 	if updated.UpdatedAt == nil || *updated.UpdatedAt == "" {
 		t.Fatal("updated_at should be populated")
 	}
+	if updated.LogoFileID == nil || *updated.LogoFileID != strconv.FormatInt(logoFileID, 10) {
+		t.Fatalf("logo_file_id = %v, want %d", updated.LogoFileID, logoFileID)
+	}
 
 	loaded, err := svc.Get(ctx, tenantID)
 	if err != nil {
 		t.Fatalf("get profile: %v", err)
 	}
 	if loaded.Name != "测试有限公司" ||
+		loaded.LogoFileID == nil || *loaded.LogoFileID != strconv.FormatInt(logoFileID, 10) ||
 		loaded.Address == nil || *loaded.Address != "上海市浦东新区世纪大道 1 号" ||
 		loaded.Phone == nil || *loaded.Phone != "021-12345678" ||
 		loaded.Email == nil || *loaded.Email != "finance@example.com" ||

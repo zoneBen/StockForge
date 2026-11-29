@@ -23,6 +23,12 @@ var ErrNotFound = errors.New("masterdata: not found")
 // ErrDuplicate is returned when a unique key is violated.
 var ErrDuplicate = errors.New("masterdata: duplicate")
 
+// ErrCycle is returned when re-parenting a category would create a cycle.
+var ErrCycle = errors.New("masterdata: category cycle")
+
+// maxCategoryParentHops bounds parent-chain traversal during cycle checks.
+const maxCategoryParentHops = 100
+
 // Store is the master-data repository.
 type Store struct {
 	db    *sql.DB
@@ -96,6 +102,56 @@ func (s *Store) CreateUnit(ctx context.Context, actor audit.Actor, name string, 
 		return nil, fmt.Errorf("commit create unit: %w", err)
 	}
 	return dto, nil
+}
+
+// UpdateUnit updates a unit and appends an audit row. The current row is loaded
+// inside the transaction and ErrNotFound is returned when it is missing.
+func (s *Store) UpdateUnit(ctx context.Context, actor audit.Actor, id int64, name string, decimals int) (*UnitDTO, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("begin update unit: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	before, err := getUnitTx(ctx, tx, actor.TenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE md_unit
+		SET name = ?, decimals = ?
+		WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL`,
+		name, decimals, actor.TenantID, id); err != nil {
+		return nil, wrapDB(err, "update unit")
+	}
+	after := &UnitDTO{ID: idString(id), Name: name, Decimals: decimals}
+	if err := s.audit.Write(ctx, tx, actor, audit.Entry{
+		Action: audit.ActionUpdate, EntityType: "md_unit", EntityID: id, Before: before, After: after,
+	}); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit update unit: %w", err)
+	}
+	return after, nil
+}
+
+func getUnitTx(ctx context.Context, tx *sql.Tx, tenantID, id int64) (*UnitDTO, error) {
+	var (
+		name     string
+		decimals int
+	)
+	err := tx.QueryRowContext(ctx, `
+		SELECT name, decimals FROM md_unit
+		WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL
+		FOR UPDATE`, tenantID, id).Scan(&name, &decimals)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("load unit: %w", err)
+	}
+	return &UnitDTO{ID: idString(id), Name: name, Decimals: decimals}, nil
 }
 
 // UnitExists reports whether a live unit exists.
@@ -194,6 +250,140 @@ func (s *Store) CreateCategory(ctx context.Context, actor audit.Actor, name stri
 		return nil, fmt.Errorf("commit create category: %w", err)
 	}
 	return dto, nil
+}
+
+// UpdateCategory updates a category and appends an audit row. The current row
+// is loaded inside the transaction; the parent must exist and re-parenting must
+// not create a cycle.
+func (s *Store) UpdateCategory(ctx context.Context, actor audit.Actor, id int64, name string, parentID int64, sortNo int) (*CategoryDTO, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("begin update category: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	before, err := getCategoryTx(ctx, tx, actor.TenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	if parentID != 0 {
+		exists, err := categoryExistsTx(ctx, tx, actor.TenantID, parentID)
+		if err != nil {
+			return nil, err
+		}
+		if !exists {
+			return nil, ErrNotFound
+		}
+		cycle, err := categoryCycle(ctx, id, parentID, func(ctx context.Context, current int64) (int64, bool, error) {
+			return categoryParentTx(ctx, tx, actor.TenantID, current)
+		})
+		if err != nil {
+			return nil, err
+		}
+		if cycle {
+			return nil, ErrCycle
+		}
+	}
+	var parent any
+	if parentID != 0 {
+		parent = parentID
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE md_category
+		SET parent_id = ?, name = ?, sort_no = ?
+		WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL`,
+		parent, name, sortNo, actor.TenantID, id); err != nil {
+		return nil, wrapDB(err, "update category")
+	}
+	after := &CategoryDTO{ID: idString(id), ParentID: int64PtrFromInt(parentID), Name: name, SortNo: sortNo}
+	if err := s.audit.Write(ctx, tx, actor, audit.Entry{
+		Action: audit.ActionUpdate, EntityType: "md_category", EntityID: id, Before: before, After: after,
+	}); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit update category: %w", err)
+	}
+	return after, nil
+}
+
+func getCategoryTx(ctx context.Context, tx *sql.Tx, tenantID, id int64) (*CategoryDTO, error) {
+	var (
+		parentID sql.NullInt64
+		name     string
+		sortNo   int
+	)
+	err := tx.QueryRowContext(ctx, `
+		SELECT parent_id, name, sort_no FROM md_category
+		WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL
+		FOR UPDATE`, tenantID, id).Scan(&parentID, &name, &sortNo)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("load category: %w", err)
+	}
+	return &CategoryDTO{ID: idString(id), ParentID: int64Ptr(parentID), Name: name, SortNo: sortNo}, nil
+}
+
+func categoryExistsTx(ctx context.Context, tx *sql.Tx, tenantID, id int64) (bool, error) {
+	var one int
+	err := tx.QueryRowContext(ctx, `
+		SELECT 1 FROM md_category
+		WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL`, tenantID, id).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("check parent category: %w", err)
+	}
+	return true, nil
+}
+
+func categoryParentTx(ctx context.Context, tx *sql.Tx, tenantID, id int64) (int64, bool, error) {
+	var parent sql.NullInt64
+	err := tx.QueryRowContext(ctx, `
+		SELECT parent_id FROM md_category
+		WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL`, tenantID, id).Scan(&parent)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, fmt.Errorf("load category parent: %w", err)
+	}
+	if !parent.Valid {
+		return 0, true, nil
+	}
+	return parent.Int64, true, nil
+}
+
+// categoryParentLookup resolves the parent of a category. found is false when
+// the category is missing; a root category returns parentID 0 and found true.
+type categoryParentLookup func(ctx context.Context, id int64) (parentID int64, found bool, err error)
+
+// categoryCycle reports whether putting targetID under parentID would create a
+// cycle. It walks parentID's ancestor chain for up to maxCategoryParentHops and
+// rejects the move (returns true) both when targetID appears and when the chain
+// exceeds the bound.
+func categoryCycle(ctx context.Context, targetID, parentID int64, parentOf categoryParentLookup) (bool, error) {
+	current := parentID
+	for hops := 0; hops < maxCategoryParentHops; hops++ {
+		if current == targetID {
+			return true, nil
+		}
+		if current == 0 {
+			return false, nil
+		}
+		next, found, err := parentOf(ctx, current)
+		if err != nil {
+			return false, err
+		}
+		if !found {
+			return false, nil
+		}
+		current = next
+	}
+	return true, nil
 }
 
 // CategoryExists reports whether a live category exists.

@@ -40,6 +40,10 @@ const (
 	DocTypeRetailReturn = "RETAIL_RETURN"
 )
 
+// DocTypePartnerStatement is the monthly partner statement. It is printed from
+// the finance statement snapshot rather than a purchasing document.
+const DocTypePartnerStatement = "PARTNER_STATEMENT"
+
 // ProductionDocuments is the manufacturing port used to print issue/return/
 // receipt documents without coupling printing to manufacturing internals.
 type ProductionDocuments interface {
@@ -49,7 +53,7 @@ type ProductionDocuments interface {
 func supportedDocType(docType string) bool {
 	switch strings.ToUpper(strings.TrimSpace(docType)) {
 	case DocTypeProductionIssue, DocTypeProductionReturn, DocTypeProductionReceipt,
-		DocTypeRetailSale, DocTypeRetailReturn:
+		DocTypeRetailSale, DocTypeRetailReturn, DocTypePartnerStatement:
 		return true
 	default:
 		return purchasing.SupportedDocType(docType)
@@ -60,6 +64,9 @@ func policyResourceFor(docType string) string {
 	switch strings.ToUpper(strings.TrimSpace(docType)) {
 	case DocTypeProductionIssue, DocTypeProductionReturn, DocTypeProductionReceipt:
 		return "manufacturing.work_order"
+	case DocTypePartnerStatement:
+		// Partner statements are finance AR/AP data.
+		return "finance.ar_ap"
 	default:
 		return purchasing.PolicyResourceFor(docType)
 	}
@@ -67,15 +74,16 @@ func policyResourceFor(docType string) string {
 
 // Service implements template CRUD, bindings, preview, render and logs.
 type Service struct {
-	store      *Store
-	docs       *purchasing.Service
-	prodDocs   ProductionDocuments
-	catalog    *masterdata.Service
-	renderer   PDFRenderer
-	now        clock.Clock
-	logger     *slog.Logger
-	archiveDir string
-	sealLoader func(ctx context.Context, tenantID, fileID int64) ([]byte, error)
+	store           *Store
+	docs            *purchasing.Service
+	prodDocs        ProductionDocuments
+	catalog         *masterdata.Service
+	renderer        PDFRenderer
+	now             clock.Clock
+	logger          *slog.Logger
+	archiveDir      string
+	sealLoader      func(ctx context.Context, tenantID, fileID int64) ([]byte, error)
+	statementLoader StatementLoader
 }
 
 // NewService wires the printing use cases.
@@ -563,6 +571,10 @@ func (s *Service) Preview(ctx context.Context, tenantID int64, caps *authx.Capab
 	if err != nil {
 		return nil, err
 	}
+	logo, err := s.loadLogo(ctx, tenantID, company)
+	if err != nil {
+		return nil, err
+	}
 	assets, err := s.loadCompanyAssets(ctx, tenantID)
 	if err != nil {
 		return nil, err
@@ -574,7 +586,23 @@ func (s *Service) Preview(ctx context.Context, tenantID int64, caps *authx.Capab
 	docType := t.DocType
 	docVersion := "sample"
 	var data map[string]any
-	if docID > 0 {
+	switch {
+	case docType == DocTypePartnerStatement && docID > 0:
+		if s.statementLoader == nil {
+			return nil, apperr.Internal("statement loader is not configured")
+		}
+		st, err := s.statementLoader(ctx, tenantID, caps, docID)
+		if err != nil {
+			return nil, err
+		}
+		if st == nil {
+			return nil, apperr.NotFound("partner statement not found")
+		}
+		docVersion = st.GeneratedAt
+		data = buildStatementData(company, terms, st, displayName(caps), PageInfo{Current: 1, Total: 1}, s.now.Now())
+	case docType == DocTypePartnerStatement:
+		data = SampleData(company, terms, displayName(caps), docType, s.now.Now())
+	case docID > 0:
 		doc, err := s.loadDocument(ctx, tenantID, caps, docType, docID)
 		if err != nil {
 			return nil, err
@@ -582,12 +610,13 @@ func (s *Service) Preview(ctx context.Context, tenantID int64, caps *authx.Capab
 		docVersion = doc.UpdatedAt
 		partner, _, _ := s.loadPartner(ctx, tenantID, caps, doc)
 		data = buildPrintData(company, terms, partner, doc, displayName(caps), PageInfo{Current: 1, Total: 1}, s.now.Now())
-	} else {
+	default:
 		data = SampleData(company, terms, displayName(caps), docType, s.now.Now())
 	}
 	resource := policyResourceFor(docType)
 	ApplyMasking(data, caps, resource)
 	attachSealImage(data, seal)
+	attachLogoImage(data, logo)
 	attachCompanyAssets(data, assets)
 	htmlDoc, err := RenderHTML(&t.Model, data)
 	if err != nil {
@@ -614,6 +643,9 @@ func (s *Service) Preview(ctx context.Context, tenantID int64, caps *authx.Capab
 		key += "|" + termsFingerprint(terms)
 	}
 	if fingerprint := sealFingerprint(seal); fingerprint != "" {
+		key += "|" + fingerprint
+	}
+	if fingerprint := logoFingerprint(logo); fingerprint != "" {
 		key += "|" + fingerprint
 	}
 	if fingerprint := companyAssetFingerprint(assets); fingerprint != "" {
@@ -663,12 +695,32 @@ func (s *Service) Render(ctx context.Context, tenantID int64, caps *authx.Capabi
 	if copies < 1 || copies > 99 {
 		return nil, apperr.Validation("copies must be between 1 and 99")
 	}
-	doc, err := s.loadDocument(ctx, tenantID, caps, docType, docID)
-	if err != nil {
-		return nil, err
+	var (
+		doc         *purchasing.DocumentDTO
+		statement   *StatementPrintData
+		partner     *masterdata.PartnerDTO
+		partnerType string
+	)
+	if docType == DocTypePartnerStatement {
+		if s.statementLoader == nil {
+			return nil, apperr.Internal("statement loader is not configured")
+		}
+		statement, err = s.statementLoader(ctx, tenantID, caps, docID)
+		if err != nil {
+			return nil, err
+		}
+		if statement == nil {
+			return nil, apperr.NotFound("partner statement not found")
+		}
+		partnerType = statement.PartnerType
+	} else {
+		doc, err = s.loadDocument(ctx, tenantID, caps, docType, docID)
+		if err != nil {
+			return nil, err
+		}
+		partner, partnerType, _ = s.loadPartner(ctx, tenantID, caps, doc)
 	}
 
-	partner, partnerType, _ := s.loadPartner(ctx, tenantID, caps, doc)
 	var t *Template
 	if strings.TrimSpace(in.TemplateID) != "" {
 		templateID, err := parseID(in.TemplateID, "template_id")
@@ -686,51 +738,92 @@ func (s *Service) Render(ctx context.Context, tenantID int64, caps *authx.Capabi
 			return nil, apperr.Validation("template is not active")
 		}
 	} else {
-		t, err = s.resolveTemplate(ctx, tenantID, docType, doc, partnerType)
+		var partnerID int64
+		if statement != nil {
+			partnerID = statement.PartnerID
+		}
+		t, err = s.resolveTemplateFor(ctx, tenantID, docType, partnerID, partnerType)
 		if err != nil {
 			return nil, err
 		}
 	}
 
+	// Resolve the print-log identity once so both documents and statements
+	// share the same failure logging path.
+	logDocType, logDocID, logDocNo := docType, int64(0), ""
+	if doc != nil {
+		logDocType = doc.DocType
+		logDocID = documentNumericID(doc)
+		logDocNo = doc.DocNo
+	} else if statement != nil {
+		logDocID = statement.ID
+		logDocNo = statementDocNo(statement)
+	}
+	fail := func(message string) {
+		s.logFailureRef(ctx, tenantID, actor, t, logDocType, logDocID, logDocNo, copies, in, "FAILED", message)
+	}
+
 	terms, err := s.loadTermsForTemplate(ctx, tenantID, t)
 	if err != nil {
-		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", err.Error())
+		fail(err.Error())
 		return nil, internal(err)
 	}
 	company, err := s.store.CompanyProfile(ctx, tenantID)
 	if err != nil {
-		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", err.Error())
+		fail(err.Error())
 		return nil, internal(err)
 	}
 	seal, err := s.loadSeal(ctx, tenantID, company)
 	if err != nil {
-		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", err.Error())
+		fail(err.Error())
+		return nil, err
+	}
+	logo, err := s.loadLogo(ctx, tenantID, company)
+	if err != nil {
+		fail(err.Error())
 		return nil, err
 	}
 	assets, err := s.loadCompanyAssets(ctx, tenantID)
 	if err != nil {
-		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", err.Error())
+		fail(err.Error())
 		return nil, err
 	}
-	data := buildPrintData(company, terms, partner, doc, displayName(caps), PageInfo{Current: 1, Total: 1}, s.now.Now())
+	var data map[string]any
+	if statement != nil {
+		data = buildStatementData(company, terms, statement, displayName(caps), PageInfo{Current: 1, Total: 1}, s.now.Now())
+	} else {
+		data = buildPrintData(company, terms, partner, doc, displayName(caps), PageInfo{Current: 1, Total: 1}, s.now.Now())
+	}
 	resource := policyResourceFor(docType)
 	ApplyMasking(data, caps, resource)
 	attachSealImage(data, seal)
+	attachLogoImage(data, logo)
 	attachCompanyAssets(data, assets)
 	htmlDoc, err := RenderHTML(&t.Model, data)
 	if err != nil {
-		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", err.Error())
+		fail(err.Error())
 		return nil, apperr.Validation(err.Error())
 	}
 	if !s.rendererAvailable() {
-		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", ErrRendererUnavailable.Error())
+		fail(ErrRendererUnavailable.Error())
 		return nil, rendererUnavailable()
 	}
-	key := cacheKey(tenantID, t, doc.ID, doc.UpdatedAt, MaskingFingerprint(caps, resource))
+	docKeyID, docKeyVersion := idString(docID), ""
+	if doc != nil {
+		docKeyID = doc.ID
+		docKeyVersion = doc.UpdatedAt
+	} else if statement != nil {
+		docKeyID = idString(statement.ID)
+		docKeyVersion = statement.GeneratedAt
+	}
+	key := cacheKey(tenantID, t, docKeyID, docKeyVersion, MaskingFingerprint(caps, resource))
 	if terms != nil {
 		key += "|" + termsFingerprint(terms)
 	}
 	if fingerprint := sealFingerprint(seal); fingerprint != "" {
+		key += "|" + fingerprint
+	}
+	if fingerprint := logoFingerprint(logo); fingerprint != "" {
 		key += "|" + fingerprint
 	}
 	if fingerprint := companyAssetFingerprint(assets); fingerprint != "" {
@@ -742,32 +835,37 @@ func (s *Service) Render(ctx context.Context, tenantID int64, caps *authx.Capabi
 	}
 	result, err := s.renderer.Render(ctx, key, htmlDoc)
 	if err != nil {
-		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", err.Error())
+		fail(err.Error())
 		return nil, mapRendererError(err)
 	}
 	result.Data, err = sealPDFIfNeeded(t.Model.Seal, seal, result.Data)
 	if err != nil {
-		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", err.Error())
+		fail(err.Error())
 		return nil, err
 	}
 	result.Data, err = stampLayers(ctx, tenantID, &t.Model, data, seal, result.Data)
 	if err != nil {
-		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", err.Error())
+		fail(err.Error())
 		return nil, err
 	}
 	if len(result.Data) > MaxPDFBytes {
-		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", "pdf exceeds size limit")
+		fail("pdf exceeds size limit")
 		return nil, apperr.Internal("rendered PDF exceeds the response size limit")
 	}
 	pageCount, err := pdfPageCount(result.Data)
 	if err != nil {
-		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", "cannot read PDF page count: "+err.Error())
+		fail("cannot read PDF page count: " + err.Error())
 		return nil, apperr.Internal("cannot read the rendered PDF").WithCause(err)
 	}
-	fileName := pdfFileName(doc)
+	var fileName string
+	if statement != nil {
+		fileName = statementPDFFileName(statement)
+	} else {
+		fileName = pdfFileName(doc)
+	}
 	archivedPath, err := s.archivePDF(result.Data, fileName)
 	if err != nil {
-		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", "archive pdf: "+err.Error())
+		fail("archive pdf: " + err.Error())
 		return nil, apperr.Internal("cannot archive the rendered PDF").WithCause(err)
 	}
 	sum := sha256.Sum256(result.Data)
@@ -785,8 +883,8 @@ func (s *Service) Render(ctx context.Context, tenantID int64, caps *authx.Capabi
 	}
 	if err := s.store.InsertPrintLog(ctx, PrintLog{
 		TenantID: tenantID, UserID: actor.UserID, TemplateID: t.ID,
-		TemplateVersion: t.CurrentVersion, DocType: doc.DocType, DocID: documentNumericID(doc),
-		DocNo: doc.DocNo, Copies: copies, PageCount: &pageCount, Result: "SUCCESS",
+		TemplateVersion: t.CurrentVersion, DocType: logDocType, DocID: logDocID,
+		DocNo: logDocNo, Copies: copies, PageCount: &pageCount, Result: "SUCCESS",
 		IP: in.IP, Device: in.Device, FileName: fileName, FilePath: archivedPath,
 		TriggerSource: normalizeTriggerSource(in.TriggerSource), SHA256: sha,
 		SizeBytes: int64(len(result.Data)),
@@ -876,14 +974,27 @@ func (s *Service) loadPartner(ctx context.Context, tenantID int64, caps *authx.C
 	return partner, partner.PartnerType, nil
 }
 
+// resolveTemplate is the document wrapper around resolveTemplateFor. It keeps
+// the existing call shape for purchasing documents while statements resolve
+// their partner without a DocumentDTO.
 func (s *Service) resolveTemplate(ctx context.Context, tenantID int64, docType string, doc *purchasing.DocumentDTO, partnerType string) (*Template, error) {
-	if doc.Partner != nil {
+	var partnerID int64
+	if doc != nil && doc.Partner != nil {
 		if id, err := strconv.ParseInt(doc.Partner.ID, 10, 64); err == nil && id > 0 {
-			if t, err := s.store.ResolvePartnerBinding(ctx, tenantID, docType, id); err == nil {
-				return t, nil
-			} else if !errors.Is(err, ErrNotFound) {
-				return nil, internal(err)
-			}
+			partnerID = id
+		}
+	}
+	return s.resolveTemplateFor(ctx, tenantID, docType, partnerID, partnerType)
+}
+
+// resolveTemplateFor applies partner, partner-type, default-binding, default
+// template and first-active-template precedence for any print source.
+func (s *Service) resolveTemplateFor(ctx context.Context, tenantID int64, docType string, partnerID int64, partnerType string) (*Template, error) {
+	if partnerID > 0 {
+		if t, err := s.store.ResolvePartnerBinding(ctx, tenantID, docType, partnerID); err == nil {
+			return t, nil
+		} else if !errors.Is(err, ErrNotFound) {
+			return nil, internal(err)
 		}
 	}
 	if partnerType != "" {
@@ -916,13 +1027,22 @@ func (s *Service) rendererAvailable() bool {
 }
 
 func (s *Service) logFailure(ctx context.Context, tenantID int64, actor audit.Actor, t *Template, doc *purchasing.DocumentDTO, copies int, in RenderInput, result, message string) {
-	if t == nil || doc == nil {
+	if doc == nil {
+		return
+	}
+	s.logFailureRef(ctx, tenantID, actor, t, doc.DocType, documentNumericID(doc), doc.DocNo, copies, in, result, message)
+}
+
+// logFailureRef writes a failure row for either a purchasing document or a
+// partner statement. The caller resolves the identity fields in advance.
+func (s *Service) logFailureRef(ctx context.Context, tenantID int64, actor audit.Actor, t *Template, docType string, docID int64, docNo string, copies int, in RenderInput, result, message string) {
+	if t == nil {
 		return
 	}
 	entry := PrintLog{
 		TenantID: tenantID, UserID: actor.UserID, TemplateID: t.ID,
-		TemplateVersion: t.CurrentVersion, DocType: doc.DocType, DocID: documentNumericID(doc),
-		DocNo: doc.DocNo, Copies: copies, Result: result,
+		TemplateVersion: t.CurrentVersion, DocType: docType, DocID: docID,
+		DocNo: docNo, Copies: copies, Result: result,
 		ErrorMessage: truncate(message, 500), IP: in.IP, Device: in.Device,
 		TriggerSource: normalizeTriggerSource(in.TriggerSource),
 	}

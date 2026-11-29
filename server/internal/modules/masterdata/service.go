@@ -59,6 +59,22 @@ func (s *Service) CreateUnit(ctx context.Context, actor audit.Actor, name string
 	return out, nil
 }
 
+// UpdateUnit updates a unit after the same validation as create.
+func (s *Service) UpdateUnit(ctx context.Context, actor audit.Actor, id int64, name string, decimals int) (*UnitDTO, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, apperr.Validation("name is required")
+	}
+	if decimals < 0 || decimals > 6 {
+		return nil, apperr.Validation("decimals must be between 0 and 6")
+	}
+	out, err := s.store.UpdateUnit(ctx, actor, id, name, decimals)
+	if err != nil {
+		return nil, mapStoreError(err, "unit name already exists", "unit not found")
+	}
+	return out, nil
+}
+
 // ListCategories returns a page of categories.
 func (s *Service) ListCategories(ctx context.Context, tenantID int64, page httpx.Pagination) ([]CategoryDTO, int64, error) {
 	out, total, err := s.store.ListCategories(ctx, tenantID, page)
@@ -79,6 +95,25 @@ func (s *Service) CreateCategory(ctx context.Context, actor audit.Actor, name st
 	}
 	out, err := s.store.CreateCategory(ctx, actor, name, parentID, sortNo)
 	if err != nil {
+		return nil, mapStoreError(err, "category already exists", "parent category not found")
+	}
+	return out, nil
+}
+
+// UpdateCategory updates a category after the same validation as create.
+func (s *Service) UpdateCategory(ctx context.Context, actor audit.Actor, id int64, name string, parentID int64, sortNo int) (*CategoryDTO, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, apperr.Validation("name is required")
+	}
+	if parentID < 0 {
+		return nil, apperr.Validation("parent_id is invalid")
+	}
+	out, err := s.store.UpdateCategory(ctx, actor, id, name, parentID, sortNo)
+	if err != nil {
+		if errors.Is(err, ErrCycle) {
+			return nil, apperr.Validation("parent_id would create a category cycle")
+		}
 		return nil, mapStoreError(err, "category already exists", "parent category not found")
 	}
 	return out, nil
@@ -319,6 +354,37 @@ func (s *Service) attachPrimaryImages(ctx context.Context, tenantID int64, items
 		}
 	}
 	return nil
+}
+
+// PrimaryImageURLs returns the signed primary image URL for each requested
+// product that has a live image. Results follow the requested id order with
+// duplicate ids collapsed. A nil signer yields an empty slice.
+func (s *Service) PrimaryImageURLs(ctx context.Context, tenantID int64, ids []int64) ([]ProductImageDTO, error) {
+	out := make([]ProductImageDTO, 0, len(ids))
+	if s.signer == nil || len(ids) == 0 {
+		return out, nil
+	}
+	files, err := s.store.primaryImageFiles(ctx, tenantID, ids)
+	if err != nil {
+		return nil, internal(err)
+	}
+	seen := make(map[int64]struct{}, len(ids))
+	for _, id := range ids {
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		fileID, ok := files[id]
+		if !ok || fileID <= 0 {
+			continue
+		}
+		url, _ := s.signer(tenantID, fileID)
+		if url == "" {
+			continue
+		}
+		out = append(out, ProductImageDTO{ProductID: idString(id), URL: url})
+	}
+	return out, nil
 }
 
 // SearchProducts returns up to 20 matching products.

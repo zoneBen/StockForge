@@ -19,6 +19,7 @@ const (
 	TermsReturnCode     = "BUILTIN_TERMS_RETURN"
 	TermsInventoryCode  = "BUILTIN_TERMS_INVENTORY"
 	TermsProductionCode = "BUILTIN_TERMS_PRODUCTION"
+	TermsStatementCode  = "BUILTIN_TERMS_STATEMENT"
 )
 
 type builtinTerms struct {
@@ -66,6 +67,13 @@ func builtinTermsList() []builtinTerms {
 			Content: `一、领料、退料及完工数量以仓库实收和质检结果为准。
 二、生产余料、不良品应在完工后 3 日内办理退料或报废手续。
 三、本单经审核后生效，如有差异请在 {{doc.date+3d}} 前提出。`,
+		},
+		{
+			Code: TermsStatementCode,
+			Name: "对账标准条款",
+			Content: `一、本对账单依据双方业务往来记录生成，仅供核对账目使用。
+二、如对账单内容有异议，请于收到之日起 7 个工作日内书面提出，逾期视为确认。
+三、经双方确认的对账单作为结算依据，并不免除双方原合同项下的权利义务。`,
 		},
 	}
 }

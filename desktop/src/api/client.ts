@@ -49,6 +49,7 @@ import type {
   PartnerListParams,
   Product,
   ProductDetail,
+  ProductImageRef,
   ProductInput,
   ProductListParams,
   RefreshResult,
@@ -369,6 +370,14 @@ export async function createUnit(input: CreateUnitInput): Promise<Unit> {
   });
 }
 
+export async function updateUnit(id: string, input: CreateUnitInput): Promise<Unit> {
+  return requestData<Unit>({
+    method: 'PUT',
+    path: `${API_PREFIX}/units/${encodeURIComponent(id)}`,
+    body: input,
+  });
+}
+
 export async function listCategories(
   params: { page?: number; pageSize?: number } = {},
 ): Promise<PaginatedResult<Category>> {
@@ -384,6 +393,17 @@ export async function createCategory(
   return requestData<Category>({
     method: 'POST',
     path: `${API_PREFIX}/categories`,
+    body: input,
+  });
+}
+
+export async function updateCategory(
+  id: string,
+  input: CreateCategoryInput,
+): Promise<Category> {
+  return requestData<Category>({
+    method: 'PUT',
+    path: `${API_PREFIX}/categories/${encodeURIComponent(id)}`,
     body: input,
   });
 }
@@ -505,6 +525,51 @@ export async function searchProducts(params: {
     query,
   });
   return extractCollection(envelope.data) as Product[];
+}
+
+/** Keeps each primary-images query URL within a sane length. */
+const PRODUCT_IMAGE_CHUNK_SIZE = 200;
+
+/**
+ * Resolves signed primary-image URLs for a batch of products. Returns only
+ * products that have a main image; missing/unavailable images are omitted so
+ * callers can fall back to a placeholder. Fetch failures propagate to the
+ * caller, which decides whether to ignore them.
+ */
+export async function listProductImages(
+  productIds: readonly string[],
+): Promise<ProductImageRef[]> {
+  const unique = Array.from(
+    new Set(
+      productIds
+        .map((id) => (typeof id === 'string' ? id.trim() : ''))
+        .filter((id) => id !== ''),
+    ),
+  );
+  if (unique.length === 0) {
+    return [];
+  }
+
+  const images: ProductImageRef[] = [];
+  for (let index = 0; index < unique.length; index += PRODUCT_IMAGE_CHUNK_SIZE) {
+    const chunk = unique.slice(index, index + PRODUCT_IMAGE_CHUNK_SIZE);
+    const envelope = await requestEnvelope<unknown>({
+      method: 'GET',
+      path: `${API_PREFIX}/products/primary-images`,
+      query: { product_ids: chunk.join(',') },
+    });
+    for (const row of extractCollection(envelope.data)) {
+      if (
+        isRecord(row) &&
+        typeof row.product_id === 'string' &&
+        typeof row.url === 'string' &&
+        row.url.trim() !== ''
+      ) {
+        images.push({ product_id: row.product_id, url: row.url });
+      }
+    }
+  }
+  return images;
 }
 
 /* ------------------------------------------------------------------ */

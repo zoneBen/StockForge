@@ -33,6 +33,19 @@ func (s *Service) Update(ctx context.Context, actor audit.Actor, in CompanyProfi
 	if err := validateInput(in); err != nil {
 		return nil, err
 	}
+	if in.LogoFileID != "" {
+		fileID, parseErr := strconv.ParseInt(in.LogoFileID, 10, 64)
+		if parseErr != nil || fileID <= 0 {
+			return nil, apperr.Validation("logo_file_id is invalid")
+		}
+		exists, checkErr := s.store.FileExists(ctx, actor.TenantID, fileID)
+		if checkErr != nil {
+			return nil, apperr.Internal("internal server error").WithCause(checkErr)
+		}
+		if !exists {
+			return nil, apperr.Validation("logo_file_id does not exist")
+		}
+	}
 	if in.SealFileID != "" {
 		fileID, parseErr := strconv.ParseInt(in.SealFileID, 10, 64)
 		if parseErr != nil || fileID <= 0 {

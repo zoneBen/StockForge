@@ -24,6 +24,8 @@ export interface PrintLayer {
   /** Millimetres. `0` means preserve the natural aspect/size. */
   height: number;
   opacity: number;
+  /** Rotation in degrees (-180..180); `0` keeps barcodes/QR upright. */
+  rotation: number;
   /** barcode / qrcode template expression. */
   content?: string;
   barcode_type?: PrintBarcodeType;
@@ -60,6 +62,10 @@ export const PRINT_BARCODE_TYPE_OPTIONS: readonly PrintLayerOption<PrintBarcodeT
   { value: 'CODE39', label: 'CODE39' },
   { value: 'EAN13', label: 'EAN13（12 或 13 位数字）' },
 ];
+
+/** Fixed image source pointing at the company profile logo. */
+export const COMPANY_LOGO_SOURCE = 'company.logo';
+export const COMPANY_LOGO_LABEL = '公司标志（company.logo）';
 
 const LAYER_TYPES = new Set<PrintLayerType>(['barcode', 'qrcode', 'image', 'seal']);
 const LAYER_PAGES = new Set<PrintLayerPage>(['FIRST', 'LAST', 'ALL']);
@@ -133,6 +139,10 @@ export function layerOpacityLabel(layer: PrintLayer): string {
   return `${Math.round(layer.opacity * 100)}%`;
 }
 
+export function layerRotationLabel(layer: PrintLayer): string {
+  return `${formatRotation(layer.rotation)}°`;
+}
+
 /** Returns the next free `lN` identifier so example/template ids stay stable. */
 export function nextLayerId(layers: readonly Pick<PrintLayer, 'id'>[]): string {
   const used = new Set(layers.map((layer) => layer.id));
@@ -163,6 +173,7 @@ export function createDefaultLayer(
         width: 50,
         height: 15,
         opacity: 1,
+        rotation: 0,
         content: '{{document.no}}',
         barcode_type: 'CODE128',
         show_text: true,
@@ -177,6 +188,7 @@ export function createDefaultLayer(
         width: 25,
         height: 25,
         opacity: 1,
+        rotation: 0,
         content: '{{document.no}}',
       };
     case 'image':
@@ -189,6 +201,7 @@ export function createDefaultLayer(
         width: 30,
         height: 0,
         opacity: 1,
+        rotation: 0,
         source: '',
       };
     case 'seal':
@@ -202,6 +215,7 @@ export function createDefaultLayer(
         width: 42,
         height: 0,
         opacity: 0.9,
+        rotation: 0,
       };
   }
 }
@@ -219,6 +233,7 @@ export function serializeLayer(layer: PrintLayer): Record<string, unknown> {
     y: roundMm(layer.y),
     width: roundMm(layer.width),
     height: roundMm(layer.height),
+    rotation: roundDegrees(layer.rotation),
   };
   if (layer.type === 'barcode') {
     base.content = layer.content ?? '';
@@ -291,6 +306,7 @@ function migrateLegacyLayers(
       width: positiveOr(numberOr(seal.width, 42), 42),
       height: 0,
       opacity: clampOpacity(numberOr(seal.opacity, 0.9)),
+      rotation: 0,
     });
   }
 
@@ -315,6 +331,7 @@ function migrateLegacyLayers(
         width: positiveOr(numberOr(rawBlock.width, 50), 50),
         height: positiveOr(numberOr(rawBlock.height, 15), 15),
         opacity: 1,
+        rotation: 0,
         content: typeof rawBlock.content === 'string' ? rawBlock.content : '',
         barcode_type: normalizeBarcodeType(rawBlock.barcode_type),
         show_text: rawBlock.show_text !== false,
@@ -330,6 +347,7 @@ function migrateLegacyLayers(
         width,
         height: positiveOr(numberOr(rawBlock.height, width), width),
         opacity: 1,
+        rotation: 0,
         content: typeof rawBlock.content === 'string' ? rawBlock.content : '',
       });
     } else {
@@ -344,6 +362,7 @@ function migrateLegacyLayers(
         width: widthPx > 0 ? pxToMm(widthPx) : 0,
         height: 0,
         opacity: 1,
+        rotation: 0,
         source: typeof rawBlock.source === 'string' ? rawBlock.source : '',
       });
     }
@@ -414,6 +433,10 @@ export function validateLayer(
 
   if (!Number.isFinite(layer.opacity) || layer.opacity < 0.1 || layer.opacity > 1) {
     errors.opacity = '不透明度必须在 0.1 到 1 之间';
+  }
+
+  if (!Number.isFinite(layer.rotation) || layer.rotation < -180 || layer.rotation > 180) {
+    errors.rotation = '旋转角度必须在 -180 到 180 度之间';
   }
 
   if (!Number.isFinite(layer.width) || layer.width < 0) {
@@ -523,6 +546,7 @@ function parseLayer(raw: unknown, used: Set<string>): PrintLayer | null {
     width,
     height: numberOr(raw.height, 0),
     opacity: clampOpacity(numberOr(raw.opacity, 1)),
+    rotation: numberOr(raw.rotation, 0),
   };
 
   if (layerType === 'barcode') {
@@ -578,6 +602,16 @@ function roundMm(value: number): number {
   return Number.isFinite(value) ? Math.round(value * 100) / 100 : 0;
 }
 
+/** Rotation is stored with two decimals; the server applies it verbatim. */
+function roundDegrees(value: number): number {
+  return Number.isFinite(value) ? Math.round(value * 100) / 100 : 0;
+}
+
+function formatRotation(value: number): number {
+  const rounded = Number.isFinite(value) ? Math.round(value * 100) / 100 : 0;
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
 function formatMm(value: number): string {
   const rounded = Math.round(value * 10) / 10;
   return `${rounded} mm`;
@@ -586,6 +620,9 @@ function formatMm(value: number): string {
 /** Mirrors the server: company assets, registered dotted variables and data URIs. */
 function isKnownImageSource(source: string): boolean {
   if (source.startsWith('data:image/')) {
+    return true;
+  }
+  if (source === COMPANY_LOGO_SOURCE) {
     return true;
   }
   if (/^company\.asset\.[a-z0-9_]{1,32}$/.test(source)) {

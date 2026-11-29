@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,8 +8,10 @@ import '../../core/network/api_error.dart';
 import '../../core/permissions/permissions.dart';
 import '../../data/models/document.dart';
 import '../../data/repositories/manufacturing_repository.dart';
+import '../../data/repositories/product_assets_repository.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/money_text.dart';
+import '../../shared/widgets/product_thumbnail.dart';
 import '../printing/print_document_sheet.dart';
 import 'production_documents_page.dart';
 
@@ -30,6 +34,7 @@ class ProductionDocumentPage extends ConsumerStatefulWidget {
 class _ProductionDocumentPageState
     extends ConsumerState<ProductionDocumentPage> {
   DocumentDetail? _detail;
+  Map<String, String> _imageUrls = const <String, String>{};
   bool _loading = true;
   String? _error;
 
@@ -50,11 +55,31 @@ class _ProductionDocumentPageState
           .getProductionDocument(widget.documentId, widget.docType);
       if (!mounted) return;
       setState(() => _detail = detail);
+      unawaited(_loadImages(detail.lines));
     } on ApiException catch (error) {
       if (!mounted) return;
       setState(() => _error = error.message);
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  /// Thumbnails are decorative: a failed batch request is ignored and the
+  /// placeholder icon stays in place.
+  Future<void> _loadImages(List<DocumentLine> lines) async {
+    final ids = <String>{
+      for (final line in lines)
+        if (line.productId.isNotEmpty) line.productId,
+    }.toList(growable: false);
+    if (ids.isEmpty) return;
+    try {
+      final urls = await ref
+          .read(productAssetsRepositoryProvider)
+          .primaryImageUrls(ids);
+      if (!mounted) return;
+      setState(() => _imageUrls = urls);
+    } on Exception {
+      // Keep the placeholder fallback; never fail the document view.
     }
   }
 
@@ -163,6 +188,11 @@ class _ProductionDocumentPageState
                       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                       child: Row(
                         children: [
+                          ProductThumbnail(
+                            imageUrl: _imageUrls[line.productId],
+                            size: 44,
+                          ),
+                          const SizedBox(width: 10),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,

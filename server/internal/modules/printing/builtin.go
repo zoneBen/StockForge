@@ -33,6 +33,7 @@ const (
 	BuiltinStocktakeAdjustCode   = "BUILTIN_STOCKTAKE_ADJUST"
 	BuiltinOtherInCode           = "BUILTIN_OTHER_IN"
 	BuiltinOtherOutCode          = "BUILTIN_OTHER_OUT"
+	BuiltinPartnerStatementCode  = "BUILTIN_PARTNER_STATEMENT"
 )
 
 // Seed installs the built-in templates, their version 1 snapshots and a
@@ -151,6 +152,7 @@ func builtinTemplates() []builtinTemplate {
 		{BuiltinProductionReceiptCode, "完工入库单（内置）", DocTypeProductionReceipt, TermsProductionCode, businessModel("完工入库单")},
 		{BuiltinRetailSaleCode, "零售小票（内置）", DocTypeRetailSale, "", retailReceiptModel("零售小票", "谢谢惠顾，欢迎再次光临！", false)},
 		{BuiltinRetailReturnCode, "零售退货小票（内置）", DocTypeRetailReturn, "", retailReceiptModel("零售退货小票", "退货已完成，感谢惠顾！", true)},
+		{BuiltinPartnerStatementCode, "往来对账单（内置）", DocTypePartnerStatement, TermsStatementCode, statementModel("往来对账单")},
 	}
 }
 
@@ -241,6 +243,101 @@ func businessModel(title string) TemplateModel {
 						Type:   BlockSignature,
 						Height: 45,
 						Left:   &SignatureSlot{Label: "客户签收：", Image: "partner.seal"},
+						Right:  &SignatureSlot{Label: "制单：{{user.display_name}}"},
+					},
+				},
+			},
+			{
+				Type: BlockFooter,
+				Blocks: []Block{
+					{Type: BlockPageNumber, Format: "第 {{page.current}} 页"},
+				},
+			},
+		},
+	}
+}
+
+// statementModel is the A4 monthly partner-statement layout: company header,
+// period metadata, a balance summary row, the statement line table, the RMB
+// uppercase closing balance and a signature block.
+func statementModel(title string) TemplateModel {
+	return TemplateModel{
+		SchemaVersion: SchemaVersion,
+		Page: PageSpec{
+			Size:        "A4",
+			Orientation: "PORTRAIT",
+			Margin:      Margin{Top: 18, Right: 18, Bottom: 18, Left: 15},
+		},
+		Theme: ThemeSpec{
+			FontFamily:  `"Noto Sans CJK SC", "Microsoft YaHei", "Source Han Sans SC", sans-serif`,
+			FontSize:    10.5,
+			LineHeight:  1.5,
+			Color:       "#1f2328",
+			AccentColor: "#1a5fb4",
+		},
+		Blocks: []Block{
+			{
+				Type: BlockHeader,
+				Blocks: []Block{
+					{
+						Type: BlockRow,
+						Columns: []Column{
+							{Width: "16%", Blocks: []Block{{
+								Type: BlockImage, Source: "company.logo", Width: 56, Height: 56, Fit: "contain",
+							}}},
+							{Width: "84%", Blocks: []Block{
+								textBlock("{{company.name}}", &TextStyle{FontSize: 16, Bold: true}),
+								textBlock("地址：{{company.address | default(\"-\")}}　电话：{{company.phone | default(\"-\")}}", nil),
+								textBlock("税号：{{company.tax_no | default(\"-\")}}", nil),
+							}},
+						},
+					},
+					{Type: BlockDivider, Thickness: 1, Color: "#1f2328"},
+				},
+			},
+			{
+				Type: BlockBody,
+				Blocks: []Block{
+					textBlock(title, &TextStyle{FontSize: 20, Bold: true, Align: "center"}),
+					{Type: BlockSpacer, Height: 2},
+					textBlock("往来单位：{{partner.name}}　编码：{{partner.code}}", nil),
+					textBlock("对账期间：{{statement.period_start | date}} 至 {{statement.period_end | date}}　状态：{{statement.status_name}}", nil),
+					{Type: BlockSpacer, Height: 3},
+					{
+						Type:  BlockRow,
+						Align: "justify",
+						Columns: []Column{
+							{Width: "25%", Blocks: []Block{textBlock("期初余额\n￥{{statement.opening_balance | money}}", &TextStyle{Bold: true})}},
+							{Width: "25%", Blocks: []Block{textBlock("本期增加\n￥{{statement.increase_total | money}}", &TextStyle{Bold: true})}},
+							{Width: "25%", Blocks: []Block{textBlock("本期减少\n￥{{statement.decrease_total | money}}", &TextStyle{Bold: true})}},
+							{Width: "25%", Blocks: []Block{textBlock("期末余额\n￥{{statement.closing_balance | money}}", &TextStyle{Bold: true, Align: "right"})}},
+						},
+					},
+					{Type: BlockSpacer, Height: 3},
+					{
+						Type:         BlockTable,
+						Source:       TableSourceStatementLines,
+						HeaderRepeat: true,
+						Columns: []Column{
+							{Field: "date", Title: "日期", Width: "16%", Align: "center"},
+							{Field: "doc_no", Title: "单号", Width: "18%"},
+							{Field: "type_name", Title: "类型", Width: "12%"},
+							{Field: "summary", Title: "摘要", Width: "22%"},
+							{Field: "increase", Title: "增加", Width: "11%", Align: "right", Format: "money"},
+							{Field: "decrease", Title: "减少", Width: "11%", Align: "right", Format: "money"},
+							{Field: "balance", Title: "余额", Width: "10%", Align: "right", Format: "money"},
+						},
+					},
+					{Type: BlockSpacer, Height: 3},
+					textBlock("期末余额（大写）：{{statement.closing_balance | amount_cn}}", &TextStyle{Bold: true}),
+					{Type: BlockSpacer, Height: 6},
+					textBlock("约定条款", &TextStyle{Bold: true}),
+					textBlock("{{terms.content}}", nil),
+					{Type: BlockSpacer, Height: 8},
+					{
+						Type:   BlockSignature,
+						Height: 45,
+						Left:   &SignatureSlot{Label: "单位盖章："},
 						Right:  &SignatureSlot{Label: "制单：{{user.display_name}}"},
 					},
 				},

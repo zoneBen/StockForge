@@ -549,6 +549,10 @@ func TestManufacturingIntegration(t *testing.T) {
 	}
 	found := false
 	for _, row := range shortage {
+		qty, err := decimal.NewFromString(row.ShortageQty)
+		if err != nil || !qty.IsPositive() {
+			t.Fatalf("shortage row %+v has non-positive shortage %q", row, row.ShortageQty)
+		}
 		if row.ProductID == idString(component3ID) && row.ShortageQty == "5.000000" {
 			found = true
 		}

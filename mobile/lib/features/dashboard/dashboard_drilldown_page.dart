@@ -341,43 +341,64 @@ class _DrilldownBody extends StatelessWidget {
   }
 
   Widget _buildStockBody(BuildContext context) {
+    // The shortage header only appears while loading, on error, or when there
+    // is at least one positive shortage row. An empty result hides the whole
+    // section instead of leaving an empty header/table behind.
+    final showShortage =
+        state.shortageVisible &&
+        (state.shortageLoading ||
+            state.shortageError != null ||
+            state.shortageEntries.isNotEmpty);
+    final stockSettledEmpty =
+        state.entries.isEmpty && !state.loading && state.error == null;
+    final bothEmpty =
+        state.shortageVisible &&
+        !state.shortageLoading &&
+        state.shortageError == null &&
+        state.shortageEntries.isEmpty &&
+        stockSettledEmpty;
+
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(12, 2, 12, 20),
       children: [
-        if (state.shortageVisible) ...[
+        if (bothEmpty)
+          const _InlineEmpty(text: '当前没有工单缺料，也没有低于安全库存的商品。')
+        else ...[
+          if (showShortage) ...[
+            _SectionHeader(
+              key: const ValueKey('dashboard_shortage_header'),
+              icon: Icons.warning_amber_rounded,
+              title: '工单缺料分析',
+              summary: '共 ${state.shortageTotal} 种物料缺料',
+              tone: 'danger',
+            ),
+            const SizedBox(height: 8),
+            ..._shortageContent(context),
+            const SizedBox(height: 14),
+          ],
           _SectionHeader(
-            key: const ValueKey('dashboard_shortage_header'),
-            icon: Icons.warning_amber_rounded,
-            title: '工单缺料分析',
-            summary: '共 ${state.shortageTotal} 种物料缺料',
-            tone: 'danger',
+            key: const ValueKey('dashboard_safety_stock_header'),
+            icon: Icons.inventory_2_outlined,
+            title: '安全库存预警',
+            summary: state.loading && state.entries.isEmpty
+                ? '读取中…'
+                : '共 ${state.total} 个预警商品',
+            tone: 'warning',
           ),
           const SizedBox(height: 8),
-          ..._shortageContent(context),
-          const SizedBox(height: 14),
-        ],
-        _SectionHeader(
-          key: const ValueKey('dashboard_safety_stock_header'),
-          icon: Icons.inventory_2_outlined,
-          title: '安全库存预警',
-          summary: state.loading && state.entries.isEmpty
-              ? '读取中…'
-              : '共 ${state.total} 个预警商品',
-          tone: 'warning',
-        ),
-        const SizedBox(height: 8),
-        ..._stockContent(context),
-        if (state.entries.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(
-              '共 ${state.total} 条 · 金额与范围由服务端计算',
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ..._stockContent(context),
+          if (state.entries.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                '共 ${state.total} 条 · 金额与范围由服务端计算',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
-          ),
+        ],
       ],
     );
   }

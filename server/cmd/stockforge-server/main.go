@@ -10,10 +10,13 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
 	"stockforge/server/internal/app"
+	"stockforge/server/internal/core/apperr"
 	"stockforge/server/internal/core/authx"
 	"stockforge/server/internal/core/clock"
 	"stockforge/server/internal/core/config"
@@ -224,6 +227,16 @@ func run(args []string) error {
 		data, _, err := fileService.ReadFile(ctx, tenantID, fileID)
 		return data, err
 	})
+	printingService.SetStatementLoader(func(ctx context.Context, tenantID int64, caps *authx.Capabilities, id int64) (*printing.StatementPrintData, error) {
+		if caps == nil || !caps.Has("finance.ar_ap.view") {
+			return nil, apperr.Forbidden("missing permission: finance.ar_ap.view")
+		}
+		detail, err := financeService.GetPartnerStatement(ctx, tenantID, caps, id)
+		if err != nil {
+			return nil, err
+		}
+		return statementPrintData(detail)
+	})
 	printingService.SetArchiveDir(cfg.Print.ArchiveDir)
 	if cfg.Print.ArchiveDir != "" {
 		logger.Info("print archive enabled", "archive_dir", cfg.Print.ArchiveDir)
@@ -355,4 +368,44 @@ func run(args []string) error {
 	}
 	logger.Info("server stopped")
 	return nil
+}
+
+// statementPrintData converts the finance statement detail into the printing
+// module's loader contract. String ids are parsed because finance DTOs expose
+// ids as strings on the wire.
+func statementPrintData(d *finance.PartnerStatementDetailDTO) (*printing.StatementPrintData, error) {
+	if d == nil {
+		return nil, apperr.NotFound("partner statement not found")
+	}
+	id, err := strconv.ParseInt(strings.TrimSpace(d.ID), 10, 64)
+	if err != nil || id <= 0 {
+		return nil, apperr.Internal("invalid partner statement id")
+	}
+	partnerID, _ := strconv.ParseInt(strings.TrimSpace(d.Partner.ID), 10, 64)
+	lines := make([]printing.StatementPrintLine, 0, len(d.Lines))
+	for _, line := range d.Lines {
+		lines = append(lines, printing.StatementPrintLine{
+			Date: line.Date, DocNo: line.DocNo, Type: line.Type,
+			Summary: line.Summary, Increase: line.Increase,
+			Decrease: line.Decrease, Balance: line.Balance,
+		})
+	}
+	return &printing.StatementPrintData{
+		ID:             id,
+		Period:         d.Period,
+		PeriodStart:    d.PeriodStart,
+		PeriodEnd:      d.PeriodEnd,
+		PartnerID:      partnerID,
+		PartnerCode:    d.Partner.Code,
+		PartnerName:    d.Partner.Name,
+		PartnerType:    d.Partner.PartnerType,
+		OpeningBalance: d.OpeningBalance,
+		IncreaseTotal:  d.IncreaseTotal,
+		DecreaseTotal:  d.DecreaseTotal,
+		ClosingBalance: d.ClosingBalance,
+		LineCount:      d.LineCount,
+		Status:         d.Status,
+		GeneratedAt:    d.GeneratedAt,
+		Lines:          lines,
+	}, nil
 }

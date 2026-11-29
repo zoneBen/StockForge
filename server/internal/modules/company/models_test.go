@@ -1,11 +1,13 @@
 package company
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
 
 	"stockforge/server/internal/core/apperr"
+	"stockforge/server/internal/core/audit"
 )
 
 func TestValidateInput(t *testing.T) {
@@ -90,6 +92,8 @@ func TestNormalizeInputTrims(t *testing.T) {
 	in := normalizeInput(CompanyProfileInput{
 		Name:        "  公司  ",
 		ShortName:   " 简称 ",
+		LogoFileID:  " 99 ",
+		SealFileID:  " 88 ",
 		Address:     " 地址 ",
 		Phone:       " 123 ",
 		Email:       " a@b.c ",
@@ -101,8 +105,21 @@ func TestNormalizeInputTrims(t *testing.T) {
 	if in.Name != "公司" || in.ShortName != "简称" || in.Address != "地址" ||
 		in.Phone != "123" || in.Email != "a@b.c" || in.TaxNo != "T" ||
 		in.BankName != "银行" || in.BankAccount != "6222" ||
-		in.Website != "https://example.com" {
+		in.Website != "https://example.com" || in.LogoFileID != "99" || in.SealFileID != "88" {
 		t.Fatalf("fields not trimmed: %+v", in)
+	}
+}
+
+func TestUpdateRejectsInvalidLogoFileID(t *testing.T) {
+	// The parse error is returned before the store is touched, so a nil store
+	// keeps this a pure unit test.
+	svc := NewService(nil)
+	_, err := svc.Update(context.Background(), audit.Actor{TenantID: 1}, CompanyProfileInput{
+		Name: "测试公司", LogoFileID: "not-a-number",
+	})
+	assertValidation(t, err)
+	if err == nil || !strings.Contains(err.Error(), "logo_file_id is invalid") {
+		t.Fatalf("error = %v, want logo_file_id is invalid", err)
 	}
 }
 

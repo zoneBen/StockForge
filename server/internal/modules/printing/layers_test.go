@@ -119,6 +119,8 @@ func TestValidateLayersRejectsBadInput(t *testing.T) {
 		{"too tall", TemplateLayer{Type: LayerImage, Source: "company.logo", X: 1, Y: 1, Height: 201}, "height"},
 		{"opacity high", TemplateLayer{Type: LayerSeal, X: 1, Y: 1, Opacity: 2}, "opacity"},
 		{"opacity negative", TemplateLayer{Type: LayerSeal, X: 1, Y: 1, Opacity: -0.1}, "opacity"},
+		{"rotation high", TemplateLayer{Type: LayerSeal, X: 1, Y: 1, Rotation: 181}, "旋转"},
+		{"rotation low", TemplateLayer{Type: LayerSeal, X: 1, Y: 1, Rotation: -181}, "旋转"},
 		{"barcode no content", TemplateLayer{Type: LayerBarcode, X: 1, Y: 1}, "requires content"},
 		{"barcode bad symbology", TemplateLayer{Type: LayerBarcode, Content: "ABC", BarcodeType: "PDF417", X: 1, Y: 1}, "barcode_type"},
 		{"barcode bad expression", TemplateLayer{Type: LayerBarcode, Content: "{{document.nope}}", X: 1, Y: 1}, "unknown template variable"},
@@ -154,13 +156,13 @@ func TestLayerJSONShape(t *testing.T) {
 	model.Layers = []TemplateLayer{{
 		ID: "l1", Type: LayerBarcode, Page: "FIRST", X: 1, Y: 2,
 		Width: 40, Height: 12, Content: "{{document.no}}",
-		BarcodeType: BarcodeCode39, ShowText: true, Opacity: 0.5,
+		BarcodeType: BarcodeCode39, ShowText: true, Opacity: 0.5, Rotation: 90,
 	}}
 	raw, err := json.Marshal(model)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
-	for _, key := range []string{`"layers"`, `"type":"barcode"`, `"page":"FIRST"`, `"barcode_type":"CODE39"`, `"show_text":true`, `"opacity":0.5`} {
+	for _, key := range []string{`"layers"`, `"type":"barcode"`, `"page":"FIRST"`, `"barcode_type":"CODE39"`, `"show_text":true`, `"opacity":0.5`, `"rotation":90`} {
 		if !strings.Contains(string(raw), key) {
 			t.Fatalf("marshalled model missing %s:\n%s", key, raw)
 		}
@@ -191,8 +193,8 @@ func TestLayerPageSelection(t *testing.T) {
 }
 
 func TestLayerWatermarkDesc(t *testing.T) {
-	desc := layerWatermarkDesc(10, 20, 0.5, 0.75)
-	for _, want := range []string{"pos:tl", "off:", "scale:0.500000 abs", "op:0.750"} {
+	desc := layerWatermarkDesc(10, 20, 0.5, 0.75, 0)
+	for _, want := range []string{"pos:tl", "off:", "scale:0.500000 abs", "op:0.750", "rot:0.00"} {
 		if !strings.Contains(desc, want) {
 			t.Fatalf("desc %q missing %q", desc, want)
 		}
@@ -200,6 +202,17 @@ func TestLayerWatermarkDesc(t *testing.T) {
 	// 10mm right, 20mm down (negative offset in pdfcpu top-left space).
 	if !strings.Contains(desc, "off:28.346 -56.693") {
 		t.Fatalf("unexpected offset in %q", desc)
+	}
+	// A rotation is always emitted so pdfcpu never applies its diagonal default.
+	if !strings.Contains(layerWatermarkDesc(10, 20, 0.5, 0.75, 45), "rot:45.00") {
+		t.Fatalf("45 degree rotation missing from %q", layerWatermarkDesc(10, 20, 0.5, 0.75, 45))
+	}
+	if !strings.Contains(layerWatermarkDesc(10, 20, 0.5, 0.75, -90), "rot:-90.00") {
+		t.Fatal("negative rotation was not emitted")
+	}
+	// Out-of-range values normalize to upright rather than rotating oddly.
+	if !strings.Contains(layerWatermarkDesc(10, 20, 0.5, 0.75, 270), "rot:0.00") {
+		t.Fatal("out-of-range rotation was not normalized")
 	}
 }
 

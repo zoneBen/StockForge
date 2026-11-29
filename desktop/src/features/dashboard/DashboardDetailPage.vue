@@ -103,8 +103,27 @@ const loadError = ref<string | null>(null);
 const canViewShortage = computed(() =>
   capabilities.can('manufacturing.work_order.view'),
 );
-const shortageRows = computed(() => sortShortageRows(shortage.value));
+const shortageRows = computed(() =>
+  sortShortageRows(shortage.value).filter((row) => {
+    const qty = Number(row.shortage_qty);
+    return Number.isFinite(qty) && qty > 0;
+  }),
+);
 const shortageTotal = computed(() => shortageRows.value.length);
+const safetyStockItems = computed(() => stockAlerts.value?.items ?? []);
+const showsShortageBlock = computed(
+  () =>
+    canViewShortage.value &&
+    (shortageRows.value.length > 0 || Boolean(shortageError.value)),
+);
+const noStockAlertsAtAll = computed(
+  () =>
+    kind.value === 'stock-alerts' &&
+    !loading.value &&
+    !shortageError.value &&
+    shortageRows.value.length === 0 &&
+    safetyStockItems.value.length === 0,
+);
 
 const totalPages = computed(() => {
   const pagination =
@@ -364,7 +383,13 @@ function workOrderProgress(value: number): string {
       </div>
 
       <template v-if="kind === 'stock-alerts'">
-        <section v-if="canViewShortage" class="data-section data-section--shortage">
+        <div v-if="noStockAlertsAtAll" class="stock-calm-empty">
+          <span class="empty-copy__mark">✓</span>
+          <strong>当前没有缺料或低于安全库存的商品</strong>
+          <p>库存与在制工作单的物料需求都处于充足状态。</p>
+        </div>
+
+        <section v-if="showsShortageBlock" class="data-section data-section--shortage">
           <div class="data-head data-head--nested">
             <div>
               <p class="eyebrow">SHORTAGE</p>
@@ -422,7 +447,7 @@ function workOrderProgress(value: number): string {
           </div>
         </section>
 
-        <div class="data-head data-head--nested">
+        <div v-if="!noStockAlertsAtAll" class="data-head data-head--nested">
           <div>
             <p class="eyebrow">SAFETY STOCK</p>
             <h2>安全库存预警</h2>
@@ -511,7 +536,7 @@ function workOrderProgress(value: number): string {
           </tbody>
         </table>
 
-        <table v-else-if="kind === 'stock-alerts'" class="data-table">
+        <table v-else-if="kind === 'stock-alerts' && !noStockAlertsAtAll" class="data-table">
           <thead>
             <tr>
               <th>商品</th>
@@ -607,7 +632,7 @@ function workOrderProgress(value: number): string {
         </table>
       </div>
 
-      <footer class="data-foot">
+      <footer v-if="!(kind === 'stock-alerts' && noStockAlertsAtAll)" class="data-foot">
         <span>第 {{ page }} / {{ totalPages }} 页 · 每页 {{ PAGE_SIZE }} 条</span>
         <div class="pager">
           <button type="button" :disabled="page <= 1 || loading" @click="goToPage(page - 1)">
@@ -650,6 +675,38 @@ function workOrderProgress(value: number): string {
   border: 0;
   border-radius: 0;
   border-top: 1px solid var(--line);
+}
+
+.stock-calm-empty {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 6px;
+  padding: 44px 24px;
+  text-align: center;
+}
+
+.stock-calm-empty .empty-copy__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--success-wash);
+  color: var(--success);
+  font-size: 1rem;
+}
+
+.stock-calm-empty strong {
+  color: var(--ink-strong);
+  font-size: 0.86rem;
+}
+
+.stock-calm-empty p {
+  margin: 0;
+  color: var(--ink-faint);
+  font-size: 0.7rem;
 }
 
 .strong-link {

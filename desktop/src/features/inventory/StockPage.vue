@@ -4,10 +4,12 @@ import { RouterLink, useRoute } from 'vue-router';
 import { message } from 'ant-design-vue';
 import PageHeader from '@/components/PageHeader.vue';
 import MoneyText from '@/components/MoneyText.vue';
+import ProductThumb from '@/components/ProductThumb.vue';
 import {
   createDocument,
   errorMessage,
   listLedger,
+  listProductImages,
   listStock,
   listWarehouses,
   transitionDocument,
@@ -65,6 +67,7 @@ const stockItems = ref<StockRow[]>([]);
 const stockTotal = ref(0);
 const stockLoading = ref(false);
 const stockError = ref<string | null>(null);
+const stockImages = ref<Record<string, string>>({});
 
 const correctionOpen = ref(false);
 const correcting = ref<StockRow | null>(null);
@@ -144,12 +147,37 @@ async function loadStock(): Promise<void> {
     });
     stockItems.value = result.items;
     stockTotal.value = result.total;
+    void loadStockImages(result.items);
   } catch (error: unknown) {
     stockError.value = errorMessage(error);
     stockItems.value = [];
     stockTotal.value = 0;
   } finally {
     stockLoading.value = false;
+  }
+}
+
+/**
+ * Thumbnails are a progressive enhancement: a failed lookup leaves the map
+ * untouched so every row falls back to the bundled placeholder.
+ */
+async function loadStockImages(rows: StockRow[]): Promise<void> {
+  const productIds = rows.map((row) => row.product_id).filter(Boolean);
+  if (productIds.length === 0) {
+    return;
+  }
+  try {
+    const images = await listProductImages(productIds);
+    if (images.length === 0) {
+      return;
+    }
+    const next = { ...stockImages.value };
+    for (const image of images) {
+      next[image.product_id] = image.url;
+    }
+    stockImages.value = next;
+  } catch {
+    // Keep placeholders; the list itself must stay usable.
   }
 }
 
@@ -397,10 +425,17 @@ function docTypeLabel(docType: string): string {
                 <template v-else>
                   <tr v-for="row in stockItems" :key="`${row.sku_id}-${row.warehouse_id}`">
                     <td>
-                      <RouterLink :to="`/products/${row.product_id}`" class="product-link">
-                        <strong>{{ row.product_name }}</strong>
-                        <span class="sub-line mono">{{ row.product_code }}</span>
-                      </RouterLink>
+                      <div class="product-cell">
+                        <ProductThumb
+                          :url="stockImages[row.product_id]"
+                          :size="36"
+                          :alt="row.product_name"
+                        />
+                        <RouterLink :to="`/products/${row.product_id}`" class="product-link">
+                          <strong>{{ row.product_name }}</strong>
+                          <span class="sub-line mono">{{ row.product_code }}</span>
+                        </RouterLink>
+                      </div>
                     </td>
                     <td class="muted-cell">{{ row.spec || '—' }}</td>
                     <td>{{ row.warehouse_name }}</td>
@@ -683,6 +718,12 @@ function docTypeLabel(docType: string): string {
 .row-link:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.product-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .product-link {
