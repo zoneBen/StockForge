@@ -9,6 +9,8 @@ import type {
   PrintBinding,
   PrintBatchResult,
   PrintBindingInput,
+  PrintJob,
+  PrintJobInput,
   PrintLog,
   PrintLogParams,
   PrintPreviewResult,
@@ -19,6 +21,7 @@ import type {
   PrintTemplateUpdate,
   PrintTerms,
   PrintTermsInput,
+  ServerPrinter,
 } from './types';
 
 const API_PREFIX = '/api/v1';
@@ -214,5 +217,40 @@ export async function getPrintLogFile(
   return requestData<PrintRenderResult>({
     method: 'GET',
     path: `${API_PREFIX}/print/logs/${encodeURIComponent(id)}/file`,
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Server print queue                                                 */
+/* ------------------------------------------------------------------ */
+
+/** Printers installed on the server host (name + system default flag). */
+export async function listPrinters(): Promise<ServerPrinter[]> {
+  return requestData<ServerPrinter[]>({
+    method: 'GET',
+    path: `${API_PREFIX}/print/printers`,
+  });
+}
+
+/** Queues a document on the server; the server renders and dispatches it. */
+export async function createPrintJob(input: PrintJobInput): Promise<PrintJob> {
+  return requestData<PrintJob>({
+    method: 'POST',
+    path: `${API_PREFIX}/print/jobs`,
+    body: {
+      doc_type: input.doc_type,
+      doc_id: input.doc_id,
+      ...(input.template_id ? { template_id: input.template_id } : {}),
+      ...(input.copies ? { copies: input.copies } : {}),
+      ...(input.printer_name ? { printer_name: input.printer_name } : {}),
+    },
+  });
+}
+
+/** Polls a queued print job; status is PENDING/PRINTING/SUCCESS/FAILED/CANCELED. */
+export async function getPrintJob(id: string): Promise<PrintJob> {
+  return requestData<PrintJob>({
+    method: 'GET',
+    path: `${API_PREFIX}/print/jobs/${encodeURIComponent(id)}`,
   });
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/auth/capabilities_provider.dart';
 import '../../core/network/api_error.dart';
 import '../../core/permissions/permissions.dart';
 import '../../core/utils/money.dart';
@@ -8,7 +9,9 @@ import '../../data/models/dashboard_drilldown.dart';
 import '../../data/models/document_spec.dart';
 import '../../data/models/document_status.dart';
 import '../../data/models/finance.dart';
+import '../../data/models/manufacturing.dart';
 import '../../data/repositories/dashboard_repository.dart';
+import '../../data/repositories/manufacturing_repository.dart';
 
 /// One dashboard KPI drill-down destination.
 enum DashboardDrilldownKind {
@@ -167,6 +170,11 @@ class DashboardDrilldownState {
     this.page = 1,
     this.pageSize = 20,
     this.total = 0,
+    this.shortageEntries = const <DrilldownEntry>[],
+    this.shortageTotal = 0,
+    this.shortageVisible = false,
+    this.shortageLoading = false,
+    this.shortageError,
     this.error,
     this.traceId,
   });
@@ -183,6 +191,11 @@ class DashboardDrilldownState {
   final int page;
   final int pageSize;
   final int total;
+  final List<DrilldownEntry> shortageEntries;
+  final int shortageTotal;
+  final bool shortageVisible;
+  final bool shortageLoading;
+  final String? shortageError;
   final String? error;
   final String? traceId;
 
@@ -201,9 +214,15 @@ class DashboardDrilldownState {
     int? page,
     int? pageSize,
     int? total,
+    List<DrilldownEntry>? shortageEntries,
+    int? shortageTotal,
+    bool? shortageVisible,
+    bool? shortageLoading,
+    String? shortageError,
     String? error,
     String? traceId,
     bool clearError = false,
+    bool clearShortageError = false,
   }) {
     return DashboardDrilldownState(
       kind: kind,
@@ -220,6 +239,13 @@ class DashboardDrilldownState {
       page: page ?? this.page,
       pageSize: pageSize ?? this.pageSize,
       total: total ?? this.total,
+      shortageEntries: shortageEntries ?? this.shortageEntries,
+      shortageTotal: shortageTotal ?? this.shortageTotal,
+      shortageVisible: shortageVisible ?? this.shortageVisible,
+      shortageLoading: shortageLoading ?? this.shortageLoading,
+      shortageError: clearShortageError
+          ? null
+          : shortageError ?? this.shortageError,
       error: clearError ? null : error ?? this.error,
       traceId: traceId ?? this.traceId,
     );
@@ -232,6 +258,21 @@ typedef _DrilldownPayload = ({
   String caption,
   int total,
 });
+
+/// Result of the parallel work-order shortage request; failures are kept
+/// separate so the safety-stock list still renders.
+@immutable
+class _ShortageResult {
+  const _ShortageResult({
+    this.entries = const <DrilldownEntry>[],
+    this.total = 0,
+    this.error,
+  });
+
+  final List<DrilldownEntry> entries;
+  final int total;
+  final String? error;
+}
 
 class DashboardDrilldownController extends Notifier<DashboardDrilldownState> {
   DashboardDrilldownController(this.args);
@@ -252,6 +293,24 @@ class DashboardDrilldownController extends Notifier<DashboardDrilldownState> {
 
   DashboardRepository get _repository => ref.read(dashboardRepositoryProvider);
 
+  bool get _canViewShortage =>
+      ref.read(capabilitiesProvider)?.can(Perm.manufacturingWorkOrderView) ??
+      false;
+
+  Future<_ShortageResult> _loadShortage() async {
+    try {
+      final rows = await ref
+          .read(manufacturingRepositoryProvider)
+          .listShortage();
+      final entries = rows.map(_shortageEntry).toList(growable: false);
+      return _ShortageResult(entries: entries, total: entries.length);
+    } on ApiException catch (error) {
+      return _ShortageResult(error: error.message);
+    } on Exception catch (error) {
+      return _ShortageResult(error: error.toString());
+    }
+  }
+
   Future<void> setQuery(String query) async {
     if (state.query == query) return;
     state = state.copyWith(query: query);
@@ -267,9 +326,23 @@ class DashboardDrilldownController extends Notifier<DashboardDrilldownState> {
 
   Future<void> refresh() async {
     if (_disposed) return;
-    state = state.copyWith(loading: true, clearError: true);
+    final stockMode = state.kind == DashboardDrilldownKind.stockAlerts;
+    final canShortage = stockMode && _canViewShortage;
+    state = state.copyWith(
+      loading: true,
+      clearError: true,
+      shortageVisible: canShortage,
+      shortageLoading: canShortage,
+      shortageEntries: const <DrilldownEntry>[],
+      shortageTotal: 0,
+      clearShortageError: true,
+    );
+    final shortageFuture = canShortage
+        ? _loadShortage()
+        : Future<_ShortageResult>.value(const _ShortageResult());
     try {
       final payload = await _fetch(1);
+      final shortage = await shortageFuture;
       if (_disposed) return;
       state = state.copyWith(
         entries: payload.entries,
@@ -279,17 +352,27 @@ class DashboardDrilldownController extends Notifier<DashboardDrilldownState> {
         total: payload.total,
         loading: false,
         clearError: true,
+        shortageVisible: canShortage,
+        shortageLoading: false,
+        shortageEntries: shortage.entries,
+        shortageTotal: shortage.total,
+        shortageError: shortage.error,
       );
     } on ApiException catch (error) {
       if (_disposed) return;
       state = state.copyWith(
         loading: false,
+        shortageLoading: false,
         error: error.message,
         traceId: error.traceId,
       );
     } on Exception catch (error) {
       if (_disposed) return;
-      state = state.copyWith(loading: false, error: error.toString());
+      state = state.copyWith(
+        loading: false,
+        shortageLoading: false,
+        error: error.toString(),
+      );
     }
   }
 
@@ -534,6 +617,25 @@ class DashboardDrilldownController extends Notifier<DashboardDrilldownState> {
       trailing: '缺 ${Money.formatQuantity(row.shortage)}$unit',
       badge: '预警',
       badgeTone: 'warning',
+    );
+  }
+
+  DrilldownEntry _shortageEntry(ShortageRow row) {
+    return DrilldownEntry(
+      key: '${row.skuId}-${row.warehouseId}',
+      title: row.productName.isEmpty ? row.productCode : row.productName,
+      subtitle: _joinNonEmpty(<String?>[
+        row.productCode,
+        row.spec,
+        row.warehouseName,
+      ]),
+      meta:
+          '需求 ${Money.formatQuantity(row.requiredQty)} · '
+          '已领 ${Money.formatQuantity(row.issuedQty)} · '
+          '可用 ${Money.formatQuantity(row.availableQty)}',
+      trailing: '缺 ${Money.formatQuantity(row.shortageQty)}',
+      badge: '影响 ${row.workOrderCount} 张工单',
+      badgeTone: 'danger',
     );
   }
 

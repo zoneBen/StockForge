@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { DashboardSummary, DashboardTrendSeries } from '@/api/types';
+import type {
+  DashboardSummary,
+  DashboardTrendSeries,
+  ShortageRow,
+} from '@/api/types';
 import {
   buildKpis,
   buildSeriesPath,
@@ -9,6 +13,7 @@ import {
   niceCeiling,
   seriesMax,
   severityTone,
+  sortShortageRows,
 } from '@/features/dashboard/dashboardModel';
 
 function series(code: string, values: number[]): DashboardTrendSeries {
@@ -85,6 +90,60 @@ describe('dashboardModel', () => {
     expect(kpis[3].value).toBe('3');
     expect(kpis[3].muted).toBe(false);
     expect(kpis[3].detail).toContain('12 个有货 SKU');
+  });
+
+  it('mentions shortage and safety-stock counts in the stock KPI detail', () => {
+    const summary: DashboardSummary = {
+      period: { from: '2026-11-01', to: '2026-11-28' },
+      sales: null,
+      purchases: null,
+      receivables: null,
+      payables: null,
+      stock: {
+        sku_count: 12,
+        low_stock_count: 3,
+        stock_value: null,
+      },
+      manufacturing: null,
+      cash: null,
+      generated_at: '2026-11-28T10:00:00Z',
+    };
+    const kpis = buildKpis(summary, { shortageCount: 4 });
+    expect(kpis[3].value).toBe('3');
+    expect(kpis[3].detail).toBe('缺料 4 种 · 安全库存 3');
+  });
+
+  it('sorts shortage rows by shortage quantity then work orders', () => {
+    const row = (
+      code: string,
+      shortage: string,
+      workOrders: number,
+    ): ShortageRow => ({
+      product_id: code,
+      product_code: code,
+      product_name: code,
+      spec: null,
+      sku_id: `sku-${code}`,
+      warehouse_id: '1',
+      warehouse_name: '主仓',
+      required_qty: '10',
+      issued_qty: '0',
+      available_qty: '0',
+      shortage_qty: shortage,
+      work_order_count: workOrders,
+    });
+    const sorted = sortShortageRows([
+      row('A', '2', 1),
+      row('B', '5', 1),
+      row('C', '5', 3),
+      row('D', '1', 9),
+    ]);
+    expect(sorted.map((item) => item.product_code)).toEqual([
+      'C',
+      'B',
+      'A',
+      'D',
+    ]);
   });
 
   it('maps severity tones', () => {

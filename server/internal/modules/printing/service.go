@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"stockforge/server/internal/core/apperr"
 	"stockforge/server/internal/core/audit"
@@ -121,6 +122,7 @@ type TemplateDTO struct {
 	IsDefault      bool          `json:"is_default"`
 	PageSize       string        `json:"page_size"`
 	Orientation    string        `json:"orientation"`
+	DefaultPrinter string        `json:"default_printer,omitempty"`
 	Model          TemplateModel `json:"model"`
 	TermsID        *string       `json:"terms_id"`
 	TermsName      string        `json:"terms_name"`
@@ -131,26 +133,29 @@ type TemplateDTO struct {
 
 // TemplateInput creates a template.
 type TemplateInput struct {
-	Code       string         `json:"code"`
-	Name       string         `json:"name"`
-	DocType    string         `json:"doc_type"`
-	Engine     string         `json:"engine,omitempty"`
-	Status     string         `json:"status,omitempty"`
-	IsDefault  bool           `json:"is_default,omitempty"`
-	Model      *TemplateModel `json:"model"`
-	TermsID    string         `json:"terms_id,omitempty"`
-	ChangeNote string         `json:"change_note,omitempty"`
+	Code           string         `json:"code"`
+	Name           string         `json:"name"`
+	DocType        string         `json:"doc_type"`
+	Engine         string         `json:"engine,omitempty"`
+	Status         string         `json:"status,omitempty"`
+	IsDefault      bool           `json:"is_default,omitempty"`
+	Model          *TemplateModel `json:"model"`
+	TermsID        string         `json:"terms_id,omitempty"`
+	DefaultPrinter string         `json:"default_printer,omitempty"`
+	ChangeNote     string         `json:"change_note,omitempty"`
 }
 
 // TemplateUpdate updates a template. A model change always creates a version.
-// TermsID is a pointer so nil keeps the current link and "" clears it.
+// TermsID and DefaultPrinter are pointers so nil keeps the current value and
+// "" clears it.
 type TemplateUpdate struct {
-	Name       string         `json:"name,omitempty"`
-	Status     string         `json:"status,omitempty"`
-	IsDefault  *bool          `json:"is_default,omitempty"`
-	Model      *TemplateModel `json:"model,omitempty"`
-	TermsID    *string        `json:"terms_id,omitempty"`
-	ChangeNote string         `json:"change_note,omitempty"`
+	Name           string         `json:"name,omitempty"`
+	Status         string         `json:"status,omitempty"`
+	IsDefault      *bool          `json:"is_default,omitempty"`
+	Model          *TemplateModel `json:"model,omitempty"`
+	TermsID        *string        `json:"terms_id,omitempty"`
+	DefaultPrinter *string        `json:"default_printer,omitempty"`
+	ChangeNote     string         `json:"change_note,omitempty"`
 }
 
 // BindingDTO is the client-facing binding.
@@ -307,6 +312,10 @@ func (s *Service) CreateTemplate(ctx context.Context, actor audit.Actor, in Temp
 	if err != nil {
 		return nil, err
 	}
+	defaultPrinter, err := normalizeDefaultPrinter(in.DefaultPrinter)
+	if err != nil {
+		return nil, err
+	}
 	t := &Template{
 		ID:             s.store.ids.Next(),
 		TenantID:       actor.TenantID,
@@ -317,6 +326,7 @@ func (s *Service) CreateTemplate(ctx context.Context, actor audit.Actor, in Temp
 		Model:          *in.Model,
 		PageSize:       in.Model.Page.Size,
 		Orientation:    in.Model.Page.Orientation,
+		DefaultPrinter: defaultPrinter,
 		Status:         status,
 		CurrentVersion: 1,
 		IsDefault:      in.IsDefault,
@@ -370,6 +380,13 @@ func (s *Service) UpdateTemplate(ctx context.Context, actor audit.Actor, id int6
 			return nil, err
 		}
 		current.TermsID = termsID
+	}
+	if in.DefaultPrinter != nil {
+		defaultPrinter, err := normalizeDefaultPrinter(*in.DefaultPrinter)
+		if err != nil {
+			return nil, err
+		}
+		current.DefaultPrinter = defaultPrinter
 	}
 	if current.Status != StatusActive {
 		current.IsDefault = false
@@ -952,7 +969,8 @@ func toTemplateDTO(t Template) TemplateDTO {
 		ID: idString(t.ID), Code: t.Code, Name: t.Name, DocType: t.DocType,
 		Engine: t.Engine, Status: t.Status, CurrentVersion: t.CurrentVersion,
 		IsDefault: t.IsDefault, PageSize: t.PageSize, Orientation: t.Orientation,
-		Model: t.Model, TermsName: t.TermsName, CreatedBy: idString(t.CreatedBy),
+		DefaultPrinter: t.DefaultPrinter,
+		Model:          t.Model, TermsName: t.TermsName, CreatedBy: idString(t.CreatedBy),
 		CreatedAt: t.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt: t.UpdatedAt.UTC().Format(time.RFC3339),
 	}
@@ -961,6 +979,25 @@ func toTemplateDTO(t Template) TemplateDTO {
 		out.TermsID = &id
 	}
 	return out
+}
+
+// maxPrinterNameLength matches doc_template.default_printer / doc_print_job
+// printer_name (VARCHAR(128)).
+const maxPrinterNameLength = 128
+
+// normalizeDefaultPrinter trims the configured printer name and rejects values
+// that could not be passed safely to a native print command.
+func normalizeDefaultPrinter(raw string) (string, error) {
+	value := strings.TrimSpace(raw)
+	if len(value) > maxPrinterNameLength {
+		return "", apperr.Validation("default_printer must be <= 128 characters")
+	}
+	for _, r := range value {
+		if unicode.IsControl(r) {
+			return "", apperr.Validation("default_printer contains invalid control characters")
+		}
+	}
+	return value, nil
 }
 
 func toBindingDTO(b Binding) BindingDTO {

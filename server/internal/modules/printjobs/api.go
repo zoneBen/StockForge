@@ -42,6 +42,8 @@ type jobListRequest struct {
 	Limit  string `query:"limit"`
 }
 
+type printerListRequest struct{}
+
 // Register mounts print job endpoints.
 func Register(api huma.API, svc *Service) {
 	huma.Register(api, huma.Operation{
@@ -120,6 +122,28 @@ func Register(api huma.API, svc *Service) {
 			return nil, err
 		}
 		return httpx.NewList(httpx.TraceFrom(ctx), jobs, httpx.DefaultPagination(), int64(len(jobs))), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "print.printers.list", Method: http.MethodGet, Path: "/api/v1/print/printers",
+		Summary: "List printers available to the server print queue", Tags: []string{"printing"},
+		Security: secured, Middlewares: huma.Middlewares{authx.RequireAuth()},
+	}, func(ctx context.Context, _ *printerListRequest) (*httpx.List[PrinterDTO], error) {
+		if svc == nil {
+			return nil, apperr.Internal("print job service is not configured")
+		}
+		caps, _, err := caller(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if !caps.Has(PermPrintExecute) {
+			return nil, apperr.Forbidden("missing permission: " + PermPrintExecute)
+		}
+		printers, err := svc.ListPrinters(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewList(httpx.TraceFrom(ctx), printers, httpx.DefaultPagination(), int64(len(printers))), nil
 	})
 }
 

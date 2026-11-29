@@ -85,6 +85,7 @@ func TestFinanceLifecycle(t *testing.T) {
 		}
 		for _, id := range []int64{cashID, bankID} {
 			if id != 0 {
+				_, _ = db.ExecContext(cleanupCtx, `DELETE FROM fin_account_adjustment WHERE tenant_id = 1 AND account_id = ?`, id)
 				_, _ = db.ExecContext(cleanupCtx, `DELETE FROM fin_account WHERE tenant_id = 1 AND id = ?`, id)
 			}
 		}
@@ -507,6 +508,92 @@ func TestFinanceLifecycle(t *testing.T) {
 	}
 	if ledgerRows != 3 {
 		t.Fatalf("general ledger entry rows = %d, want 3 (payment + transfer sides)", ledgerRows)
+	}
+
+	// Chronological chain ledger: all visible accounts (cash 1000 + bank 500),
+	// payment OUT, then both transfer sides netting to zero.
+	chainAll, err := finSvc.LedgerChain(ctx, 1, caps, LedgerChainFilter{}, httpx.DefaultPagination())
+	if err != nil {
+		t.Fatalf("chain ledger all: %v", err)
+	}
+	if chainAll.Scope != "ALL" || chainAll.Account != nil {
+		t.Fatalf("chain all scope = %q account = %#v", chainAll.Scope, chainAll.Account)
+	}
+	if chainAll.TotalBalance != "1470.0000" || chainAll.OpeningBalance != "1500.0000" ||
+		chainAll.ClosingBalance != "1470.0000" {
+		t.Fatalf("chain all balances = %s/%s/%s", chainAll.TotalBalance,
+			chainAll.OpeningBalance, chainAll.ClosingBalance)
+	}
+	if len(chainAll.Accounts) != 2 || len(chainAll.Rows) != 3 ||
+		chainAll.Pagination.Total != 3 || chainAll.Pagination.Page != 1 {
+		t.Fatalf("chain all accounts/rows/pagination = %d/%d/%#v",
+			len(chainAll.Accounts), len(chainAll.Rows), chainAll.Pagination)
+	}
+	var transferOut, transferIn bool
+	for _, row := range chainAll.Rows {
+		if row.ID == idString(paymentID) && row.Amount != "-30.0000" {
+			t.Fatalf("chain payment amount = %s", row.Amount)
+		}
+		if row.ID == idString(transferID) {
+			if row.Amount == "-100.0000" {
+				transferOut = true
+			}
+			if row.Amount == "+100.0000" {
+				transferIn = true
+			}
+		}
+	}
+	if !transferOut || !transferIn {
+		t.Fatalf("chain transfer sides missing: out=%v in=%v", transferOut, transferIn)
+	}
+
+	// Per-account chain: bank starts at its initial 500, payment -30, transfer +100.
+	chainBank, err := finSvc.LedgerChain(ctx, 1, caps, LedgerChainFilter{AccountID: bankID}, httpx.DefaultPagination())
+	if err != nil {
+		t.Fatalf("chain ledger bank: %v", err)
+	}
+	if chainBank.Scope != idString(bankID) || chainBank.Account == nil ||
+		chainBank.Account.Balance != "570.0000" {
+		t.Fatalf("chain bank scope/account = %q/%#v", chainBank.Scope, chainBank.Account)
+	}
+	if chainBank.OpeningBalance != "500.0000" || chainBank.ClosingBalance != "570.0000" ||
+		len(chainBank.Rows) != 2 {
+		t.Fatalf("chain bank balances/rows = %s/%s/%d", chainBank.OpeningBalance,
+			chainBank.ClosingBalance, len(chainBank.Rows))
+	}
+	if chainBank.Rows[0].Amount != "-30.0000" || chainBank.Rows[1].Amount != "+100.0000" {
+		t.Fatalf("chain bank amounts = %s/%s", chainBank.Rows[0].Amount, chainBank.Rows[1].Amount)
+	}
+
+	// Account data scope restricts both the account list and the ALL chain.
+	chainScoped, err := finSvc.LedgerChain(ctx, 1, capsScoped, LedgerChainFilter{}, httpx.DefaultPagination())
+	if err != nil {
+		t.Fatalf("scoped chain ledger: %v", err)
+	}
+	if len(chainScoped.Accounts) != 1 || chainScoped.Accounts[0].ID != idString(cashID) {
+		t.Fatalf("scoped chain accounts = %#v", chainScoped.Accounts)
+	}
+	if chainScoped.TotalBalance != "900.0000" || chainScoped.OpeningBalance != "1000.0000" ||
+		chainScoped.ClosingBalance != "900.0000" || len(chainScoped.Rows) != 1 ||
+		chainScoped.Rows[0].Amount != "-100.0000" {
+		t.Fatalf("scoped chain = %#v", chainScoped)
+	}
+
+	// Adjustments join the same chain with their stored sign and reason.
+	if _, err := finSvc.AdjustAccount(ctx, actor, caps, bankID, decOf("-20"), "银行手续费"); err != nil {
+		t.Fatalf("adjust bank balance: %v", err)
+	}
+	chainAdjusted, err := finSvc.LedgerChain(ctx, 1, caps, LedgerChainFilter{AccountID: bankID}, httpx.DefaultPagination())
+	if err != nil {
+		t.Fatalf("adjusted chain ledger: %v", err)
+	}
+	if chainAdjusted.ClosingBalance != "550.0000" || len(chainAdjusted.Rows) != 3 {
+		t.Fatalf("adjusted chain = %s/%d", chainAdjusted.ClosingBalance, len(chainAdjusted.Rows))
+	}
+	last := chainAdjusted.Rows[2]
+	if last.SourceKind != LedgerSourceAdjustment || last.Amount != "-20.0000" ||
+		last.Reason != "银行手续费" || last.BalanceAfter != "550.0000" {
+		t.Fatalf("adjusted chain last row = %#v", last)
 	}
 
 	// Audit rows exist for finance writes.

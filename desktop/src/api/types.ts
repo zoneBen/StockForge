@@ -821,6 +821,8 @@ export interface PrintTemplate {
   is_default: boolean;
   page_size: string;
   orientation: string;
+  /** Default server-queue printer for this template, or empty for the server default. */
+  default_printer?: string;
   model: PrintTemplateModel;
   /** Bound clause-library entry, or null when none is attached. */
   terms_id: string | null;
@@ -839,6 +841,8 @@ export interface PrintTemplateInput {
   is_default?: boolean;
   model: PrintTemplateModel;
   terms_id?: string;
+  /** Server-queue printer used when a job does not name one. */
+  default_printer?: string;
   change_note?: string;
 }
 
@@ -849,7 +853,43 @@ export interface PrintTemplateUpdate {
   model?: PrintTemplateModel;
   /** An empty string clears the bound clause entry. */
   terms_id?: string;
+  /** An empty string clears the template default printer. */
+  default_printer?: string;
   change_note?: string;
+}
+
+/** One printer reported by the server print queue. */
+export interface ServerPrinter {
+  name: string;
+  is_default: boolean;
+}
+
+/** Server print job returned by /print/jobs. */
+export interface PrintJob {
+  id: string;
+  doc_type: string;
+  doc_id: string;
+  doc_no: string;
+  template_id: string | null;
+  copies: number;
+  printer_name?: string;
+  status: string;
+  attempts: number;
+  error_message?: string;
+  sha256: string;
+  size_bytes: number;
+  device?: string;
+  created_at: string;
+  started_at?: string;
+  finished_at?: string;
+}
+
+export interface PrintJobInput {
+  doc_type: string;
+  doc_id: string;
+  template_id?: string;
+  copies?: number;
+  printer_name?: string;
 }
 
 /** Reusable plain-text clause library entry for print templates. */

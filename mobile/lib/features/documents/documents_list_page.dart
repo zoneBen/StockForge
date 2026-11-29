@@ -153,8 +153,10 @@ class _DocumentsListPageState extends ConsumerState<DocumentsListPage> {
                       onPressed: _batchBusy
                           ? null
                           : () => _batchDocuments(share: false),
-                      icon: const Icon(Icons.print_outlined, size: 18),
-                      label: Text('合并打印（${_selected.length}）'),
+                      icon: const Icon(Icons.dns_outlined, size: 18),
+                      label: Text(
+                        _batchBusy ? '提交中…' : '服务器打印（${_selected.length}）',
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -189,22 +191,28 @@ class _DocumentsListPageState extends ConsumerState<DocumentsListPage> {
     if (_batchBusy || _selected.isEmpty) return;
     setState(() => _batchBusy = true);
     try {
-      final result = await ref
-          .read(printingRepositoryProvider)
-          .renderBatch(
-            docType: _docType,
-            docIds: _selected.toList(growable: false),
-          );
-      if (!mounted) return;
+      final repository = ref.read(printingRepositoryProvider);
+      final docIds = _selected.toList(growable: false);
       if (share) {
+        final result = await repository.renderBatch(
+          docType: _docType,
+          docIds: docIds,
+        );
+        if (!mounted) return;
         await Printing.sharePdf(
           bytes: result.pdfBytes,
           filename: result.fileName,
         );
       } else {
-        await Printing.layoutPdf(
-          name: result.fileName,
-          onLayout: (_) async => result.pdfBytes,
+        // Printing always goes through the server queue: one job per document.
+        await Future.wait(
+          docIds.map(
+            (docId) => repository.createJob(docType: _docType, docId: docId),
+          ),
+        );
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('已提交 ${docIds.length} 个打印任务到服务器')),
         );
       }
       if (!mounted) return;

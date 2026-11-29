@@ -39,6 +39,8 @@ abstract interface class ManufacturingRepository {
     String? remark,
   });
 
+  Future<List<ShortageRow>> listShortage();
+
   Future<PageResult<DocumentSummary>> listProductionDocuments({
     String? docType,
     String? status,
@@ -173,6 +175,15 @@ class ApiManufacturingRepository implements ManufacturingRepository {
       body: body,
       decode: WorkOrderDetail.fromJson,
       idempotencyKey: _idempotencyKey(action),
+    );
+    return envelope.data;
+  }
+
+  @override
+  Future<List<ShortageRow>> listShortage() async {
+    final envelope = await _api.get<List<ShortageRow>>(
+      '/api/v1/manufacturing/shortage',
+      decode: (data) => decodeJsonList(data, ShortageRow.fromJson),
     );
     return envelope.data;
   }

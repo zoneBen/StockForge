@@ -12,16 +12,19 @@ import {
   getDashboardStockAlerts,
   getDashboardWorkOrders,
 } from '@/api/dashboard';
+import { listShortage } from '@/api/manufacturing';
+import { useCapabilitiesStore } from '@/stores/capabilities';
 import { formatDate, todayIso } from '@/utils/date';
 import { formatMoney, formatQuantity } from '@/utils/money';
 import { documentStatusLabel, documentTypeLabel } from '@/features/documents/documentModel';
-import { isoDaysAgo } from './dashboardModel';
+import { isoDaysAgo, sortShortageRows } from './dashboardModel';
 import type {
   DashboardCashAccounts,
   DashboardDocumentPage,
   DashboardReceivablesPage,
   DashboardStockAlertsPage,
   DashboardWorkOrdersPage,
+  ShortageRow,
 } from '@/api/types';
 
 type DetailKind =
@@ -73,6 +76,7 @@ const KINDS: Record<DetailKind, KindMeta> = {
 
 const route = useRoute();
 const router = useRouter();
+const capabilities = useCapabilitiesStore();
 const PAGE_SIZE = 20;
 
 const kind = computed<DetailKind>(() => {
@@ -91,8 +95,16 @@ const receivables = ref<DashboardReceivablesPage | null>(null);
 const stockAlerts = ref<DashboardStockAlertsPage | null>(null);
 const workOrders = ref<DashboardWorkOrdersPage | null>(null);
 const cash = ref<DashboardCashAccounts | null>(null);
+const shortage = ref<ShortageRow[]>([]);
+const shortageError = ref<string | null>(null);
 const loading = ref(false);
 const loadError = ref<string | null>(null);
+
+const canViewShortage = computed(() =>
+  capabilities.can('manufacturing.work_order.view'),
+);
+const shortageRows = computed(() => sortShortageRows(shortage.value));
+const shortageTotal = computed(() => shortageRows.value.length);
 
 const totalPages = computed(() => {
   const pagination =
@@ -110,8 +122,11 @@ const rangeLabel = computed(
   () => `${formatDate(from.value)} — ${formatDate(to.value)}`,
 );
 
-onMounted(() => {
-  void load();
+onMounted(async () => {
+  if (!capabilities.loaded) {
+    await capabilities.load().catch(() => undefined);
+  }
+  await load();
 });
 
 watch(kind, () => {
@@ -128,6 +143,7 @@ async function load(): Promise<void> {
   }
   loading.value = true;
   loadError.value = null;
+  shortageError.value = null;
   try {
     switch (kind.value) {
       case 'sales':
@@ -155,13 +171,30 @@ async function load(): Promise<void> {
           pageSize: PAGE_SIZE,
         });
         break;
-      case 'stock-alerts':
-        stockAlerts.value = await getDashboardStockAlerts({
-          q: query.value.trim() || undefined,
-          page: page.value,
-          pageSize: PAGE_SIZE,
-        });
+      case 'stock-alerts': {
+        shortage.value = [];
+        const shortageTask = canViewShortage.value
+          ? listShortage()
+          : Promise.resolve<ShortageRow[]>([]);
+        const [alertsResult, shortageResult] = await Promise.allSettled([
+          getDashboardStockAlerts({
+            q: query.value.trim() || undefined,
+            page: page.value,
+            pageSize: PAGE_SIZE,
+          }),
+          shortageTask,
+        ]);
+        if (alertsResult.status === 'rejected') {
+          throw alertsResult.reason;
+        }
+        stockAlerts.value = alertsResult.value;
+        if (shortageResult.status === 'fulfilled') {
+          shortage.value = shortageResult.value;
+        } else {
+          shortageError.value = errorMessage(shortageResult.reason);
+        }
         break;
+      }
       case 'work-orders':
         workOrders.value = await getDashboardWorkOrders({
           q: query.value.trim() || undefined,
@@ -180,6 +213,8 @@ async function load(): Promise<void> {
     stockAlerts.value = null;
     workOrders.value = null;
     cash.value = null;
+    shortage.value = [];
+    shortageError.value = null;
   } finally {
     loading.value = false;
   }
@@ -317,7 +352,8 @@ function workOrderProgress(value: number): string {
             {{ formatMoney(receivables?.totals.overdue_amount) }}
           </template>
           <template v-else-if="kind === 'stock-alerts'">
-            {{ stockAlerts?.totals.alert_count ?? 0 }} 个预警商品
+            <template v-if="canViewShortage">缺料 {{ shortageTotal }} 种 · </template>
+            安全库存 {{ stockAlerts?.totals.alert_count ?? 0 }} 个
           </template>
           <template v-else-if="kind === 'work-orders'">
             在制 {{ workOrders?.totals.open_count ?? 0 }} · 进行中
@@ -326,6 +362,74 @@ function workOrderProgress(value: number): string {
           </template>
         </span>
       </div>
+
+      <template v-if="kind === 'stock-alerts'">
+        <section v-if="canViewShortage" class="data-section data-section--shortage">
+          <div class="data-head data-head--nested">
+            <div>
+              <p class="eyebrow">SHORTAGE</p>
+              <h2>工单缺料分析</h2>
+            </div>
+            <span class="data-count">共 {{ shortageTotal }} 种物料缺料</span>
+          </div>
+          <div v-if="shortageError" class="notice-banner notice-banner--error data-notice">
+            <div>
+              <strong>缺料分析加载失败</strong>
+              <span>{{ shortageError }}</span>
+            </div>
+            <button type="button" @click="load">重试</button>
+          </div>
+          <div v-else class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>物料</th>
+                  <th>规格</th>
+                  <th>仓库</th>
+                  <th class="align-right">需求数量</th>
+                  <th class="align-right">已领数量</th>
+                  <th class="align-right">可用数量</th>
+                  <th class="align-right">缺料数量</th>
+                  <th class="align-right">影响工单</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-if="loading">
+                  <td colspan="8" class="table-empty">正在读取工单缺料…</td>
+                </tr>
+                <tr v-else-if="shortageRows.length === 0">
+                  <td colspan="8" class="table-empty">暂无缺料</td>
+                </tr>
+                <tr v-for="row in shortageRows" :key="`${row.sku_id}-${row.warehouse_id}`">
+                  <td>
+                    <strong>{{ row.product_name }}</strong>
+                    <span class="sub-line mono">{{ row.product_code }}</span>
+                  </td>
+                  <td class="muted-cell">{{ row.spec || '—' }}</td>
+                  <td>{{ row.warehouse_name || '全部仓库' }}</td>
+                  <td class="align-right mono-cell">{{ formatQuantity(row.required_qty) }}</td>
+                  <td class="align-right mono-cell">{{ formatQuantity(row.issued_qty) }}</td>
+                  <td class="align-right mono-cell">{{ formatQuantity(row.available_qty) }}</td>
+                  <td class="align-right mono-cell">
+                    <span class="status-pill status-pill--danger">
+                      {{ formatQuantity(row.shortage_qty) }}
+                    </span>
+                  </td>
+                  <td class="align-right">{{ row.work_order_count }} 张</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <div class="data-head data-head--nested">
+          <div>
+            <p class="eyebrow">SAFETY STOCK</p>
+            <h2>安全库存预警</h2>
+          </div>
+          <span class="data-count">{{ stockAlerts?.totals.alert_count ?? 0 }} 个预警商品</span>
+        </div>
+      </template>
 
       <div class="table-scroll">
         <table v-if="kind === 'sales' || kind === 'purchases'" class="data-table">
@@ -526,6 +630,26 @@ function workOrderProgress(value: number): string {
 .filter-hint {
   color: var(--ink-faint);
   font-size: 0.66rem;
+}
+
+.data-head--nested {
+  padding: 16px 22px 10px;
+}
+
+.data-section--shortage .data-head--nested {
+  background: var(--danger-wash);
+  border-bottom: 1px solid var(--line);
+}
+
+.data-section--shortage .data-head h2 {
+  color: var(--danger);
+}
+
+.data-notice {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--line);
 }
 
 .strong-link {

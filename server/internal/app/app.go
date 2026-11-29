@@ -21,6 +21,7 @@ import (
 	"stockforge/server/internal/core/logging"
 	"stockforge/server/internal/core/policy"
 	"stockforge/server/internal/meta"
+	"stockforge/server/internal/modules/backup"
 	"stockforge/server/internal/modules/company"
 	"stockforge/server/internal/modules/dashboard"
 	"stockforge/server/internal/modules/files"
@@ -52,6 +53,7 @@ type Options struct {
 	Printing          *printing.Service
 	PrintJobs         *printjobs.Service
 	Files             *files.Service
+	Backup            *backup.Service
 	ServerVersion     string
 	MinClientVersions map[string]string
 }
@@ -154,6 +156,7 @@ func Build(opts Options) *App {
 	manufacturing.Register(api, opts.Manufacturing)
 	printing.Register(api, opts.Printing)
 	printjobs.Register(api, opts.PrintJobs)
+	backup.Register(api, opts.Backup)
 
 	a := &App{router: router, api: api, logger: logger, db: opts.DB}
 	router.Get("/healthz", a.healthz)

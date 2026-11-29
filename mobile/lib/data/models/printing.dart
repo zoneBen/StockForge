@@ -18,6 +18,7 @@ class PrintTemplate {
     required this.isDefault,
     required this.pageSize,
     required this.orientation,
+    this.defaultPrinter = '',
   });
 
   final String id;
@@ -29,6 +30,10 @@ class PrintTemplate {
   final bool isDefault;
   final String pageSize;
   final String orientation;
+
+  /// Server-queue printer configured on the template; empty means the server
+  /// default printer should be used.
+  final String defaultPrinter;
 
   bool get isActive => status.toUpperCase() == 'ACTIVE';
 
@@ -50,6 +55,26 @@ class PrintTemplate {
       isDefault: asJsonBool(map['is_default']),
       pageSize: asJsonString(map['page_size'], fallback: 'A4'),
       orientation: asJsonString(map['orientation'], fallback: 'PORTRAIT'),
+      defaultPrinter: asJsonString(map['default_printer']).trim(),
+    );
+  }
+}
+
+/// One printer reported by the server print queue.
+class ServerPrinter {
+  const ServerPrinter({required this.name, required this.isDefault});
+
+  final String name;
+  final bool isDefault;
+
+  factory ServerPrinter.fromJson(Object? json) {
+    final map = asJsonMap(json);
+    if (map == null) {
+      throw const FormatException('打印机数据格式不正确');
+    }
+    return ServerPrinter(
+      name: asJsonString(map['name']).trim(),
+      isDefault: asJsonBool(map['is_default']),
     );
   }
 }

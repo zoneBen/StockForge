@@ -16,6 +16,7 @@ void main() {
         'is_default': true,
         'page_size': 'A4',
         'orientation': 'PORTRAIT',
+        'default_printer': ' Office ',
       });
 
       expect(template.id, '7');
@@ -25,6 +26,15 @@ void main() {
       expect(template.currentVersion, 3);
       expect(template.isDefault, isTrue);
       expect(template.paperLabel, 'A4 · 纵向');
+      expect(template.defaultPrinter, 'Office');
+    });
+
+    test('defaults the template printer to empty', () {
+      final template = PrintTemplate.fromJson(<String, Object?>{
+        'id': '8',
+        'doc_type': 'SALES_ORDER',
+      });
+      expect(template.defaultPrinter, isEmpty);
     });
 
     test('rejects non-object payloads', () {
@@ -72,6 +82,16 @@ void main() {
     expect(sanitizePdfFileName('销售/订单:1'), '销售_订单_1.pdf');
     expect(sanitizePdfFileName(' report.PDF '), 'report.PDF');
     expect(sanitizePdfFileName(''), 'print.pdf');
+  });
+
+  test('ServerPrinter parses name and default flag', () {
+    final printer = ServerPrinter.fromJson(<String, Object?>{
+      'name': ' Office ',
+      'is_default': true,
+    });
+    expect(printer.name, 'Office');
+    expect(printer.isDefault, isTrue);
+    expect(() => ServerPrinter.fromJson(null), throwsFormatException);
   });
 
   test('PrintJob parses status and terminal state', () {

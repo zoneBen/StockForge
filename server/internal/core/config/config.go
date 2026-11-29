@@ -28,6 +28,21 @@ type Config struct {
 	Approval  ApprovalConfig  `yaml:"approval"`
 	Print     PrintConfig     `yaml:"print"`
 	Storage   StorageConfig   `yaml:"storage"`
+	Backup    BackupConfig    `yaml:"backup"`
+}
+
+// BackupConfig controls scheduled database and upload backups.
+type BackupConfig struct {
+	// Enabled turns the scheduler on. Manual "run now" is still available.
+	Enabled bool `yaml:"enabled"`
+	// Dir holds the generated stockforge-backup-*.zip archives.
+	Dir string `yaml:"dir"`
+	// IntervalHours is the delay between scheduled runs.
+	IntervalHours int `yaml:"interval_hours"`
+	// RetentionDays deletes matching archives older than this after a run.
+	RetentionDays int `yaml:"retention_days"`
+	// MysqldumpPath overrides auto-detection of the mysqldump binary.
+	MysqldumpPath string `yaml:"mysqldump_path"`
 }
 
 // StorageConfig controls the tenant-scoped upload directory.
@@ -147,14 +162,24 @@ func Default() *Config {
 			MinClientVersions: map[string]string{"desktop": "0.1.0", "mobile": "0.1.0"},
 		},
 		Print: PrintConfig{
-			CacheDir:       "./data/pdf-cache",
-			ArchiveDir:     "./data/print-archive",
-			TimeoutSeconds: 15,
-			Enabled:        true,
+			CacheDir:        "./data/pdf-cache",
+			ArchiveDir:      "./data/print-archive",
+			TimeoutSeconds:  15,
+			Enabled:         true,
+			SpoolDir:        "./data/print-spool",
+			DispatchEnabled: true,
+			PollSeconds:     5,
+			RetentionDays:   30,
 		},
 		Storage: StorageConfig{
 			Dir:         "./data/files",
 			MaxUploadMB: 300,
+		},
+		Backup: BackupConfig{
+			Enabled:       true,
+			Dir:           "./data/backups",
+			IntervalHours: 24,
+			RetentionDays: 30,
 		},
 	}
 }
@@ -230,6 +255,15 @@ func (c *Config) ValidateForServer() error {
 	}
 	if c.Storage.MaxUploadMB <= 0 {
 		return errors.New("storage.max_upload_mb must be > 0")
+	}
+	if strings.TrimSpace(c.Backup.Dir) == "" {
+		c.Backup.Dir = "./data/backups"
+	}
+	if c.Backup.IntervalHours <= 0 {
+		return errors.New("backup.interval_hours must be > 0")
+	}
+	if c.Backup.RetentionDays <= 0 {
+		return errors.New("backup.retention_days must be > 0")
 	}
 	if c.Print.Enabled {
 		if c.Print.TimeoutSeconds <= 0 {
@@ -327,6 +361,12 @@ func applyEnv(cfg *Config) {
 
 	setString(&cfg.Storage.Dir, "STORAGE_DIR")
 	setInt(&cfg.Storage.MaxUploadMB, "STORAGE_MAX_UPLOAD_MB")
+
+	setBool(&cfg.Backup.Enabled, "BACKUP_ENABLED")
+	setString(&cfg.Backup.Dir, "BACKUP_DIR")
+	setInt(&cfg.Backup.IntervalHours, "BACKUP_INTERVAL_HOURS")
+	setInt(&cfg.Backup.RetentionDays, "BACKUP_RETENTION_DAYS")
+	setString(&cfg.Backup.MysqldumpPath, "BACKUP_MYSQLDUMP_PATH")
 }
 
 func env(key string) (string, bool) {

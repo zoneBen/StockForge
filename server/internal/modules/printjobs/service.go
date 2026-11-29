@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"stockforge/server/internal/core/apperr"
 	"stockforge/server/internal/core/audit"
@@ -30,6 +31,7 @@ type Service struct {
 	store      *Store
 	renderer   DocumentRenderer
 	dispatcher Dispatcher
+	printers   PrinterLister
 	spoolDir   string
 	poll       time.Duration
 	retention  time.Duration
@@ -64,6 +66,38 @@ func NewService(store *Store, renderer DocumentRenderer, dispatcher Dispatcher, 
 	}
 }
 
+// SetPrinterLister configures the printer discovery used by the printers API.
+func (s *Service) SetPrinterLister(lister PrinterLister) {
+	if s != nil {
+		s.printers = lister
+	}
+}
+
+// ListPrinters returns the printers installed on the server host. A missing
+// lister yields an empty list so clients can still use the default printer.
+func (s *Service) ListPrinters(ctx context.Context) ([]PrinterDTO, error) {
+	if s == nil || s.printers == nil {
+		return []PrinterDTO{}, nil
+	}
+	printers, err := s.printers.List(ctx)
+	if err != nil {
+		return nil, apperr.Internal("cannot list printers").WithCause(err)
+	}
+	if printers == nil {
+		printers = []PrinterDTO{}
+	}
+	return printers, nil
+}
+
+// queueRenderInput renders exactly one copy. The dispatcher loops job.Copies
+// itself, so baking copies into the PDF as well would print them twice.
+func queueRenderInput(docType, docID, templateID, device string) printing.RenderInput {
+	return printing.RenderInput{
+		DocType: docType, DocID: docID, TemplateID: templateID,
+		Copies: 1, Device: device,
+	}
+}
+
 // Enqueue renders one document and stores a PENDING job.
 func (s *Service) Enqueue(ctx context.Context, tenantID int64, caps *authx.Capabilities, actor audit.Actor, in CreateInput) (*JobDTO, error) {
 	if s.renderer == nil {
@@ -84,19 +118,38 @@ func (s *Service) Enqueue(ctx context.Context, tenantID int64, caps *authx.Capab
 	if copies < 1 || copies > 99 {
 		return nil, apperr.Validation("copies must be between 1 and 99")
 	}
-	printer := strings.TrimSpace(in.Printer)
-	if len(printer) > 128 || strings.ContainsAny(printer, "\r\n\x00") {
-		return nil, apperr.Validation("printer_name is invalid")
+	printer, err := normalizePrinterName(in.Printer)
+	if err != nil {
+		return nil, err
 	}
 	templateID := strings.TrimSpace(in.TemplateID)
 	device := truncate("server-queue:"+strings.TrimSpace(in.Device), 120)
 
-	rendered, err := s.renderer.Render(ctx, tenantID, caps, actor, printing.RenderInput{
-		DocType: docType, DocID: in.DocID, TemplateID: templateID,
-		Copies: copies, Device: device,
-	})
+	rendered, err := s.renderer.Render(ctx, tenantID, caps, actor,
+		queueRenderInput(docType, in.DocID, templateID, device))
 	if err != nil {
 		return nil, err
+	}
+	if printer == "" {
+		// Inherit the resolved template's default printer. Prefer the explicit
+		// template id; otherwise use whatever template the renderer resolved.
+		candidate := templateIDValue(templateID)
+		if candidate == 0 {
+			candidate = templateIDValue(rendered.TemplateID)
+		}
+		if candidate > 0 {
+			name, lookupErr := s.store.TemplateDefaultPrinter(ctx, tenantID, candidate)
+			if lookupErr != nil {
+				s.logWarn("resolve template default printer failed", lookupErr)
+			} else if name != "" {
+				resolved, nameErr := normalizePrinterName(name)
+				if nameErr != nil {
+					s.logWarn("template default printer is invalid", nameErr)
+				} else {
+					printer = resolved
+				}
+			}
+		}
 	}
 	data, err := base64.StdEncoding.DecodeString(rendered.PDFBase64)
 	if err != nil || len(data) == 0 {
@@ -246,6 +299,21 @@ func canSeeJob(caps *authx.Capabilities, job *Job) bool {
 		return true
 	}
 	return caps != nil && job.UserID == caps.UserID
+}
+
+// normalizePrinterName trims a printer name and rejects values that could not
+// be passed safely to a native print command.
+func normalizePrinterName(raw string) (string, error) {
+	value := strings.TrimSpace(raw)
+	if len(value) > 128 {
+		return "", apperr.Validation("printer_name must be <= 128 characters")
+	}
+	for _, r := range value {
+		if unicode.IsControl(r) {
+			return "", apperr.Validation("printer_name contains invalid control characters")
+		}
+	}
+	return value, nil
 }
 
 func templateIDValue(raw string) int64 {

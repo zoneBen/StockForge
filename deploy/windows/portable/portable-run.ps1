@@ -221,7 +221,7 @@ print:
   cache_dir: ./data/pdf-cache
   spool_dir: ./data/print-spool
   archive_dir: ./data/print-archive
-  dispatch_enabled: false
+  dispatch_enabled: true
   dispatch_command: []
   poll_seconds: 5
   retention_days: 30

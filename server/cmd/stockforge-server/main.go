@@ -24,6 +24,7 @@ import (
 	"stockforge/server/internal/core/logging"
 	"stockforge/server/internal/demo"
 	"stockforge/server/internal/meta"
+	"stockforge/server/internal/modules/backup"
 	"stockforge/server/internal/modules/company"
 	"stockforge/server/internal/modules/dashboard"
 	"stockforge/server/internal/modules/files"
@@ -228,9 +229,11 @@ func run(args []string) error {
 		logger.Info("print archive enabled", "archive_dir", cfg.Print.ArchiveDir)
 	}
 
+	printerLister := printjobs.NewSystemPrinterLister(logger)
+
 	var printDispatcher printjobs.Dispatcher
 	if cfg.Print.DispatchEnabled {
-		dispatcher, err := printjobs.NewCommandDispatcher(cfg.Print.DispatchCommand, logger)
+		dispatcher, err := printjobs.NewDispatcher(cfg.Print.DispatchCommand, printerLister, logger)
 		if err != nil {
 			return fmt.Errorf("init print dispatcher: %w", err)
 		}
@@ -247,7 +250,24 @@ func run(args []string) error {
 		clock.System{},
 		logger,
 	)
+	printJobService.SetPrinterLister(printerLister)
 	printJobService.Start(rootCtx)
+
+	backupService, err := backup.New(backup.Options{
+		Dir:           cfg.Backup.Dir,
+		StorageDir:    cfg.Storage.Dir,
+		DSN:           cfg.Database.DSN,
+		Interval:      time.Duration(cfg.Backup.IntervalHours) * time.Hour,
+		Retention:     time.Duration(cfg.Backup.RetentionDays) * 24 * time.Hour,
+		MysqldumpPath: cfg.Backup.MysqldumpPath,
+		Version:       cfg.App.ServerVersion,
+		Logger:        logger,
+		Enabled:       cfg.Backup.Enabled,
+	})
+	if err != nil {
+		return fmt.Errorf("init backup service: %w", err)
+	}
+	backupService.Start(rootCtx)
 
 	a := app.Build(app.Options{
 		Config:            cfg,
@@ -266,6 +286,7 @@ func run(args []string) error {
 		Printing:          printingService,
 		PrintJobs:         printJobService,
 		Files:             fileService,
+		Backup:            backupService,
 		ServerVersion:     cfg.App.ServerVersion,
 		MinClientVersions: cfg.App.MinClientVersions,
 	})

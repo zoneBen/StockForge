@@ -28,6 +28,16 @@ storage:
   dir: ./data/files
   max_upload_mb: 300
 
+backup:
+  # 开发环境定时备份；可用 STOCKFORGE_BACKUP_ENABLED=false 关闭调度，
+  # 桌面端仍可手动立即备份。
+  enabled: true
+  dir: ./data/backups
+  interval_hours: 24
+  retention_days: 30
+  # 留空自动查找 mysqldump；本机可用 .runtime 内的 MySQL 客户端。
+  mysqldump_path: ""
+
 print:
   # docker compose -f deploy/docker-compose.dev.yml 启动的 headless Chromium
   browser_url: ws://127.0.0.1:9222

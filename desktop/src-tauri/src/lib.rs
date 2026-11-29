@@ -26,6 +26,7 @@ pub fn run() {
             commands::auth::auth_status,
             commands::auth::auth_refresh,
             commands::api::api_request,
+            commands::api::api_download,
             commands::api::api_upload_file,
             commands::discovery::discover_servers,
             commands::print::list_printers,

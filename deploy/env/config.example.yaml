@@ -45,10 +45,10 @@ idgen:
   node: 1
 
 app:
-  server_version: "1.8.0"
+  server_version: "1.9.0"
   min_client_versions:
-    desktop: "1.8.0"
-    mobile: "1.8.0"
+    desktop: "1.9.0"
+    mobile: "1.9.0"
 
 approval:
   # 0 表示关闭；大于 0 时，单据金额达到该值需要 approval.high_value.approve。
@@ -63,6 +63,18 @@ storage:
   # 附件 50MB。可用 STOCKFORGE_STORAGE_MAX_UPLOAD_MB 覆盖。
   max_upload_mb: 300
 
+backup:
+  # 定时备份：生成 stockforge-backup-YYYYMMDD-HHMMSS.zip，内含 database.sql
+  # 与 files/ 上传文件。修改后需重启服务；也可在桌面端手动立即备份。
+  # 可用 STOCKFORGE_BACKUP_* 环境变量覆盖。
+  enabled: true
+  dir: ./data/backups
+  interval_hours: 24
+  # 成功备份后删除超过该天数的历史备份；只删除本程序生成的 zip。
+  retention_days: 30
+  # 留空自动查找 mysqldump（PATH 或 ../mysql/bin/mysqldump.exe）。
+  mysqldump_path: ""
+
 print:
   # 留空时自动发现本机 Chrome/Edge。
   browser_path: ""
@@ -74,7 +86,7 @@ print:
   timeout_seconds: 15
   enabled: true
   # 服务端打印队列；启用后手机/桌面可提交打印任务由服务端发起。
-  dispatch_enabled: false
+  dispatch_enabled: true
   # argv 模板；{file}=PDF 绝对路径，{printer}=请求的打印机。
   # Linux 示例：["lp", "-d", "{printer}", "{file}"]
   dispatch_command: []

@@ -2,6 +2,7 @@ import type {
   DashboardSummary,
   DashboardTodo,
   DashboardTrendSeries,
+  ShortageRow,
 } from '@/api/types';
 import { formatMoney } from '@/utils/money';
 
@@ -155,14 +156,38 @@ export function formatCompactMoney(value: string | number | null | undefined): s
   return formatMoney(numeric, { minimumFractionDigits: 0, maximumFractionDigits: 0 });
 }
 
+export interface KpiOptions {
+  /** Work-order material shortage line count, when the user may view it. */
+  shortageCount?: number | null;
+}
+
+/** Sorts shortage rows by shortage quantity descending, then work orders. */
+export function sortShortageRows(rows: readonly ShortageRow[]): ShortageRow[] {
+  return [...rows].sort((left, right) => {
+    const shortageDiff = Number(right.shortage_qty) - Number(left.shortage_qty);
+    if (Number.isFinite(shortageDiff) && shortageDiff !== 0) {
+      return shortageDiff;
+    }
+    const orderDiff = right.work_order_count - left.work_order_count;
+    if (orderDiff !== 0) {
+      return orderDiff;
+    }
+    return left.product_code.localeCompare(right.product_code);
+  });
+}
+
 /** Builds KPI cards; locked sections stay visible but muted. */
-export function buildKpis(summary: DashboardSummary): KpiCard[] {
+export function buildKpis(
+  summary: DashboardSummary,
+  options: KpiOptions = {},
+): KpiCard[] {
   const sales = summary.sales;
   const purchases = summary.purchases;
   const receivables = summary.receivables;
   const stock = summary.stock;
   const manufacturing = summary.manufacturing;
   const cash = summary.cash;
+  const shortageCount = options.shortageCount;
 
   return [
     {
@@ -200,9 +225,11 @@ export function buildKpis(summary: DashboardSummary): KpiCard[] {
       label: '库存预警',
       value: stock ? String(stock.low_stock_count) : '—',
       detail: stock
-        ? `${stock.sku_count} 个有货 SKU${
-            stock.stock_value ? ` · 货值 ${formatCompactMoney(stock.stock_value)}` : ''
-          }`
+        ? shortageCount != null
+          ? `缺料 ${shortageCount} 种 · 安全库存 ${stock.low_stock_count}`
+          : `${stock.sku_count} 个有货 SKU${
+              stock.stock_value ? ` · 货值 ${formatCompactMoney(stock.stock_value)}` : ''
+            }`
         : '无库存报表权限',
       tone: stock ? 'stock' : 'muted',
       muted: !stock,

@@ -232,6 +232,56 @@ class ProductionDocRef {
   }
 }
 
+/// One aggregated component gap for open work orders
+/// (server `manufacturing.ShortageRowDTO`).
+class ShortageRow {
+  const ShortageRow({
+    required this.productId,
+    required this.productCode,
+    required this.productName,
+    required this.spec,
+    required this.skuId,
+    required this.warehouseId,
+    required this.warehouseName,
+    required this.requiredQty,
+    required this.issuedQty,
+    required this.availableQty,
+    required this.shortageQty,
+    required this.workOrderCount,
+  });
+
+  final String productId;
+  final String productCode;
+  final String productName;
+  final String? spec;
+  final String skuId;
+  final String warehouseId;
+  final String warehouseName;
+  final String requiredQty;
+  final String issuedQty;
+  final String availableQty;
+  final String shortageQty;
+  final int workOrderCount;
+
+  factory ShortageRow.fromJson(Object? json) {
+    final map = asJsonMap(json) ?? const <String, dynamic>{};
+    return ShortageRow(
+      productId: asJsonString(map['product_id']),
+      productCode: asJsonString(map['product_code']),
+      productName: asJsonString(map['product_name']),
+      spec: asJsonStringOrNull(map['spec']),
+      skuId: asJsonString(map['sku_id']),
+      warehouseId: asJsonString(map['warehouse_id']),
+      warehouseName: asJsonString(map['warehouse_name']),
+      requiredQty: asJsonString(map['required_qty'], fallback: '0'),
+      issuedQty: asJsonString(map['issued_qty'], fallback: '0'),
+      availableQty: asJsonString(map['available_qty'], fallback: '0'),
+      shortageQty: asJsonString(map['shortage_qty'], fallback: '0'),
+      workOrderCount: asJsonInt(map['work_order_count']),
+    );
+  }
+}
+
 abstract final class WorkOrderStatuses {
   static const String draft = 'DRAFT';
   static const String released = 'RELEASED';

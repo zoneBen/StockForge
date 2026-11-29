@@ -238,6 +238,49 @@ fn sanitize_content_type(raw: &str) -> String {
         .collect()
 }
 
+/// Downloads raw bytes from a relative `/api/...` path. Used for backup zips,
+/// which are intentionally outside the JSON envelope.
+pub async fn download(
+    state: &ClientState,
+    path: &str,
+    access_token: Option<String>,
+) -> ClientResult<Vec<u8>> {
+    validate_path(path)?;
+    let base_url = state.base_url()?;
+    let url = format!("{base_url}{path}");
+    download_once(state, &url, &access_token).await
+}
+
+async fn download_once(
+    state: &ClientState,
+    url: &str,
+    access_token: &Option<String>,
+) -> ClientResult<Vec<u8>> {
+    let mut builder = state
+        .http
+        .get(url)
+        .header("X-Client", "stockforge-desktop");
+    if let Some(token) = access_token.as_deref() {
+        builder = builder.bearer_auth(token);
+    }
+
+    let response = builder.send().await.map_err(transport_failure)?;
+    let status = response.status();
+    let bytes = response.bytes().await.map_err(|error| {
+        let mut failure = transport_failure(error);
+        failure.retryable = true;
+        failure
+    })?;
+
+    if status.is_success() {
+        return Ok(bytes.to_vec());
+    }
+
+    let text = String::from_utf8_lossy(&bytes);
+    let payload = serde_json::from_str::<Value>(&text).unwrap_or(Value::Null);
+    Err(error_from_response(status, payload))
+}
+
 async fn send_once(
     state: &ClientState,
     method: &Method,

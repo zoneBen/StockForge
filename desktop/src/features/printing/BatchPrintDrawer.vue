@@ -2,13 +2,14 @@
 import { computed, defineAsyncComponent, ref, watch } from 'vue';
 import SideDrawer from '@/components/SideDrawer.vue';
 import { errorMessage } from '@/api/client';
+import { openPdf, savePdf } from '@/api/printLocal';
 import {
+  createPrintJob,
+  getPrintJob,
   listPrinters,
-  openPdf,
-  printPdf,
-  savePdf,
-} from '@/api/printLocal';
-import { listPrintTemplates, renderPrintBatch } from '@/api/printing';
+  listPrintTemplates,
+  renderPrintBatch,
+} from '@/api/printing';
 import { isTauriRuntime } from '@/api/transport';
 import {
   base64ToBytes,
@@ -17,7 +18,12 @@ import {
   pdfBlobFromBase64,
   sanitizeFileName,
 } from './printingModel';
-import type { PrintBatchResult, PrintTemplate } from '@/api/types';
+import type {
+  PrintBatchResult,
+  PrintJob,
+  PrintTemplate,
+  ServerPrinter,
+} from '@/api/types';
 
 const PdfPreview = defineAsyncComponent(() => import('./PdfPreview.vue'));
 
@@ -39,12 +45,18 @@ const error = ref<string | null>(null);
 const result = ref<PrintBatchResult | null>(null);
 const pdfBytes = ref<Uint8Array | null>(null);
 
-const printers = ref<string[]>([]);
+const printers = ref<ServerPrinter[]>([]);
 const printersLoading = ref(false);
 const printersError = ref<string | null>(null);
 const selectedPrinter = ref('');
 const printing = ref(false);
-const printNotice = ref<{ tone: 'ok' | 'error'; message: string } | null>(null);
+const printNotice = ref<{
+  tone: 'ok' | 'error' | 'warn';
+  message: string;
+} | null>(null);
+
+const PRINT_POLL_INTERVAL_MS = 1_000;
+const PRINT_POLL_ATTEMPTS = 30;
 
 const activeTemplates = computed(() =>
   templates.value.filter(
@@ -70,6 +82,7 @@ watch(
     selectedPrinter.value = '';
     printNotice.value = null;
     void loadTemplates();
+    void loadPrinters();
     void render();
   },
   { immediate: true },
@@ -79,7 +92,10 @@ async function loadPrinters(): Promise<void> {
   printersLoading.value = true;
   printersError.value = null;
   try {
-    printers.value = await listPrinters();
+    const loaded = await listPrinters();
+    printers.value = loaded;
+    selectedPrinter.value =
+      loaded.find((printer) => printer.is_default)?.name ?? '';
   } catch (error: unknown) {
     printers.value = [];
     printersError.value = errorMessage(error);
@@ -111,9 +127,6 @@ async function render(): Promise<void> {
     result.value = output;
     pdfBytes.value = base64ToBytes(output.pdf_base64);
     printNotice.value = null;
-    selectedPrinter.value = '';
-    // The merged PDF already contains every selected document.
-    void loadPrinters();
   } catch (renderError: unknown) {
     result.value = null;
     pdfBytes.value = null;
@@ -124,25 +137,97 @@ async function render(): Promise<void> {
   }
 }
 
+function isTerminal(job: PrintJob): boolean {
+  return ['SUCCESS', 'FAILED', 'CANCELED'].includes(job.status);
+}
+
+function jobStatusLabel(status: string): string {
+  switch (status) {
+    case 'PENDING':
+      return '排队中';
+    case 'PRINTING':
+      return '打印中';
+    case 'SUCCESS':
+      return '已完成';
+    case 'FAILED':
+      return '失败';
+    case 'CANCELED':
+      return '已取消';
+    default:
+      return status;
+  }
+}
+
+async function pollJob(job: PrintJob): Promise<PrintJob> {
+  let current = job;
+  for (let attempt = 0; attempt < PRINT_POLL_ATTEMPTS; attempt += 1) {
+    if (isTerminal(current)) {
+      return current;
+    }
+    await new Promise((resolve) => setTimeout(resolve, PRINT_POLL_INTERVAL_MS));
+    try {
+      current = await getPrintJob(job.id);
+    } catch {
+      return current;
+    }
+  }
+  return current;
+}
+
 async function directPrint(): Promise<void> {
-  if (!result.value || printing.value) {
+  if (!result.value || printing.value || props.docIds.length === 0) {
     return;
   }
   printing.value = true;
   printNotice.value = null;
-  const printer = selectedPrinter.value;
+  const printer = selectedPrinter.value.trim();
   try {
-    await printPdf(
-      result.value.pdf_base64,
-      sanitizeFileName(result.value.file_name, 'production-batch.pdf'),
-      printer || undefined,
+    // One server job per document, so each one is masked/logged independently.
+    const jobs = await Promise.all(
+      props.docIds.map((docId) =>
+        createPrintJob({
+          doc_type: props.docType,
+          doc_id: docId,
+          template_id: selectedTemplateId.value || undefined,
+          copies: 1,
+          printer_name: printer || undefined,
+        }),
+      ),
     );
     printNotice.value = {
-      tone: 'ok',
-      message: printer
-        ? `已发送到打印机「${printer}」。`
-        : '已发送到系统默认打印机。',
+      tone: 'warn',
+      message: `已提交 ${jobs.length} 个打印任务，正在等待服务器…`,
     };
+    const finals = await Promise.all(jobs.map((job) => pollJob(job)));
+    const failed = finals.filter((job) => job.status === 'FAILED');
+    const pending = finals.filter((job) => !isTerminal(job));
+    const succeeded = finals.length - failed.length - pending.length;
+    if (failed.length > 0) {
+      const detail = failed
+        .map(
+          (job) =>
+            `${job.doc_no || job.doc_id}：${
+              job.error_message || jobStatusLabel(job.status)
+            }`,
+        )
+        .join('；');
+      printNotice.value = {
+        tone: 'error',
+        message: `成功 ${succeeded} 个，失败 ${failed.length} 个。${detail}`,
+      };
+    } else if (pending.length > 0) {
+      printNotice.value = {
+        tone: 'warn',
+        message: `成功 ${succeeded} 个，${pending.length} 个仍在服务器处理中。`,
+      };
+    } else {
+      printNotice.value = {
+        tone: 'ok',
+        message: printer
+          ? `已发送 ${succeeded} 个任务到打印机「${printer}」。`
+          : `已发送 ${succeeded} 个任务到服务器默认打印机。`,
+      };
+    }
   } catch (error: unknown) {
     printNotice.value = { tone: 'error', message: errorMessage(error) };
   } finally {
@@ -286,9 +371,13 @@ function openForPrint(): void {
         <label class="form-field batch-direct__printer">
           <span>打印机</span>
           <select v-model="selectedPrinter" :disabled="printersLoading || printing">
-            <option value="">系统默认打印机</option>
-            <option v-for="printer in printers" :key="printer" :value="printer">
-              {{ printer }}
+            <option value="">服务器默认打印机</option>
+            <option
+              v-for="printer in printers"
+              :key="printer.name"
+              :value="printer.name"
+            >
+              {{ printer.name }}{{ printer.is_default ? ' · 默认' : '' }}
             </option>
           </select>
         </label>
@@ -298,7 +387,7 @@ function openForPrint(): void {
           :disabled="printing"
           @click="directPrint"
         >
-          {{ printing ? '正在发送…' : '直接打印' }}
+          {{ printing ? '正在打印…' : `直接打印 ${docIds.length} 个任务` }}
         </button>
       </div>
 
@@ -312,8 +401,12 @@ function openForPrint(): void {
       <p
         v-if="printNotice"
         class="batch-direct__notice"
-        :class="printNotice.tone === 'ok' ? 'is-ok' : 'is-error'"
-        :role="printNotice.tone === 'ok' ? 'status' : 'alert'"
+        :class="{
+          'is-ok': printNotice.tone === 'ok',
+          'is-error': printNotice.tone === 'error',
+          'is-warn': printNotice.tone === 'warn',
+        }"
+        :role="printNotice.tone === 'error' ? 'alert' : 'status'"
       >
         {{ printNotice.message }}
       </p>
@@ -419,5 +512,11 @@ function openForPrint(): void {
   border: 1px solid rgba(190, 60, 60, 0.28);
   background: rgba(190, 60, 60, 0.08);
   color: var(--danger);
+}
+
+.batch-direct__notice.is-warn {
+  border: 1px solid rgba(190, 140, 60, 0.3);
+  background: rgba(190, 140, 60, 0.1);
+  color: var(--ink-strong);
 }
 </style>

@@ -240,7 +240,7 @@ print:
   cache_dir: $dataRoot/pdf-cache
   spool_dir: $dataRoot/print-spool
   archive_dir: $dataRoot/print-archive
-  dispatch_enabled: false
+  dispatch_enabled: true
   dispatch_command: []
   poll_seconds: 5
   retention_days: 30

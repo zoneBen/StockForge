@@ -54,6 +54,7 @@ type Template struct {
 	Model          TemplateModel
 	PageSize       string
 	Orientation    string
+	DefaultPrinter string
 	Status         string
 	CurrentVersion int
 	IsDefault      bool
@@ -260,12 +261,13 @@ func (s *Store) InsertTemplate(ctx context.Context, actor audit.Actor, t *Templa
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO doc_template
 		    (id, tenant_id, code, name, doc_type, engine, model_json, page_size,
-		     orientation, status, current_version, is_default, terms_id, created_by,
-		     created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		     orientation, default_printer, status, current_version, is_default,
+		     terms_id, created_by, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		t.ID, t.TenantID, t.Code, t.Name, t.DocType, t.Engine, string(modelJSON),
-		t.PageSize, t.Orientation, t.Status, t.CurrentVersion, boolInt(t.IsDefault),
-		nullInt64(t.TermsID), t.CreatedBy, now, now); err != nil {
+		t.PageSize, t.Orientation, nullString(t.DefaultPrinter), t.Status,
+		t.CurrentVersion, boolInt(t.IsDefault), nullInt64(t.TermsID), t.CreatedBy,
+		now, now); err != nil {
 		if isDuplicate(err) {
 			return ErrDuplicateCode
 		}
@@ -314,11 +316,12 @@ func (s *Store) UpdateTemplate(ctx context.Context, actor audit.Actor, t *Templa
 	res, err := tx.ExecContext(ctx, `
 		UPDATE doc_template
 		SET name = ?, status = ?, model_json = ?, page_size = ?, orientation = ?,
-		    current_version = ?, is_default = ?, terms_id = ?, updated_at = ?
+		    default_printer = ?, current_version = ?, is_default = ?, terms_id = ?,
+		    updated_at = ?
 		WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL`,
 		t.Name, t.Status, string(modelJSON), t.PageSize, t.Orientation,
-		t.CurrentVersion, boolInt(t.IsDefault), nullInt64(t.TermsID), now,
-		t.TenantID, t.ID)
+		nullString(t.DefaultPrinter), t.CurrentVersion, boolInt(t.IsDefault),
+		nullInt64(t.TermsID), now, t.TenantID, t.ID)
 	if err != nil {
 		return fmt.Errorf("update template: %w", err)
 	}
@@ -774,8 +777,8 @@ func (s *Store) ListPrintLogs(ctx context.Context, tenantID int64, userID int64,
 
 const templateSelect = `
 	SELECT t.id, t.tenant_id, t.code, t.name, t.doc_type, t.engine, t.model_json,
-	       t.page_size, t.orientation, t.status, t.current_version, t.is_default,
-	       t.terms_id,
+	       t.page_size, t.orientation, COALESCE(t.default_printer, ''), t.status,
+	       t.current_version, t.is_default, t.terms_id,
 	       COALESCE((SELECT tm.name FROM doc_terms tm
 	                 WHERE tm.id = t.terms_id AND tm.tenant_id = t.tenant_id
 	                   AND tm.deleted_at IS NULL), ''),
@@ -792,8 +795,9 @@ func scanTemplate(row rowScanner) (Template, error) {
 	var isDefault int
 	var termsID sql.NullInt64
 	if err := row.Scan(&t.ID, &t.TenantID, &t.Code, &t.Name, &t.DocType, &t.Engine,
-		&modelJSON, &t.PageSize, &t.Orientation, &t.Status, &t.CurrentVersion,
-		&isDefault, &termsID, &t.TermsName, &t.CreatedBy, &t.CreatedAt, &t.UpdatedAt); err != nil {
+		&modelJSON, &t.PageSize, &t.Orientation, &t.DefaultPrinter, &t.Status,
+		&t.CurrentVersion, &isDefault, &termsID, &t.TermsName, &t.CreatedBy,
+		&t.CreatedAt, &t.UpdatedAt); err != nil {
 		return Template{}, err
 	}
 	if err := json.Unmarshal(modelJSON, &t.Model); err != nil {

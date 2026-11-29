@@ -11,8 +11,9 @@ import '../../data/repositories/printing_repository.dart';
 /// Opens the print/export bottom sheet for a saved document.
 ///
 /// The server PDF is already masked for the caller, so mobile never handles
-/// prices the account is not allowed to see. "预览并打印" opens the platform
-/// print dialog; "分享 PDF" hands the same bytes to the system share sheet.
+/// prices the account is not allowed to see. Printing is always a server print
+/// job: the device never talks to a printer directly. "分享 PDF" hands the
+/// same bytes to the system share sheet.
 Future<void> showPrintDocumentSheet(
   BuildContext context, {
   required String docType,
@@ -63,10 +64,70 @@ class _PrintDocumentSheetState extends ConsumerState<PrintDocumentSheet> {
   bool _queueing = false;
   String? _actionError;
 
+  List<ServerPrinter> _printers = const <ServerPrinter>[];
+  bool _loadingPrinters = true;
+  String? _printersError;
+  String _printerName = '';
+
   @override
   void initState() {
     super.initState();
     _loadTemplates();
+    _loadPrinters();
+  }
+
+  PrintTemplate? get _selectedTemplate {
+    for (final template in _templates) {
+      if (template.id == _templateId) return template;
+    }
+    return null;
+  }
+
+  String get _serverDefaultPrinter {
+    for (final printer in _printers) {
+      if (printer.isDefault && printer.name.isNotEmpty) return printer.name;
+    }
+    return '';
+  }
+
+  /// Template default printer first, then the server default. A template may
+  /// reference a printer the server no longer lists, so fall back safely (the
+  /// dropdown would otherwise assert on an unknown value).
+  void _applyPrinterDefault() {
+    final templateDefault = _selectedTemplate?.defaultPrinter ?? '';
+    final available = _printers.any(
+      (printer) => printer.name == templateDefault,
+    );
+    final next = templateDefault.isNotEmpty && available
+        ? templateDefault
+        : _serverDefaultPrinter;
+    if (_printerName == next || !mounted) return;
+    setState(() => _printerName = next);
+  }
+
+  Future<void> _loadPrinters() async {
+    setState(() {
+      _loadingPrinters = true;
+      _printersError = null;
+    });
+    try {
+      final printers = await ref
+          .read(printingRepositoryProvider)
+          .listPrinters();
+      if (!mounted) return;
+      setState(() {
+        _printers = List<ServerPrinter>.unmodifiable(printers);
+      });
+      _applyPrinterDefault();
+    } on ApiException catch (error) {
+      if (mounted) {
+        setState(() => _printersError = _describe(error));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _loadingPrinters = false);
+      }
+    }
   }
 
   Future<void> _queueServerPrint() async {
@@ -84,6 +145,7 @@ class _PrintDocumentSheetState extends ConsumerState<PrintDocumentSheet> {
             docId: widget.docId,
             copies: _copies,
             templateId: _templateId,
+            printerName: _printerName,
           );
       if (!mounted) return;
       setState(() => _job = job);
@@ -130,6 +192,7 @@ class _PrintDocumentSheetState extends ConsumerState<PrintDocumentSheet> {
           templates.where((template) => template.isActive),
         );
       });
+      _applyPrinterDefault();
     } on ApiException catch (error) {
       if (mounted) {
         setState(() => _templatesError = _describe(error));
@@ -150,7 +213,7 @@ class _PrintDocumentSheetState extends ConsumerState<PrintDocumentSheet> {
     });
   }
 
-  Future<void> _render({required bool share}) async {
+  Future<void> _sharePdf() async {
     if (_rendering) return;
     setState(() {
       _rendering = true;
@@ -167,25 +230,17 @@ class _PrintDocumentSheetState extends ConsumerState<PrintDocumentSheet> {
           );
       if (!mounted) return;
       setState(() => _result = result);
-
-      if (share) {
-        await Printing.sharePdf(
-          bytes: result.pdfBytes,
-          filename: result.fileName,
-        );
-      } else {
-        await Printing.layoutPdf(
-          name: result.fileName,
-          onLayout: (_) async => result.pdfBytes,
-        );
-      }
+      await Printing.sharePdf(
+        bytes: result.pdfBytes,
+        filename: result.fileName,
+      );
     } on ApiException catch (error) {
       if (mounted) {
         setState(() => _actionError = _describe(error));
       }
     } on Exception catch (error) {
       if (mounted) {
-        setState(() => _actionError = '无法打开系统打印/分享：$error');
+        setState(() => _actionError = '无法打开系统分享：$error');
       }
     } finally {
       if (mounted) {
@@ -276,12 +331,15 @@ class _PrintDocumentSheetState extends ConsumerState<PrintDocumentSheet> {
                     ),
                   ),
               ],
-              onChanged: _rendering
+              onChanged: _rendering || _queueing
                   ? null
-                  : (value) => setState(() {
-                      _templateId = value ?? '';
-                      _result = null;
-                    }),
+                  : (value) {
+                      setState(() {
+                        _templateId = value ?? '';
+                        _result = null;
+                      });
+                      _applyPrinterDefault();
+                    },
             ),
             if (_templatesError != null)
               Padding(
@@ -301,6 +359,60 @@ class _PrintDocumentSheetState extends ConsumerState<PrintDocumentSheet> {
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
+                ),
+              ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              // Rebuild when printers/selection load so the default printer is
+              // reflected even though this is a FormField.
+              key: ValueKey(
+                'print_printer_select_${_printers.length}_$_printerName',
+              ),
+              initialValue: _printerName,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: '服务器打印机',
+                prefixIcon: Icon(Icons.print_outlined),
+              ),
+              items: [
+                const DropdownMenuItem(value: '', child: Text('服务器默认打印机')),
+                for (final printer in _printers)
+                  DropdownMenuItem(
+                    value: printer.name,
+                    child: Text(
+                      '${printer.name}${printer.isDefault ? ' · 默认' : ''}',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: _queueing
+                  ? null
+                  : (value) => setState(() => _printerName = value ?? ''),
+            ),
+            if (_loadingPrinters)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  '正在读取服务器打印机…',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              )
+            else if (_printersError != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  '打印机加载失败：$_printersError',
+                  style: TextStyle(color: scheme.error, fontSize: 12),
+                ),
+              )
+            else if (_printers.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  '服务器未配置打印机；提交的任务会失败，请联系管理员。',
+                  style: TextStyle(color: scheme.error, fontSize: 12),
                 ),
               ),
             const SizedBox(height: 12),
@@ -351,38 +463,28 @@ class _PrintDocumentSheetState extends ConsumerState<PrintDocumentSheet> {
               children: [
                 Expanded(
                   child: FilledButton.icon(
-                    key: const ValueKey('print_preview_action'),
-                    onPressed: _rendering ? null : () => _render(share: false),
-                    icon: _rendering
+                    key: const ValueKey('print_server_job'),
+                    onPressed: _queueing ? null : _queueServerPrint,
+                    icon: _queueing
                         ? const SizedBox(
                             width: 16,
                             height: 16,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Icon(Icons.print_outlined),
-                    label: Text(_rendering ? '生成中…' : '预览并打印'),
+                    label: Text(_queueing ? '提交中…' : '服务器打印'),
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: OutlinedButton.icon(
                     key: const ValueKey('print_share_action'),
-                    onPressed: _rendering ? null : () => _render(share: true),
+                    onPressed: _rendering || _queueing ? null : _sharePdf,
                     icon: const Icon(Icons.ios_share_outlined),
-                    label: const Text('分享 PDF'),
+                    label: Text(_rendering ? '生成中…' : '分享 PDF'),
                   ),
                 ),
               ],
-            ),
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                key: const ValueKey('print_server_job'),
-                onPressed: _queueing ? null : _queueServerPrint,
-                icon: const Icon(Icons.dns_outlined, size: 18),
-                label: Text(_queueing ? '提交中…' : '发送到后台打印（服务器）'),
-              ),
             ),
             if (_job case final job?) ...[
               const SizedBox(height: 10),
@@ -466,8 +568,8 @@ class _PrintDocumentSheetState extends ConsumerState<PrintDocumentSheet> {
           const SizedBox(height: 14),
           Text(
             'PDF 由服务端按当前账号的字段策略生成；仓库等受限角色看到的金额已脱敏。'
-            '“预览/分享”调用系统能力；手机无法直连打印机时可用“发送到后台打印”，'
-            '由服务端打印队列分发。',
+            '“服务器打印”把任务加入服务端打印队列，按所选模板的默认打印机或服务器默认打印机分发，'
+            '手机不会直连打印机；“分享 PDF”使用系统分享面板。',
             style: theme.textTheme.bodySmall?.copyWith(
               color: scheme.onSurfaceVariant,
               height: 1.5,

@@ -4,6 +4,7 @@ import SideDrawer from '@/components/SideDrawer.vue';
 import { errorMessage } from '@/api/client';
 import {
   createPrintTemplate,
+  listPrinters,
   listPrintTerms,
   previewPrintTemplate,
   updatePrintTemplate,
@@ -20,7 +21,13 @@ import {
   parseTemplateModelJson,
   templateStatusLabel,
 } from './printingModel';
-import type { PrintSealSpec, PrintTerms, PrintTemplate, PrintTemplateModel } from '@/api/types';
+import type {
+  PrintSealSpec,
+  PrintTerms,
+  PrintTemplate,
+  PrintTemplateModel,
+  ServerPrinter,
+} from '@/api/types';
 
 /** pdf.js is only fetched once a preview is actually requested. */
 const PdfPreview = defineAsyncComponent(() => import('./PdfPreview.vue'));
@@ -58,6 +65,11 @@ const sealOpacity = ref(0.9);
 const termsOptions = ref<PrintTerms[]>([]);
 const termsLoading = ref(false);
 const TERMS_CONTENT_VAR = '{{terms.content}}';
+
+const printers = ref<ServerPrinter[]>([]);
+const printersLoading = ref(false);
+const printersError = ref<string | null>(null);
+const defaultPrinter = ref('');
 
 const companyAssets = ref<CompanyAsset[]>([]);
 const companyAssetsLoading = ref(false);
@@ -116,6 +128,7 @@ watch(
     );
     copyFromId.value = '';
     termsId.value = template?.terms_id ?? '';
+    defaultPrinter.value = template?.default_printer ?? '';
     const seal = (template?.model as PrintTemplateModel | undefined)?.seal;
     sealEnabled.value = seal?.enabled ?? false;
     sealPage.value = seal?.page ?? 'LAST';
@@ -133,9 +146,25 @@ watch(
     insertError.value = null;
     void loadTerms();
     void loadCompanyAssets();
+    void loadPrinters();
   },
   { immediate: true },
 );
+
+async function loadPrinters(): Promise<void> {
+  printersLoading.value = true;
+  printersError.value = null;
+  try {
+    printers.value = await listPrinters();
+  } catch {
+    // The selector is optional; syncing server printer names is not required
+    // to edit a template.
+    printers.value = [];
+    printersError.value = '无法读取服务器打印机列表（需要 printing.print.execute 权限）';
+  } finally {
+    printersLoading.value = false;
+  }
+}
 
 async function loadTerms(): Promise<void> {
   termsLoading.value = true;
@@ -308,6 +337,7 @@ async function save(): Promise<void> {
         is_default: isDefault.value,
         model: model as PrintTemplate['model'],
         terms_id: termsId.value,
+        default_printer: defaultPrinter.value.trim(),
         change_note: changeNote.value.trim() || undefined,
       });
     } else {
@@ -319,6 +349,7 @@ async function save(): Promise<void> {
         is_default: isDefault.value,
         model: model as PrintTemplate['model'],
         terms_id: termsId.value || undefined,
+        default_printer: defaultPrinter.value.trim() || undefined,
         change_note: changeNote.value.trim() || undefined,
       });
     }
@@ -431,6 +462,26 @@ async function preview(): Promise<void> {
         <small class="form-hint">
           模板 JSON 可用 {{ TERMS_CONTENT_VAR }} 输出条款文本。
         </small>
+      </label>
+      <label class="form-field">
+        <span>默认打印机</span>
+        <select
+          v-model="defaultPrinter"
+          :disabled="readonly || printersLoading"
+        >
+          <option value="">服务器默认打印机</option>
+          <option
+            v-for="printer in printers"
+            :key="printer.name"
+            :value="printer.name"
+          >
+            {{ printer.name }}{{ printer.is_default ? ' · 默认' : '' }}
+          </option>
+        </select>
+        <small class="form-hint">
+          手机/网页端提交的打印任务默认使用此打印机；留空使用服务器默认打印机。
+        </small>
+        <small v-if="printersError" class="form-error">{{ printersError }}</small>
       </label>
       <label class="form-check form-field--full">
         <input v-model="isDefault" type="checkbox" :disabled="readonly" />

@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -93,4 +95,118 @@ func (d *CommandDispatcher) renderArgs(file, printer string) []string {
 		args = append(args, strings.ReplaceAll(arg, "{file}", file))
 	}
 	return args
+}
+
+// NewDispatcher selects the dispatch implementation. A configured argv command
+// always wins; otherwise the native dispatcher (SumatraPDF on Windows, lp on
+// Linux/macOS) is used so operators do not have to configure a command just to
+// serve the print queue.
+func NewDispatcher(argv []string, lister PrinterLister, logger *slog.Logger) (Dispatcher, error) {
+	for _, arg := range argv {
+		if strings.TrimSpace(arg) != "" {
+			return NewCommandDispatcher(argv, logger)
+		}
+	}
+	return NewNativeDispatcher(lister), nil
+}
+
+// NativeDispatcher prints a spooled PDF with no configured command:
+// SumatraPDF on Windows and `lp` on Linux/macOS. Both are invoked as argv; no
+// shell is involved.
+type NativeDispatcher struct {
+	logger     *slog.Logger
+	lister     PrinterLister
+	goos       string
+	timeout    time.Duration
+	sumatraPDF string
+}
+
+// NewNativeDispatcher builds the OS-native dispatcher.
+func NewNativeDispatcher(lister PrinterLister) *NativeDispatcher {
+	return &NativeDispatcher{
+		lister: lister, goos: runtime.GOOS, timeout: 60 * time.Second,
+	}
+}
+
+// Print dispatches the PDF copies times (each copy is one native print call).
+func (d *NativeDispatcher) Print(ctx context.Context, file string, copies int, printer string) error {
+	if copies <= 0 {
+		copies = 1
+	}
+	printer = strings.TrimSpace(printer)
+	if printer == "" && d.lister != nil {
+		printers, err := d.lister.List(ctx)
+		if err == nil && len(printers) == 0 {
+			return fmt.Errorf("no printer is configured on the server")
+		}
+	}
+	for copyIndex := 0; copyIndex < copies; copyIndex++ {
+		args := d.buildArgs(file, printer)
+		binary := args[0]
+		if d.goos == "windows" {
+			if d.sumatraPDF == "" {
+				d.sumatraPDF = resolveSumatraPDF()
+			}
+			if d.sumatraPDF == "" {
+				return fmt.Errorf("SumatraPDF.exe was not found on the server (expected ../bin/SumatraPDF.exe, tools/SumatraPDF.exe or PATH)")
+			}
+			binary = d.sumatraPDF
+		}
+		runCtx, cancel := context.WithTimeout(ctx, d.timeout)
+		cmd := exec.CommandContext(runCtx, binary, args[1:]...)
+		output, err := cmd.CombinedOutput()
+		cancel()
+		if err != nil {
+			if d.logger != nil {
+				d.logger.Warn("native print dispatch failed",
+					slog.String("command", binary),
+					slog.String("output", truncate(string(output), 300)),
+					slog.Any("error", err))
+			}
+			return fmt.Errorf("printer command failed: %w: %s", err, truncate(string(output), 300))
+		}
+	}
+	return nil
+}
+
+// buildArgs returns argv for one copy. The first element is the command on
+// Unix and a placeholder on Windows (where the resolved SumatraPDF path is
+// used instead).
+func (d *NativeDispatcher) buildArgs(file, printer string) []string {
+	printer = strings.TrimSpace(printer)
+	if d.goos == "windows" {
+		args := []string{"SumatraPDF.exe", "-silent", "-exit-when-done"}
+		if printer == "" {
+			args = append(args, "-print-to-default")
+		} else {
+			args = append(args, "-print-to", printer)
+		}
+		return append(args, file)
+	}
+	args := []string{"lp"}
+	if printer != "" {
+		args = append(args, "-d", printer)
+	}
+	return append(args, file)
+}
+
+// resolveSumatraPDF looks next to the server executable first, then PATH.
+func resolveSumatraPDF() string {
+	if executable, err := os.Executable(); err == nil {
+		dir := filepath.Dir(executable)
+		for _, candidate := range []string{
+			filepath.Join(dir, "..", "bin", "SumatraPDF.exe"),
+			filepath.Join(dir, "tools", "SumatraPDF.exe"),
+		} {
+			if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+				return candidate
+			}
+		}
+	}
+	for _, name := range []string{"SumatraPDF.exe", "SumatraPDF"} {
+		if path, err := exec.LookPath(name); err == nil {
+			return path
+		}
+	}
+	return ""
 }

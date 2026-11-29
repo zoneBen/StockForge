@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import PlaceholderPage from '@/components/PlaceholderPage.vue';
+import BackupPanel from './BackupPanel.vue';
 
 const items = [
   {
@@ -39,6 +40,8 @@ const items = [
         客户端缓存不保存原始成本或价格。
       </p>
     </div>
+
+    <BackupPanel />
   </PlaceholderPage>
 </template>
 

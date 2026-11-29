@@ -67,6 +67,27 @@ pub async fn api_request(
     }
 }
 
+/// Downloads an authenticated binary response (for example a backup zip) and
+/// returns it as base64 for the WebView to save. The access token stays in
+/// Rust, and a 401 retries once after refresh like `api_request`.
+#[tauri::command]
+pub async fn api_download(state: State<'_, ClientState>, path: String) -> ClientResult<String> {
+    let token = match state.access_token() {
+        Some(token) => token,
+        None => auth::refresh_access_token(state.inner(), true).await?,
+    };
+
+    let result = http::download(state.inner(), &path, Some(token)).await;
+    let bytes = match result {
+        Err(error) if error.code == "UNAUTHORIZED" => {
+            let token = auth::refresh_access_token(state.inner(), true).await?;
+            http::download(state.inner(), &path, Some(token)).await?
+        }
+        other => other?,
+    };
+    Ok(STANDARD.encode(bytes))
+}
+
 /// Uploads one product file through Rust so the access token never enters the
 /// WebView and multipart encoding is done natively. The payload arrives as
 /// base64; only the decoded bytes are kept, and a 401 retry reuses them by

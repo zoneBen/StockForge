@@ -8,6 +8,7 @@ import {
   getDashboardTodos,
   getDashboardTrends,
 } from '@/api/client';
+import { listShortage } from '@/api/manufacturing';
 import { useCapabilitiesStore } from '@/stores/capabilities';
 import { useSessionStore } from '@/stores/session';
 import { formatDate, todayIso, weekdayLabel } from '@/utils/date';
@@ -30,6 +31,7 @@ import type {
   DashboardSummary,
   DashboardTodos,
   DashboardTrends,
+  ShortageRow,
 } from '@/api/types';
 
 const session = useSessionStore();
@@ -56,10 +58,14 @@ const rangeDays = ref(14);
 const summary = ref<DashboardSummary | null>(null);
 const trends = ref<DashboardTrends | null>(null);
 const todos = ref<DashboardTodos | null>(null);
+const shortageCount = ref<number | null>(null);
 const loading = ref(true);
 const loadError = ref<string | null>(null);
 
 const canView = computed(() => capabilities.can('reporting.dashboard.view'));
+const canViewShortage = computed(() =>
+  capabilities.can('manufacturing.work_order.view'),
+);
 const activeDays = computed(() => {
   if (rangeDays.value !== 0) {
     return rangeDays.value;
@@ -72,7 +78,11 @@ const periodLabel = computed(() => {
   }
   return '读取中…';
 });
-const kpis = computed(() => (summary.value ? buildKpis(summary.value) : []));
+const kpis = computed(() =>
+  summary.value
+    ? buildKpis(summary.value, { shortageCount: shortageCount.value })
+    : [],
+);
 const series = computed(() => trends.value?.series ?? []);
 const chartMax = computed(() => seriesMax(series.value) || 1);
 const yTicks = computed(() => chartAxis(chartMax.value));
@@ -135,14 +145,20 @@ async function load(): Promise<void> {
   }
   loading.value = true;
   loadError.value = null;
+  shortageCount.value = null;
   const to = todayIso();
   const from = isoDaysAgo(activeDays.value - 1);
 
-  const [summaryResult, trendsResult, todosResult] = await Promise.allSettled([
-    getDashboardSummary({ from, to }),
-    getDashboardTrends({ days: activeDays.value, to }),
-    getDashboardTodos(),
-  ]);
+  const shortageTask = canViewShortage.value
+    ? listShortage()
+    : Promise.resolve<ShortageRow[]>([]);
+  const [summaryResult, trendsResult, todosResult, shortageResult] =
+    await Promise.allSettled([
+      getDashboardSummary({ from, to }),
+      getDashboardTrends({ days: activeDays.value, to }),
+      getDashboardTodos(),
+      shortageTask,
+    ]);
   if (summaryResult.status === 'fulfilled') {
     summary.value = summaryResult.value;
   }
@@ -151,6 +167,9 @@ async function load(): Promise<void> {
   }
   if (todosResult.status === 'fulfilled') {
     todos.value = todosResult.value;
+  }
+  if (canViewShortage.value && shortageResult.status === 'fulfilled') {
+    shortageCount.value = shortageResult.value.length;
   }
   const failures = [summaryResult, trendsResult, todosResult]
     .filter((result): result is PromiseRejectedResult => result.status === 'rejected')

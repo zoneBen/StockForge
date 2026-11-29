@@ -697,6 +697,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/finance/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Chronological chain ledger across all accounts or one account */
+        get: operations["finance.ledger.chain"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/finance/partner-statements": {
         parameters: {
             query?: never;
@@ -1267,6 +1284,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/print/printers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List printers available to the server print queue */
+        get: operations["print.printers.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/print/render": {
         parameters: {
             query?: never;
@@ -1632,6 +1666,57 @@ export interface paths {
         get?: never;
         /** Replace a role's permission codes */
         put: operations["roles.permissions.replace"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List database and document backup archives */
+        get: operations["system.backup.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/backups/run-now": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a backup archive immediately */
+        post: operations["system.backup.run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/backups/{name}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download a backup archive */
+        get: operations["system.backup.download"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -2140,6 +2225,17 @@ export interface components {
             version: string;
             /** Format: int64 */
             version_no: number;
+        };
+        BackupInfo: {
+            /** @description RFC3339 UTC timestamp parsed from the file name */
+            created_at: string;
+            /** @description Archive file name */
+            name: string;
+            /**
+             * Format: int64
+             * @description Archive size in bytes
+             */
+            size_bytes: number;
         };
         BalanceSummary: {
             open_amount: string;
@@ -2716,6 +2812,10 @@ export interface components {
             data: components["schemas"]["BOMExplosionDTO"];
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeBackupInfo: {
+            data: components["schemas"]["BackupInfo"];
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeBatchRenderDTO: {
             data: components["schemas"]["BatchRenderDTO"];
             meta: components["schemas"]["Meta"];
@@ -2792,6 +2892,10 @@ export interface components {
             data: components["schemas"]["JobDTO"];
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeLedgerChainDTO: {
+            data: components["schemas"]["LedgerChainDTO"];
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeListAccountAdjustmentDTO: {
             data: components["schemas"]["AccountAdjustmentDTO"][] | null;
             meta: components["schemas"]["Meta"];
@@ -2802,6 +2906,10 @@ export interface components {
         };
         EnvelopeListBOMSummaryDTO: {
             data: components["schemas"]["BOMSummaryDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeListBackupInfo: {
+            data: components["schemas"]["BackupInfo"][] | null;
             meta: components["schemas"]["Meta"];
         };
         EnvelopeListBindingDTO: {
@@ -2838,6 +2946,10 @@ export interface components {
         };
         EnvelopeListPartnerStatementSummaryDTO: {
             data: components["schemas"]["PartnerStatementSummaryDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeListPrinterDTO: {
+            data: components["schemas"]["PrinterDTO"][] | null;
             meta: components["schemas"]["Meta"];
         };
         EnvelopeListProjectedAccountDTO: {
@@ -3141,6 +3253,46 @@ export interface components {
             started_at?: string;
             status: string;
             template_id: string | null;
+        };
+        LedgerChainAccountDTO: {
+            account_type: string;
+            balance: string;
+            id: string;
+            name: string;
+        };
+        LedgerChainDTO: {
+            account?: components["schemas"]["LedgerChainAccountDTO"];
+            accounts: components["schemas"]["LedgerChainAccountDTO"][] | null;
+            as_of: string;
+            closing_balance: string;
+            opening_balance: string;
+            pagination: components["schemas"]["LedgerChainPaginationDTO"];
+            rows: components["schemas"]["LedgerChainRowDTO"][] | null;
+            scope: string;
+            total_balance: string;
+        };
+        LedgerChainPaginationDTO: {
+            /** Format: int64 */
+            page: number;
+            /** Format: int64 */
+            page_size: number;
+            /** Format: int64 */
+            total: number;
+        };
+        LedgerChainRowDTO: {
+            account_id: string;
+            account_name: string;
+            account_type: string;
+            amount: string;
+            balance_after: string;
+            balance_before: string;
+            doc_no: string;
+            id: string;
+            occurred_at: string;
+            partner_name: string;
+            payment_type: string;
+            reason: string;
+            source_kind: string;
         };
         LedgerDTO: {
             amount: string;
@@ -3571,6 +3723,10 @@ export interface components {
         PrintInfo: {
             template_doc_type: string;
         };
+        PrinterDTO: {
+            is_default: boolean;
+            name: string;
+        };
         ProductComponentDTO: {
             code: string;
             is_optional: boolean;
@@ -3900,6 +4056,7 @@ export interface components {
             created_by: string;
             /** Format: int64 */
             current_version: number;
+            default_printer?: string;
             doc_type: string;
             engine: string;
             id: string;
@@ -3916,6 +4073,7 @@ export interface components {
         TemplateInput: {
             change_note?: string;
             code: string;
+            default_printer?: string;
             doc_type: string;
             engine?: string;
             is_default?: boolean;
@@ -3934,6 +4092,7 @@ export interface components {
         };
         TemplateUpdate: {
             change_note?: string;
+            default_printer?: string;
             is_default?: boolean;
             model?: components["schemas"]["TemplateModel"];
             name?: string;
@@ -5976,6 +6135,44 @@ export interface operations {
             };
         };
     };
+    "finance.ledger.chain": {
+        parameters: {
+            query?: {
+                /** @description Optional finance account id; omitted means all visible accounts */
+                account_id?: string;
+                /** @description YYYY-MM-DD inclusive; omitted starts from the initial amount */
+                from?: string;
+                /** @description YYYY-MM-DD inclusive; defaults to today */
+                to?: string;
+                page?: string;
+                page_size?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLedgerChainDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
     "finance.partner_statement.list": {
         parameters: {
             query?: {
@@ -7356,6 +7553,35 @@ export interface operations {
             };
         };
     };
+    "print.printers.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListPrinterDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
     "print.render": {
         parameters: {
             query?: never;
@@ -8539,6 +8765,94 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["EnvelopeRoleDetail"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "system.backup.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListBackupInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "system.backup.run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeBackupInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "system.backup.download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Backup archive file name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {

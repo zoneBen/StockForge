@@ -40,10 +40,10 @@ idgen:
   node: 1
 
 app:
-  server_version: 1.8.0
+  server_version: 1.9.0
   min_client_versions:
-    desktop: 1.8.0
-    mobile: 1.8.0
+    desktop: 1.9.0
+    mobile: 1.9.0
 
 approval:
   # 0 表示关闭；大于 0 时，单据金额达到该值需要 approval.high_value.approve。
@@ -59,6 +59,18 @@ storage:
   # STOCKFORGE_STORAGE_MAX_UPLOAD_MB.
   max_upload_mb: 300
 
+backup:
+  # Scheduled zip archives containing database.sql (mysqldump) and the upload
+  # directory under files/. Manual runs remain available when disabled.
+  # Override with STOCKFORGE_BACKUP_*.
+  enabled: true
+  dir: ./data/backups
+  interval_hours: 24
+  retention_days: 30
+  # Empty means auto-detect: PATH, then ../mysql/bin/mysqldump.exe for the
+  # Windows embedded layout. Set STOCKFORGE_BACKUP_MYSQLDUMP_PATH to override.
+  mysqldump_path: ""
+
 print:
   # Empty means auto-detect Chrome/Edge in the usual install locations.
   # Override with STOCKFORGE_PRINT_BROWSER_PATH on servers with a custom path.
@@ -73,7 +85,7 @@ print:
   # Server-side print queue (mobile/desktop can enqueue instead of opening the
   # OS print dialog). Disabled by default; jobs stay PENDING until enabled.
   spool_dir: ./data/print-spool
-  dispatch_enabled: false
+  dispatch_enabled: true
   # argv template; {file} = absolute PDF path, {printer} = requested printer.
   # Examples:
   #   Linux/macOS: ["lp", "-d", "{printer}", "{file}"]

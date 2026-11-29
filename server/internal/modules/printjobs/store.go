@@ -152,6 +152,22 @@ func (s *Store) Finish(ctx context.Context, tenantID, id int64, success bool, me
 	return nil
 }
 
+// TemplateDefaultPrinter returns the template's configured default printer, or
+// an empty string when the template has none or no longer exists.
+func (s *Store) TemplateDefaultPrinter(ctx context.Context, tenantID, templateID int64) (string, error) {
+	var name string
+	err := s.db.QueryRowContext(ctx, `
+		SELECT COALESCE(default_printer, '') FROM doc_template
+		WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL`, tenantID, templateID).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("load template default printer: %w", err)
+	}
+	return name, nil
+}
+
 // DocNo returns the biz_document number for display on the job.
 func (s *Store) DocNo(ctx context.Context, tenantID, docID int64) string {
 	var docNo string

@@ -12,11 +12,19 @@ class _FakePrintingRepository implements PrintingRepository {
   int renderCalls = 0;
   PrintJob? createResult;
   PrintJob? pollResult;
+  String? lastPrinterName;
+  List<ServerPrinter> printers = const <ServerPrinter>[
+    ServerPrinter(name: 'Office', isDefault: true),
+    ServerPrinter(name: 'Reception', isDefault: false),
+  ];
 
   @override
   Future<List<PrintTemplate>> listTemplates({String? docType}) async {
     return templates.where((template) => template.docType == docType).toList();
   }
+
+  @override
+  Future<List<ServerPrinter>> listPrinters() async => printers;
 
   @override
   Future<PrintRenderResult> render({
@@ -44,7 +52,9 @@ class _FakePrintingRepository implements PrintingRepository {
     required String docId,
     int copies = 1,
     String? templateId,
+    String? printerName,
   }) async {
+    lastPrinterName = printerName;
     final job = createResult;
     if (job == null) {
       throw StateError('createJob should not run in this test');
@@ -165,6 +175,52 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
     expect(find.textContaining('已发送到打印机'), findsOneWidget);
+    // The server's default printer is selected by default.
+    expect(repository.lastPrinterName, 'Office');
+  });
+
+  testWidgets('selects a template default printer when a template is chosen', (
+    tester,
+  ) async {
+    final repository = _FakePrintingRepository(templates);
+    final withDefault = PrintTemplate.fromJson(<String, Object?>{
+      'id': '3',
+      'code': 'SALES_DELIVERY_TEMPLATE',
+      'name': '送货单（模板默认打印机）',
+      'doc_type': 'SALES_DELIVERY',
+      'status': 'ACTIVE',
+      'current_version': 1,
+      'is_default': false,
+      'page_size': 'A4',
+      'orientation': 'PORTRAIT',
+      'default_printer': 'Reception',
+    });
+    repository.templates.add(withDefault);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [printingRepositoryProvider.overrideWithValue(repository)],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: PrintDocumentSheet(
+              docType: 'SALES_DELIVERY',
+              docId: '42',
+              docNo: 'XSCK-0001',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('print_template_select')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('送货单（模板默认打印机） · v1').last);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('print_printer_select_2_Reception')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('copies stay within 1..99', (tester) async {

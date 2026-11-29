@@ -1,11 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stockforge_mobile/core/auth/capabilities_provider.dart';
 import 'package:stockforge_mobile/core/network/api_client.dart';
 import 'package:stockforge_mobile/core/permissions/permissions.dart';
 import 'package:stockforge_mobile/data/models/dashboard.dart';
 import 'package:stockforge_mobile/data/models/dashboard_drilldown.dart';
+import 'package:stockforge_mobile/data/models/manufacturing.dart';
 import 'package:stockforge_mobile/data/repositories/dashboard_repository.dart';
+import 'package:stockforge_mobile/data/repositories/manufacturing_repository.dart';
 import 'package:stockforge_mobile/features/dashboard/dashboard_drilldown_controller.dart';
+
+import '../support/fixtures.dart';
 
 DashboardDocumentPage _documentPage() {
   return const DashboardDocumentPage(
@@ -64,6 +69,69 @@ class _FakeDashboardRepository extends DashboardRepository {
   @override
   Future<DashboardCashAccountsPage> cashAccounts() async {
     return _cashPage();
+  }
+
+  @override
+  Future<DashboardStockAlertsPage> stockAlerts({
+    String? q,
+    String? warehouseId,
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    return _stockAlertsPage();
+  }
+}
+
+DashboardStockAlertsPage _stockAlertsPage() {
+  return const DashboardStockAlertsPage(
+    items: <DashboardStockAlertRow>[
+      DashboardStockAlertRow(
+        productId: '2',
+        productCode: 'RAW-METAL-001',
+        productName: '金属片',
+        spec: '1mm',
+        sku: null,
+        warehouseId: '9',
+        warehouseName: '主仓',
+        currentQty: '2.000000',
+        safeStock: '10.000000',
+        shortage: '8.000000',
+        unit: '张',
+      ),
+    ],
+    totals: DashboardStockAlertsTotals(alertCount: 1),
+    pagination: DashboardPagination(page: 1, pageSize: 20, total: 1),
+  );
+}
+
+ShortageRow _shortageRow() {
+  return const ShortageRow(
+    productId: '2',
+    productCode: 'RAW-METAL-001',
+    productName: '金属片',
+    spec: '1mm',
+    skuId: '20',
+    warehouseId: '9',
+    warehouseName: '主仓',
+    requiredQty: '10.000000',
+    issuedQty: '3.000000',
+    availableQty: '2.000000',
+    shortageQty: '5.000000',
+    workOrderCount: 2,
+  );
+}
+
+class _FakeManufacturingRepository extends ApiManufacturingRepository {
+  _FakeManufacturingRepository(this.rows)
+    : super(ApiClient(baseUrl: 'http://localhost'));
+
+  final List<ShortageRow> rows;
+  int calls = 0;
+
+  @override
+  Future<List<ShortageRow>> listShortage() async {
+    calls += 1;
+    return rows;
   }
 }
 
@@ -135,4 +203,84 @@ void main() {
     expect(account.routePermission, Perm.financeAccountView);
     expect(state.hasMore, isFalse);
   });
+
+  test(
+    'stock drill-down shows permitted shortage rows with safety stock',
+    () async {
+      final manufacturing = _FakeManufacturingRepository(<ShortageRow>[
+        _shortageRow(),
+      ]);
+      final container = ProviderContainer(
+        overrides: [
+          dashboardRepositoryProvider.overrideWithValue(
+            _FakeDashboardRepository(),
+          ),
+          manufacturingRepositoryProvider.overrideWithValue(manufacturing),
+          capabilitiesProvider.overrideWithValue(
+            fixtureCapabilities(
+              permissions: <String>{
+                Perm.reportingStockView,
+                Perm.manufacturingWorkOrderView,
+              },
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      const args = DashboardDrilldownArgs(
+        kind: DashboardDrilldownKind.stockAlerts,
+      );
+      final provider = dashboardDrilldownControllerProvider(args);
+
+      await container.read(provider.notifier).refresh();
+      final state = container.read(provider);
+
+      expect(state.shortageVisible, isTrue);
+      expect(state.shortageTotal, 1);
+      expect(manufacturing.calls, greaterThanOrEqualTo(1));
+      final shortage = state.shortageEntries.single;
+      expect(shortage.title, '金属片');
+      expect(shortage.subtitle, 'RAW-METAL-001 · 1mm · 主仓');
+      expect(shortage.meta, '需求 10 · 已领 3 · 可用 2');
+      expect(shortage.trailing, '缺 5');
+      expect(shortage.badge, '影响 2 张工单');
+      expect(shortage.badgeTone, 'danger');
+      expect(state.entries, hasLength(1));
+      expect(state.entries.single.title, '金属片');
+    },
+  );
+
+  test(
+    'stock drill-down hides shortage without manufacturing permission',
+    () async {
+      final manufacturing = _FakeManufacturingRepository(<ShortageRow>[
+        _shortageRow(),
+      ]);
+      final container = ProviderContainer(
+        overrides: [
+          dashboardRepositoryProvider.overrideWithValue(
+            _FakeDashboardRepository(),
+          ),
+          manufacturingRepositoryProvider.overrideWithValue(manufacturing),
+          capabilitiesProvider.overrideWithValue(
+            fixtureCapabilities(permissions: <String>{Perm.reportingStockView}),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      const args = DashboardDrilldownArgs(
+        kind: DashboardDrilldownKind.stockAlerts,
+      );
+      final provider = dashboardDrilldownControllerProvider(args);
+
+      await container.read(provider.notifier).refresh();
+      final state = container.read(provider);
+
+      expect(state.shortageVisible, isFalse);
+      expect(state.shortageEntries, isEmpty);
+      expect(state.shortageTotal, 0);
+      expect(manufacturing.calls, 0);
+      expect(state.entries, hasLength(1));
+    },
+  );
 }

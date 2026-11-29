@@ -141,6 +141,9 @@ class _FakeManufacturingRepository implements ManufacturingRepository {
   }
 
   @override
+  Future<List<ShortageRow>> listShortage() async => const <ShortageRow>[];
+
+  @override
   Future<PageResult<DocumentSummary>> listProductionDocuments({
     String? docType,
     String? status,

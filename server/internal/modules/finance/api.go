@@ -111,6 +111,14 @@ type generalLedgerRequest struct {
 	To   string `query:"to" doc:"YYYY-MM-DD inclusive; defaults to today"`
 }
 
+type chainLedgerRequest struct {
+	AccountID string `query:"account_id" doc:"Optional finance account id; omitted means all visible accounts"`
+	From      string `query:"from" doc:"YYYY-MM-DD inclusive; omitted starts from the initial amount"`
+	To        string `query:"to" doc:"YYYY-MM-DD inclusive; defaults to today"`
+	Page      string `query:"page"`
+	PageSize  string `query:"page_size"`
+}
+
 // Register mounts the finance endpoints.
 func Register(api huma.API, svc *Service) {
 	proj := policy.New()
@@ -528,6 +536,46 @@ func Register(api huma.API, svc *Service) {
 		}
 		caps := authx.CapabilitiesFrom(ctx)
 		out, err := svc.GeneralLedger(ctx, tenantID, caps, LedgerFilter{From: from, To: to})
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewItem(httpx.TraceFrom(ctx), *out), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "finance.ledger.chain",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/finance/ledger",
+		Summary:     "Chronological chain ledger across all accounts or one account",
+		Tags:        []string{"finance"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequirePerm(PermAccountView)},
+	}, func(ctx context.Context, in *chainLedgerRequest) (*httpx.Item[LedgerChainDTO], error) {
+		if svc == nil {
+			return nil, apperr.Internal("finance service is not configured")
+		}
+		var accountID int64
+		var err error
+		if strings.TrimSpace(in.AccountID) != "" {
+			if accountID, err = parseID(in.AccountID); err != nil {
+				return nil, apperr.Validation("account_id is invalid")
+			}
+		}
+		from, to, err := parseDateRange(in.From, in.To)
+		if err != nil {
+			return nil, err
+		}
+		page, err := httpx.ParsePagination(in.Page, in.PageSize)
+		if err != nil {
+			return nil, err
+		}
+		tenantID, err := tenantFrom(ctx)
+		if err != nil {
+			return nil, err
+		}
+		caps := authx.CapabilitiesFrom(ctx)
+		out, err := svc.LedgerChain(ctx, tenantID, caps,
+			LedgerChainFilter{AccountID: accountID, From: from, To: to}, page)
 		if err != nil {
 			return nil, err
 		}

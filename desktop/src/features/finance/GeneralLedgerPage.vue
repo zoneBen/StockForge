@@ -3,24 +3,21 @@ import { computed, onMounted, ref, watch } from 'vue';
 import PageHeader from '@/components/PageHeader.vue';
 import MoneyText from '@/components/MoneyText.vue';
 import { errorMessage } from '@/api/client';
-import { getGeneralLedger } from '@/api/finance';
+import {
+  getFinanceChainLedger,
+  type FinanceChainLedgerResult,
+  type FinanceChainRow,
+} from '@/api/financeChainLedger';
 import { useCapabilitiesStore } from '@/stores/capabilities';
 import { formatDate, formatDateTime, todayIso } from '@/utils/date';
-import {
-  accountTypeLabel,
-  accountTypeTone,
-  paymentTypeLabel,
-  paymentTypeTone,
-} from './financeModel';
-import type { GeneralLedgerEntry, GeneralLedgerResult } from '@/api/types';
+import { formatMoney } from '@/utils/money';
+import { accountTypeLabel, accountTypeTone } from './financeModel';
+
+const PAGE_SIZE = 20;
 
 const capabilities = useCapabilitiesStore();
 
-const canView = computed(
-  () =>
-    capabilities.can('finance.account.view') ||
-    capabilities.can('finance.ar_ap.view'),
-);
+const canView = computed(() => capabilities.can('finance.account.view'));
 
 function firstDayOfMonth(): string {
   const now = new Date();
@@ -30,17 +27,31 @@ function firstDayOfMonth(): string {
 
 const fromDate = ref(firstDayOfMonth());
 const toDate = ref(todayIso());
-const ledger = ref<GeneralLedgerResult | null>(null);
+const selectedAccountId = ref('');
+const page = ref(1);
+const ledger = ref<FinanceChainLedgerResult | null>(null);
 const loading = ref(false);
 const loadError = ref<string | null>(null);
 
 const accounts = computed(() => ledger.value?.accounts ?? []);
-const entries = computed(() => ledger.value?.entries ?? []);
-const periodLabel = computed(() => {
-  if (!ledger.value) {
-    return '';
+const rows = computed(() => ledger.value?.rows ?? []);
+const selectedAccount = computed(() => ledger.value?.account ?? null);
+const total = computed(() => ledger.value?.pagination.total ?? 0);
+const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)));
+
+const currentBalance = computed(
+  () => selectedAccount.value?.balance ?? ledger.value?.total_balance ?? null,
+);
+const scopeLabel = computed(() =>
+  selectedAccount.value ? selectedAccount.value.name : '全部账户',
+);
+const netChange = computed<number | null>(() => {
+  const opening = Number(ledger.value?.opening_balance);
+  const closing = Number(ledger.value?.closing_balance);
+  if (!Number.isFinite(opening) || !Number.isFinite(closing)) {
+    return null;
   }
-  return `${formatDate(ledger.value.period.from)} 至 ${formatDate(ledger.value.period.to)}`;
+  return closing - opening;
 });
 
 onMounted(() => {
@@ -65,9 +76,12 @@ async function loadLedger(): Promise<void> {
   loading.value = true;
   loadError.value = null;
   try {
-    ledger.value = await getGeneralLedger({
+    ledger.value = await getFinanceChainLedger({
+      accountId: selectedAccountId.value || undefined,
       from: fromDate.value || undefined,
       to: toDate.value || undefined,
+      page: page.value,
+      pageSize: PAGE_SIZE,
     });
   } catch (error: unknown) {
     loadError.value = errorMessage(error);
@@ -78,28 +92,75 @@ async function loadLedger(): Promise<void> {
 }
 
 function applyRange(): void {
+  page.value = 1;
   void loadLedger();
 }
 
 function resetRange(): void {
   fromDate.value = firstDayOfMonth();
   toDate.value = todayIso();
+  page.value = 1;
   void loadLedger();
 }
 
-function directionLabel(entry: GeneralLedgerEntry): string {
-  if (entry.payment_type === 'TRANSFER_FUND') {
-    return entry.direction > 0 ? '转入' : '转出';
+function selectAccount(id: string): void {
+  if (selectedAccountId.value === id) {
+    return;
   }
-  return entry.direction > 0 ? '收入' : '支出';
+  selectedAccountId.value = id;
+  page.value = 1;
+  void loadLedger();
 }
 
-function directionTone(entry: GeneralLedgerEntry): string {
-  return entry.direction > 0 ? 'ok' : 'warn';
+async function goToPage(next: number): Promise<void> {
+  if (next < 1 || next > totalPages.value || next === page.value) {
+    return;
+  }
+  page.value = next;
+  await loadLedger();
 }
 
-function entryKey(entry: GeneralLedgerEntry, index: number): string {
-  return `${entry.id}-${entry.account_id}-${entry.direction}-${index}`;
+function occurredLabel(value: string): string {
+  if (!value) {
+    return '—';
+  }
+  // Payment rows are stamped at the business date (00:00 UTC); show the date
+  // without a misleading clock time. Adjustments keep their full timestamp.
+  if (value.endsWith('T00:00:00Z')) {
+    return formatDate(value.slice(0, 10));
+  }
+  return formatDateTime(value);
+}
+
+function signedMoney(value: string | number | null | undefined): string {
+  if (value === null || value === undefined || value === '') {
+    return '—';
+  }
+  const numeric = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(numeric)) {
+    return '—';
+  }
+  const formatted = formatMoney(Math.abs(numeric));
+  return numeric < 0 ? `-${formatted}` : `+${formatted}`;
+}
+
+function amountTone(
+  value: string | number | null | undefined,
+): 'positive' | 'negative' | 'zero' {
+  const numeric = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(numeric) || numeric === 0) {
+    return 'zero';
+  }
+  return numeric > 0 ? 'positive' : 'negative';
+}
+
+function accountPillClass(type: string | null | undefined): string {
+  const tone = accountTypeTone(type);
+  return tone ? `status-pill--${tone}` : '';
+}
+
+function rowKey(row: FinanceChainRow, index: number): string {
+  return `${row.source_kind}-${row.id}-${row.account_id}-${row.payment_type}-${index}`;
 }
 </script>
 
@@ -107,18 +168,18 @@ function entryKey(entry: GeneralLedgerEntry, index: number): string {
   <section class="workspace-page">
     <PageHeader
       title="总账"
-      description="汇总各资金账户余额与未结应收应付，并按日期列示已审核的收付款和转账流水。"
+      description="按发生时间串联所有资金账户的已审核收付款、转账与余额修正。选择账户可只看该账户的完整链路，期初、期末余额按所选区间连续计算。"
     >
       <template #actions>
         <span v-if="ledger" class="status-pill status-pill--info">
-          统计区间 {{ periodLabel }}
+          截至 {{ formatDate(ledger.as_of) }}
         </span>
       </template>
     </PageHeader>
 
     <div v-if="!canView" class="state-block state-block--error">
       <strong>没有总账查看权限</strong>
-      <p>当前账号缺少 finance.account.view 或 finance.ar_ap.view，无法查看总账。</p>
+      <p>当前账号缺少 finance.account.view，无法查看资金账户链路流水。</p>
     </div>
 
     <template v-else>
@@ -139,27 +200,65 @@ function entryKey(entry: GeneralLedgerEntry, index: number): string {
         </div>
       </form>
 
-      <div class="summary-cards">
-        <article class="summary-card">
-          <span class="summary-card__label">总余额</span>
-          <MoneyText :value="ledger?.total_balance" strong />
-          <span class="summary-card__hint">启用账户余额合计</span>
-        </article>
-        <article class="summary-card">
-          <span class="summary-card__label">应收</span>
-          <MoneyText :value="ledger?.receivable" strong />
-          <span class="summary-card__hint">未结应收</span>
-        </article>
-        <article class="summary-card">
-          <span class="summary-card__label">应付</span>
-          <MoneyText :value="ledger?.payable" strong />
-          <span class="summary-card__hint">未结应付</span>
-        </article>
-        <article class="summary-card summary-card--accent">
-          <span class="summary-card__label">净额</span>
-          <MoneyText :value="ledger?.net_balance" strong />
-          <span class="summary-card__hint">总余额 + 应收 − 应付</span>
-        </article>
+      <section class="account-switcher" aria-label="账户筛选">
+        <button
+          type="button"
+          class="account-chip"
+          :class="{ 'account-chip--active': selectedAccountId === '' }"
+          @click="selectAccount('')"
+        >
+          <span class="account-chip__name">总账</span>
+          <span class="account-chip__meta">
+            {{ accounts.length }} 个账户 · 合计
+            <MoneyText :value="ledger?.total_balance" />
+          </span>
+        </button>
+        <button
+          v-for="account in accounts"
+          :key="account.id"
+          type="button"
+          class="account-chip"
+          :class="{ 'account-chip--active': selectedAccountId === account.id }"
+          @click="selectAccount(account.id)"
+        >
+          <span class="account-chip__name">{{ account.name }}</span>
+          <span class="account-chip__meta">
+            {{ accountTypeLabel(account.account_type) }} ·
+            <MoneyText :value="account.balance" />
+          </span>
+        </button>
+        <span v-if="!loading && accounts.length === 0" class="account-switcher__empty">
+          暂无可见的启用账户
+        </span>
+      </section>
+
+      <div v-if="ledger" class="summary-strip">
+        <div class="summary-item">
+          <span class="summary-item__label">
+            {{ selectedAccount ? '所选账户余额' : '总余额' }}
+          </span>
+          <MoneyText :value="currentBalance" strong />
+          <span class="summary-item__hint">{{ scopeLabel }}</span>
+        </div>
+        <div class="summary-item">
+          <span class="summary-item__label">期初余额</span>
+          <MoneyText :value="ledger.opening_balance" strong />
+          <span class="summary-item__hint">区间开始前累计</span>
+        </div>
+        <div class="summary-item">
+          <span class="summary-item__label">期末余额</span>
+          <MoneyText :value="ledger.closing_balance" strong />
+          <span class="summary-item__hint">区间内逐笔结转</span>
+        </div>
+        <div class="summary-item">
+          <span class="summary-item__label">本期净变动</span>
+          <span class="signed-amount summary-item__amount" :class="`signed-amount--${amountTone(netChange)}`">
+            {{ signedMoney(netChange) }}
+          </span>
+          <span class="summary-item__hint">
+            期末 − 期初 · {{ total }} 笔流水
+          </span>
+        </div>
       </div>
 
       <div v-if="loadError" class="notice-banner notice-banner--error">
@@ -171,134 +270,94 @@ function entryKey(entry: GeneralLedgerEntry, index: number): string {
       </div>
 
       <template v-else>
-        <section class="data-panel">
+        <section class="data-panel chain-panel">
           <div class="data-head">
             <div>
-              <h2>账户余额</h2>
+              <p class="eyebrow">CHRONOLOGICAL LEDGER</p>
+              <h2>链路流水</h2>
             </div>
-            <span class="data-count">{{ accounts.length }} 个账户</span>
+            <span class="data-count">{{ scopeLabel }} · {{ total }} 笔</span>
           </div>
 
           <div class="table-scroll">
-            <table class="data-table">
+            <table class="data-table chain-table">
               <thead>
                 <tr>
-                  <th>账户名称</th>
-                  <th>账户类型</th>
-                  <th class="align-right">当前余额</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-if="loading">
-                  <td colspan="3" class="table-empty">
-                    <span class="table-loading"><span class="spinner" />正在读取总账…</span>
-                  </td>
-                </tr>
-                <template v-else>
-                  <tr v-for="account in accounts" :key="account.id">
-                    <td><strong>{{ account.name }}</strong></td>
-                    <td>
-                      <span
-                        class="status-pill"
-                        :class="`status-pill--${accountTypeTone(account.type)}`"
-                      >
-                        {{ accountTypeLabel(account.type) }}
-                      </span>
-                    </td>
-                    <td class="align-right">
-                      <MoneyText :value="account.balance" strong />
-                    </td>
-                  </tr>
-                </template>
-                <tr v-if="!loading && accounts.length === 0">
-                  <td colspan="3" class="table-empty">
-                    <div class="empty-copy">
-                      <span class="empty-copy__mark">∅</span>
-                      <strong>没有启用的资金账户</strong>
-                      <p>在资金账户中新增并启用账户后，账户余额会在这里汇总。</p>
-                    </div>
-                  </td>
-                </tr>
-              </tbody>
-              <tfoot v-if="ledger && accounts.length > 0">
-                <tr class="summary-total-row">
-                  <td colspan="2"><strong>余额合计</strong></td>
-                  <td class="align-right">
-                    <MoneyText :value="ledger.total_balance" strong />
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        </section>
-
-        <section class="data-panel ledger-panel">
-          <div class="data-head">
-            <div>
-              <h2>收支流水</h2>
-            </div>
-            <span class="data-count">{{ entries.length }} 笔</span>
-          </div>
-
-          <div class="table-scroll">
-            <table class="data-table ledger-table">
-              <thead>
-                <tr>
-                  <th>单据号</th>
-                  <th>业务日期</th>
-                  <th>类型</th>
-                  <th>资金账户</th>
+                  <th>时间</th>
                   <th>往来单位</th>
-                  <th>方向</th>
-                  <th class="align-right">金额</th>
-                  <th>备注</th>
-                  <th>创建时间</th>
+                  <th>摘要 / 原因</th>
+                  <th>支付渠道（账户）</th>
+                  <th class="align-right">发生金额</th>
+                  <th class="align-right">上次余额</th>
+                  <th class="align-right">本次余额</th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-if="loading">
-                  <td colspan="9" class="table-empty">
-                    <span class="table-loading"><span class="spinner" />正在读取流水…</span>
+                  <td colspan="7" class="table-empty">
+                    <span class="table-loading"><span class="spinner" />正在读取链路流水…</span>
                   </td>
                 </tr>
                 <template v-else>
-                  <tr v-for="(entry, index) in entries" :key="entryKey(entry, index)">
-                    <td class="mono-cell">{{ entry.doc_no }}</td>
-                    <td class="mono-cell">{{ formatDate(entry.doc_date) }}</td>
+                  <tr v-for="(row, index) in rows" :key="rowKey(row, index)">
+                    <td class="mono-cell">{{ occurredLabel(row.occurred_at) }}</td>
+                    <td>{{ row.partner_name || '—' }}</td>
                     <td>
-                      <span
-                        class="status-pill"
-                        :class="`status-pill--${paymentTypeTone(entry.payment_type)}`"
-                      >
-                        {{ paymentTypeLabel(entry.payment_type) }}
-                      </span>
+                      <span class="reason-text">{{ row.reason || '—' }}</span>
+                      <span class="reason-doc mono-cell">{{ row.doc_no }}</span>
                     </td>
-                    <td>{{ entry.account_name || '—' }}</td>
-                    <td>{{ entry.partner_name || '—' }}</td>
                     <td>
-                      <span class="status-pill" :class="`status-pill--${directionTone(entry)}`">
-                        {{ directionLabel(entry) }}
+                      <div class="channel-cell">
+                        <span class="status-pill" :class="accountPillClass(row.account_type)">
+                          {{ accountTypeLabel(row.account_type) }}
+                        </span>
+                        <span class="channel-name">{{ row.account_name || '—' }}</span>
+                      </div>
+                    </td>
+                    <td class="align-right">
+                      <span
+                        class="signed-amount"
+                        :class="`signed-amount--${amountTone(row.amount)}`"
+                      >
+                        {{ signedMoney(row.amount) }}
                       </span>
                     </td>
                     <td class="align-right">
-                      <MoneyText :value="entry.amount" strong />
+                      <MoneyText :value="row.balance_before" />
                     </td>
-                    <td>{{ entry.remark || '—' }}</td>
-                    <td class="mono-cell">{{ formatDateTime(entry.created_at) }}</td>
+                    <td class="align-right">
+                      <MoneyText :value="row.balance_after" strong />
+                    </td>
                   </tr>
                 </template>
-                <tr v-if="!loading && entries.length === 0">
-                  <td colspan="9" class="table-empty">
+                <tr v-if="!loading && rows.length === 0">
+                  <td colspan="7" class="table-empty">
                     <div class="empty-copy">
                       <span class="empty-copy__mark">∅</span>
                       <strong>该区间没有已审核流水</strong>
-                      <p>审核收款、付款或转账后，资金变动会按业务日期列示在这里。</p>
+                      <p>审核收款、付款、转账或余额修正后，资金变动会按发生时间串联在这里。</p>
                     </div>
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
+
+          <footer class="data-foot">
+            <span>第 {{ page }} / {{ totalPages }} 页 · 共 {{ total }} 笔</span>
+            <div class="pager">
+              <button type="button" :disabled="page <= 1 || loading" @click="goToPage(page - 1)">
+                上一页
+              </button>
+              <button
+                type="button"
+                :disabled="page >= totalPages || loading"
+                @click="goToPage(page + 1)"
+              >
+                下一页
+              </button>
+            </div>
+          </footer>
         </section>
       </template>
     </template>
@@ -306,63 +365,189 @@ function entryKey(entry: GeneralLedgerEntry, index: number): string {
 </template>
 
 <style scoped>
-.summary-cards {
-  display: grid;
-  gap: 12px;
-  margin-bottom: 16px;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+.account-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+  padding: 10px;
+  margin-bottom: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
 }
 
-.summary-card {
+.account-chip {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 16px 18px;
+  gap: 4px;
+  min-width: 132px;
+  padding: 9px 13px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    background var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.account-chip:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-muted);
+}
+
+.account-chip--active {
+  border-color: var(--forge-orange);
+  background: linear-gradient(150deg, var(--forge-orange-wash), var(--surface) 70%);
+  box-shadow: inset 0 0 0 1px var(--forge-orange);
+}
+
+.account-chip__name {
+  color: var(--ink-strong);
+  font-size: 0.78rem;
+  font-weight: 680;
+  letter-spacing: -0.01em;
+}
+
+.account-chip__meta {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  color: var(--ink-faint);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.account-switcher__empty {
+  align-self: center;
+  padding: 0 6px;
+  color: var(--ink-faint);
+  font-size: 0.72rem;
+}
+
+.summary-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 18px;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
 
-.summary-card__label {
+.summary-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 18px;
+  border-right: 1px solid var(--line);
+}
+
+.summary-item:last-child {
+  border-right: 0;
+}
+
+.summary-item__label {
   color: var(--ink-faint);
   font-family: var(--font-mono);
   font-size: 0.6rem;
   letter-spacing: 0.08em;
 }
 
-.summary-card__hint {
+.summary-item__hint {
   color: var(--ink-faint);
-  font-size: 0.68rem;
+  font-size: 0.66rem;
 }
 
-.summary-card--accent {
-  border-color: rgba(43, 90, 156, 0.28);
-  background: linear-gradient(140deg, rgba(43, 90, 156, 0.08), var(--surface) 60%);
+.summary-item__amount {
+  font-size: 1.05rem;
 }
 
-.ledger-panel {
-  margin-top: 20px;
+.chain-panel {
+  margin-top: 0;
 }
 
-.ledger-table {
-  min-width: 1080px;
+.chain-table {
+  min-width: 1040px;
 }
 
-.summary-total-row td {
-  border-top: 1px solid var(--line-strong);
-  background: var(--surface-muted);
+.reason-text {
+  display: block;
+  color: var(--ink);
+  font-weight: 560;
+}
+
+.reason-doc {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-faint);
+  font-size: 0.62rem;
+  letter-spacing: 0.02em;
+}
+
+.channel-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.channel-name {
+  color: var(--ink);
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.signed-amount {
+  font-family: var(--font-money);
+  font-variant-numeric: tabular-nums;
+  font-weight: 680;
+  white-space: nowrap;
+}
+
+.signed-amount--positive {
+  color: var(--success);
+}
+
+.signed-amount--negative {
+  color: var(--danger);
+}
+
+.signed-amount--zero {
+  color: var(--ink-faint);
 }
 
 @media (max-width: 960px) {
-  .summary-cards {
+  .summary-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .summary-item:nth-child(2) {
+    border-right: 0;
+  }
+
+  .summary-item:nth-child(-n + 2) {
+    border-bottom: 1px solid var(--line);
   }
 }
 
 @media (max-width: 720px) {
-  .summary-cards {
+  .summary-strip {
     grid-template-columns: 1fr;
+  }
+
+  .summary-item {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .summary-item:last-child {
+    border-bottom: 0;
   }
 }
 </style>

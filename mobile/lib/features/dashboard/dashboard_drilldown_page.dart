@@ -246,6 +246,9 @@ class _DrilldownBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (state.kind == DashboardDrilldownKind.stockAlerts) {
+      return _buildStockBody(context);
+    }
     if (state.entries.isEmpty && state.loading) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -334,6 +337,293 @@ class _DrilldownBody extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+
+  Widget _buildStockBody(BuildContext context) {
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(12, 2, 12, 20),
+      children: [
+        if (state.shortageVisible) ...[
+          _SectionHeader(
+            key: const ValueKey('dashboard_shortage_header'),
+            icon: Icons.warning_amber_rounded,
+            title: '工单缺料分析',
+            summary: '共 ${state.shortageTotal} 种物料缺料',
+            tone: 'danger',
+          ),
+          const SizedBox(height: 8),
+          ..._shortageContent(context),
+          const SizedBox(height: 14),
+        ],
+        _SectionHeader(
+          key: const ValueKey('dashboard_safety_stock_header'),
+          icon: Icons.inventory_2_outlined,
+          title: '安全库存预警',
+          summary: state.loading && state.entries.isEmpty
+              ? '读取中…'
+              : '共 ${state.total} 个预警商品',
+          tone: 'warning',
+        ),
+        const SizedBox(height: 8),
+        ..._stockContent(context),
+        if (state.entries.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              '共 ${state.total} 条 · 金额与范围由服务端计算',
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  List<Widget> _shortageContent(BuildContext context) {
+    if (state.shortageLoading) {
+      return const <Widget>[_InlineLoading(label: '正在读取工单缺料…')];
+    }
+    if (state.shortageError != null) {
+      return <Widget>[
+        _InlineNotice(
+          title: '缺料分析加载失败',
+          message: state.shortageError!,
+          onRetry: onRetry,
+        ),
+      ];
+    }
+    if (state.shortageEntries.isEmpty) {
+      return const <Widget>[_InlineEmpty(text: '暂无缺料')];
+    }
+    return <Widget>[
+      for (final entry in state.shortageEntries) ...[
+        _EntryCard(
+          entry: entry,
+          canOpen:
+              entry.route != null &&
+              (entry.routePermission == null ||
+                  (capabilities?.can(entry.routePermission!) ?? false)),
+          onTap: () => onOpen(entry),
+        ),
+        const SizedBox(height: 8),
+      ],
+    ];
+  }
+
+  List<Widget> _stockContent(BuildContext context) {
+    if (state.entries.isEmpty && state.loading) {
+      return const <Widget>[_InlineLoading(label: '正在读取库存预警…')];
+    }
+    if (state.entries.isEmpty && state.error != null) {
+      return <Widget>[
+        _InlineNotice(
+          title: '无法加载${state.kind.title}',
+          message: state.traceId == null
+              ? state.error!
+              : '${state.error!}\nTrace: ${state.traceId}',
+          onRetry: onRetry,
+        ),
+      ];
+    }
+    if (state.entries.isEmpty) {
+      return <Widget>[_InlineEmpty(text: state.kind.emptyMessage)];
+    }
+    return <Widget>[
+      if (state.metrics.isNotEmpty) ...[
+        _MetricGrid(metrics: state.metrics),
+        const SizedBox(height: 10),
+      ],
+      for (final entry in state.entries) ...[
+        _EntryCard(
+          entry: entry,
+          canOpen:
+              entry.route != null &&
+              (entry.routePermission == null ||
+                  (capabilities?.can(entry.routePermission!) ?? false)),
+          onTap: () => onOpen(entry),
+        ),
+        const SizedBox(height: 8),
+      ],
+      if (state.hasMore)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: OutlinedButton(
+            onPressed: state.loadingMore ? null : onLoadMore,
+            child: state.loadingMore
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Text('加载更多（${state.entries.length}/${state.total}）'),
+          ),
+        ),
+    ];
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.summary,
+    required this.tone,
+  });
+
+  final IconData icon;
+  final String title;
+  final String summary;
+  final String tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final color = _toneColor(tone, scheme);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withValues(alpha: 0.28)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 7),
+          Text(
+            title,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: color,
+            ),
+          ),
+          const Spacer(),
+          Text(
+            summary,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InlineLoading extends StatelessWidget {
+  const _InlineLoading({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 22),
+      child: Column(
+        children: [
+          const SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            label,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InlineEmpty extends StatelessWidget {
+  const _InlineEmpty({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+}
+
+class _InlineNotice extends StatelessWidget {
+  const _InlineNotice({
+    required this.title,
+    required this.message,
+    required this.onRetry,
+  });
+
+  final String title;
+  final String message;
+  final Future<void> Function() onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: scheme.errorContainer.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: scheme.error.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.cloud_off_outlined, size: 18, color: scheme.error),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: scheme.error,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  message,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          TextButton(onPressed: () => onRetry(), child: const Text('重试')),
+        ],
+      ),
     );
   }
 }

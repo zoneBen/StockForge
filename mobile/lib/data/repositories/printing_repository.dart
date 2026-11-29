@@ -23,11 +23,14 @@ abstract interface class PrintingRepository {
     String? templateId,
   });
 
+  Future<List<ServerPrinter>> listPrinters();
+
   Future<PrintJob> createJob({
     required String docType,
     required String docId,
     int copies,
     String? templateId,
+    String? printerName,
   });
 
   Future<PrintJob> getJob(String id);
@@ -95,12 +98,23 @@ class ApiPrintingRepository implements PrintingRepository {
   }
 
   @override
+  Future<List<ServerPrinter>> listPrinters() async {
+    final envelope = await _api.get<List<ServerPrinter>>(
+      '/api/v1/print/printers',
+      decode: (data) => decodeJsonList(data, ServerPrinter.fromJson),
+    );
+    return envelope.data;
+  }
+
+  @override
   Future<PrintJob> createJob({
     required String docType,
     required String docId,
     int copies = 1,
     String? templateId,
+    String? printerName,
   }) async {
+    final printer = printerName?.trim() ?? '';
     final envelope = await _api.post<PrintJob>(
       '/api/v1/print/jobs',
       body: <String, Object?>{
@@ -109,6 +123,7 @@ class ApiPrintingRepository implements PrintingRepository {
         'copies': copies,
         if (templateId != null && templateId.isNotEmpty)
           'template_id': templateId,
+        if (printer.isNotEmpty) 'printer_name': printer,
       },
       decode: PrintJob.fromJson,
       idempotencyKey: _idempotencyKey('print-job'),

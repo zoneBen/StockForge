@@ -2,13 +2,14 @@
 import { computed, defineAsyncComponent, ref, watch } from 'vue';
 import SideDrawer from '@/components/SideDrawer.vue';
 import { errorMessage } from '@/api/client';
+import { openPdf, savePdf } from '@/api/printLocal';
 import {
+  createPrintJob,
+  getPrintJob,
   listPrinters,
-  openPdf,
-  printPdf,
-  savePdf,
-} from '@/api/printLocal';
-import { listPrintTemplates, renderPrintDocument } from '@/api/printing';
+  listPrintTemplates,
+  renderPrintDocument,
+} from '@/api/printing';
 import { isTauriRuntime } from '@/api/transport';
 import {
   base64ToBytes,
@@ -18,7 +19,12 @@ import {
   renderFileName,
   templateStatusLabel,
 } from './printingModel';
-import type { PrintRenderResult, PrintTemplate } from '@/api/types';
+import type {
+  PrintJob,
+  PrintRenderResult,
+  PrintTemplate,
+  ServerPrinter,
+} from '@/api/types';
 
 /** pdf.js is only fetched once a preview is actually requested. */
 const PdfPreview = defineAsyncComponent(() => import('./PdfPreview.vue'));
@@ -52,12 +58,24 @@ const pdfBytes = ref<Uint8Array | null>(null);
 const rendering = ref(false);
 const renderError = ref<string | null>(null);
 
-const printers = ref<string[]>([]);
+const printers = ref<ServerPrinter[]>([]);
 const printersLoading = ref(false);
 const printersError = ref<string | null>(null);
 const selectedPrinter = ref('');
 const printing = ref(false);
-const printNotice = ref<{ tone: 'ok' | 'error'; message: string } | null>(null);
+const printJob = ref<PrintJob | null>(null);
+const printNotice = ref<{
+  tone: 'ok' | 'error' | 'warn';
+  message: string;
+} | null>(null);
+
+/** Poll a queued job every second for up to 30 seconds. */
+const PRINT_POLL_INTERVAL_MS = 1_000;
+const PRINT_POLL_ATTEMPTS = 30;
+
+const serverDefaultPrinter = computed(
+  () => printers.value.find((printer) => printer.is_default)?.name ?? '',
+);
 
 const effectiveDocType = computed(() => props.templateDocType || props.docType);
 
@@ -104,8 +122,10 @@ async function initialise(): Promise<void> {
   printersError.value = null;
   printersLoading.value = false;
   selectedPrinter.value = '';
+  printJob.value = null;
   printNotice.value = null;
-  await loadTemplates();
+  await Promise.all([loadTemplates(), loadPrinters()]);
+  applyPrinterDefault();
 }
 
 async function loadPrinters(): Promise<void> {
@@ -120,6 +140,30 @@ async function loadPrinters(): Promise<void> {
     printersLoading.value = false;
   }
 }
+
+/** Template default first, then the server default, then the OS default. */
+function defaultPrinterFor(template: PrintTemplate | null): string {
+  const own = template?.default_printer?.trim() ?? '';
+  return own || serverDefaultPrinter.value;
+}
+
+function applyPrinterDefault(): void {
+  selectedPrinter.value = defaultPrinterFor(selectedTemplate.value);
+}
+
+watch(selectedTemplateId, () => {
+  applyPrinterDefault();
+  printNotice.value = null;
+  printJob.value = null;
+});
+
+watch(printers, () => {
+  // Only replace the selection while no job is in flight; a user override is
+  // preserved otherwise.
+  if (!printing.value) {
+    applyPrinterDefault();
+  }
+});
 
 async function loadTemplates(): Promise<void> {
   templatesLoading.value = true;
@@ -162,9 +206,7 @@ async function render(force = false): Promise<void> {
     result.value = output;
     pdfBytes.value = base64ToBytes(output.pdf_base64);
     printNotice.value = null;
-    selectedPrinter.value = '';
-    // Copies are already baked into the rendered PDF by the server.
-    void loadPrinters();
+    printJob.value = null;
   } catch (error: unknown) {
     result.value = null;
     pdfBytes.value = null;
@@ -175,25 +217,95 @@ async function render(force = false): Promise<void> {
   }
 }
 
+function jobStatusLabel(status: string): string {
+  switch (status) {
+    case 'PENDING':
+      return '排队中';
+    case 'PRINTING':
+      return '打印中';
+    case 'SUCCESS':
+      return '已完成';
+    case 'FAILED':
+      return '失败';
+    case 'CANCELED':
+      return '已取消';
+    default:
+      return status;
+  }
+}
+
+function jobNotice(job: PrintJob): {
+  tone: 'ok' | 'error' | 'warn';
+  message: string;
+} {
+  if (job.status === 'FAILED') {
+    const detail = job.error_message ? `：${job.error_message}` : '';
+    return { tone: 'error', message: `打印失败${detail}` };
+  }
+  if (job.status === 'CANCELED') {
+    return { tone: 'error', message: '打印任务已取消。' };
+  }
+  if (job.status === 'SUCCESS') {
+    const target = job.printer_name
+      ? `打印机「${job.printer_name}」`
+      : '服务器默认打印机';
+    return {
+      tone: 'ok',
+      message: `已发送到${target}。`,
+    };
+  }
+  return {
+    tone: 'warn',
+    message: `打印任务已提交（${jobStatusLabel(job.status)}），正在等待服务器…`,
+  };
+}
+
+async function pollPrintJob(id: string): Promise<PrintJob | null> {
+  let current = printJob.value;
+  for (let attempt = 0; attempt < PRINT_POLL_ATTEMPTS; attempt += 1) {
+    if (current && ['SUCCESS', 'FAILED', 'CANCELED'].includes(current.status)) {
+      return current;
+    }
+    await new Promise((resolve) => setTimeout(resolve, PRINT_POLL_INTERVAL_MS));
+    try {
+      current = await getPrintJob(id);
+    } catch (error: unknown) {
+      printNotice.value = { tone: 'error', message: errorMessage(error) };
+      return current;
+    }
+    printJob.value = current;
+    printNotice.value = jobNotice(current);
+  }
+  return current;
+}
+
 async function directPrint(): Promise<void> {
   if (!result.value || printing.value) {
     return;
   }
   printing.value = true;
   printNotice.value = null;
-  const printer = selectedPrinter.value;
+  printJob.value = null;
   try {
-    await printPdf(
-      result.value.pdf_base64,
-      renderFileName(result.value),
-      printer || undefined,
-    );
-    printNotice.value = {
-      tone: 'ok',
-      message: printer
-        ? `已发送到打印机「${printer}」。`
-        : '已发送到系统默认打印机。',
-    };
+    // The server renders one copy and the dispatcher prints job.Copies times.
+    const job = await createPrintJob({
+      doc_type: props.docType,
+      doc_id: props.docId,
+      template_id: selectedTemplateId.value || undefined,
+      copies: copies.value,
+      printer_name: selectedPrinter.value.trim() || undefined,
+    });
+    printJob.value = job;
+    printNotice.value = jobNotice(job);
+    const final = await pollPrintJob(job.id);
+    if (final && !['SUCCESS', 'FAILED', 'CANCELED'].includes(final.status)) {
+      printNotice.value = {
+        tone: 'warn',
+        message: `打印任务 ${final.id} 仍在服务器处理中（${jobStatusLabel(
+          final.status,
+        )}），可稍后在打印日志中查看。`,
+      };
+    }
   } catch (error: unknown) {
     printNotice.value = { tone: 'error', message: errorMessage(error) };
   } finally {
@@ -367,9 +479,13 @@ function openForPrint(): void {
         <label class="form-field print-direct__printer">
           <span>打印机</span>
           <select v-model="selectedPrinter" :disabled="printersLoading || printing">
-            <option value="">系统默认打印机</option>
-            <option v-for="printer in printers" :key="printer" :value="printer">
-              {{ printer }}
+            <option value="">服务器默认打印机</option>
+            <option
+              v-for="printer in printers"
+              :key="printer.name"
+              :value="printer.name"
+            >
+              {{ printer.name }}{{ printer.is_default ? ' · 默认' : '' }}
             </option>
           </select>
         </label>
@@ -379,7 +495,7 @@ function openForPrint(): void {
           :disabled="printing"
           @click="directPrint"
         >
-          {{ printing ? '正在发送…' : '直接打印' }}
+          {{ printing ? '正在打印…' : '直接打印' }}
         </button>
       </div>
 
@@ -393,8 +509,12 @@ function openForPrint(): void {
       <p
         v-if="printNotice"
         class="print-direct__notice"
-        :class="printNotice.tone === 'ok' ? 'is-ok' : 'is-error'"
-        :role="printNotice.tone === 'ok' ? 'status' : 'alert'"
+        :class="{
+          'is-ok': printNotice.tone === 'ok',
+          'is-error': printNotice.tone === 'error',
+          'is-warn': printNotice.tone === 'warn',
+        }"
+        :role="printNotice.tone === 'error' ? 'alert' : 'status'"
       >
         {{ printNotice.message }}
       </p>
@@ -501,6 +621,12 @@ function openForPrint(): void {
   border: 1px solid rgba(190, 60, 60, 0.28);
   background: rgba(190, 60, 60, 0.08);
   color: var(--danger);
+}
+
+.print-direct__notice.is-warn {
+  border: 1px solid rgba(190, 140, 60, 0.3);
+  background: rgba(190, 140, 60, 0.1);
+  color: var(--ink-strong);
 }
 
 .notice-banner p {
