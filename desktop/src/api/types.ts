@@ -760,7 +760,19 @@ export type PrintTemplateStatus = 'DRAFT' | 'ACTIVE' | 'INACTIVE';
  * only carries it through; validation stays on the server, with a light
  * structural pre-flight in `features/printing/printingModel.ts`.
  */
-export type PrintTemplateModel = Record<string, unknown>;
+export interface PrintSealSpec {
+  enabled: boolean;
+  page?: 'FIRST' | 'LAST' | 'ALL';
+  /** Millimetres from the physical page top-left. */
+  x: number;
+  y: number;
+  width?: number;
+  opacity?: number;
+}
+
+export type PrintTemplateModel = Record<string, unknown> & {
+  seal?: PrintSealSpec;
+};
 
 export interface PrintTemplate {
   id: string;
@@ -1623,6 +1635,7 @@ export interface CompanyProfile {
 export interface CompanyProfileInput {
   name: string;
   short_name?: string;
+  seal_file_id?: string;
   address?: string;
   phone?: string;
   email?: string;

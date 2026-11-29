@@ -7278,6 +7278,39 @@
         ],
         "type": "object"
       },
+      "SealSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "opacity": {
+            "format": "double",
+            "type": "number"
+          },
+          "page": {
+            "type": "string"
+          },
+          "width": {
+            "format": "double",
+            "type": "number"
+          },
+          "x": {
+            "format": "double",
+            "type": "number"
+          },
+          "y": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "enabled",
+          "x",
+          "y"
+        ],
+        "type": "object"
+      },
       "ShortageRowDTO": {
         "additionalProperties": false,
         "properties": {
@@ -7626,6 +7659,9 @@
           "schema_version": {
             "format": "int64",
             "type": "integer"
+          },
+          "seal": {
+            "$ref": "#/components/schemas/SealSpec"
           },
           "theme": {
             "$ref": "#/components/schemas/ThemeSpec"
@@ -8026,6 +8062,10 @@
           },
           "phone": {
             "description": "Phone (\u003c=32 chars)",
+            "type": "string"
+          },
+          "seal_file_id": {
+            "description": "Uploaded seal image file id (empty clears)",
             "type": "string"
           },
           "short_name": {
@@ -11313,6 +11353,52 @@
           }
         ],
         "summary": "Upload a product media or attachment file",
+        "tags": [
+          "files"
+        ]
+      }
+    },
+    "/api/v1/files/{id}": {
+      "get": {
+        "operationId": "files.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeFileDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get file metadata and a fresh signed URL",
         "tags": [
           "files"
         ]

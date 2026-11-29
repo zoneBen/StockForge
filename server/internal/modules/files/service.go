@@ -22,6 +22,43 @@ type Service struct {
 // NewService builds the service.
 func NewService(store *Store) *Service { return &Service{store: store} }
 
+// GetFile returns file metadata and a fresh signed URL.
+func (s *Service) GetFile(ctx context.Context, tenantID, fileID int64) (*FileDTO, error) {
+	f, err := s.store.GetFile(ctx, tenantID, fileID)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return nil, apperr.NotFound("file not found")
+		}
+		return nil, internal(err)
+	}
+	dto := s.store.fileDTO(tenantID, f)
+	return &dto, nil
+}
+
+// ReadFile returns the stored bytes for a file inside the tenant.
+func (s *Service) ReadFile(ctx context.Context, tenantID, fileID int64) ([]byte, string, error) {
+	f, err := s.store.GetFile(ctx, tenantID, fileID)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return nil, "", apperr.NotFound("file not found")
+		}
+		return nil, "", internal(err)
+	}
+	rc, err := s.store.OpenFile(f)
+	if err != nil {
+		return nil, "", internal(err)
+	}
+	defer func() { _ = rc.Close() }()
+	data, err := io.ReadAll(io.LimitReader(rc, f.SizeBytes+1))
+	if err != nil {
+		return nil, "", internal(err)
+	}
+	if int64(len(data)) > f.SizeBytes {
+		return nil, "", internal(errors.New("file size changed on disk"))
+	}
+	return data, f.ContentType, nil
+}
+
 // Upload classifies, stores and records an uploaded file.
 func (s *Service) Upload(ctx context.Context, actor audit.Actor, in UploadInput) (*FileDTO, error) {
 	kind, err := NormalizeKind(in.Kind)

@@ -60,12 +60,13 @@ func (s *Store) Update(ctx context.Context, actor audit.Actor, before *CompanyPr
 
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO sys_company_profile
-		    (tenant_id, name, short_name, address, phone, email, tax_no,
+		    (tenant_id, name, short_name, seal_file_id, address, phone, email, tax_no,
 		     bank_name, bank_account, website)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON DUPLICATE KEY UPDATE
 		    name = VALUES(name),
 		    short_name = VALUES(short_name),
+		    seal_file_id = VALUES(seal_file_id),
 		    address = VALUES(address),
 		    phone = VALUES(phone),
 		    email = VALUES(email),
@@ -74,8 +75,8 @@ func (s *Store) Update(ctx context.Context, actor audit.Actor, before *CompanyPr
 		    bank_account = VALUES(bank_account),
 		    website = VALUES(website),
 		    updated_at = CURRENT_TIMESTAMP(3)`,
-		actor.TenantID, in.Name, nullString(in.ShortName), nullString(in.Address),
-		nullString(in.Phone), nullString(in.Email), nullString(in.TaxNo),
+		actor.TenantID, in.Name, nullString(in.ShortName), nullString(in.SealFileID),
+		nullString(in.Address), nullString(in.Phone), nullString(in.Email), nullString(in.TaxNo),
 		nullString(in.BankName), nullString(in.BankAccount), nullString(in.Website),
 	); err != nil {
 		return nil, fmt.Errorf("upsert company profile: %w", err)
@@ -102,6 +103,17 @@ func (s *Store) Update(ctx context.Context, actor audit.Actor, before *CompanyPr
 		return nil, fmt.Errorf("commit update company profile: %w", err)
 	}
 	return dto, nil
+}
+
+// SealFileExists reports whether fileID is a live file of the tenant.
+func (s *Store) SealFileExists(ctx context.Context, tenantID, fileID int64) (bool, error) {
+	var count int
+	if err := s.db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM sys_file
+		WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL`, tenantID, fileID).Scan(&count); err != nil {
+		return false, fmt.Errorf("check seal file: %w", err)
+	}
+	return count > 0, nil
 }
 
 type rowScanner interface {

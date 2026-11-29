@@ -18,6 +18,7 @@ import (
 // overwritten, so user edits survive server restarts.
 const (
 	BuiltinSalesOrderCode        = "BUILTIN_SALES_ORDER"
+	BuiltinSalesContractCode     = "BUILTIN_SALES_CONTRACT"
 	BuiltinSalesDeliveryCode     = "BUILTIN_SALES_DELIVERY"
 	BuiltinPurchaseReceiptCode   = "BUILTIN_PURCHASE_RECEIPT"
 	BuiltinProductionIssueCode   = "BUILTIN_PRODUCTION_ISSUE"
@@ -135,6 +136,7 @@ type builtinTemplate struct {
 func builtinTemplates() []builtinTemplate {
 	return []builtinTemplate{
 		{BuiltinSalesOrderCode, "销售订单（内置）", purchasing.DocTypeSalesOrder, TermsSalesCode, businessModel("销售订单")},
+		{BuiltinSalesContractCode, "销售合同（内置）", purchasing.DocTypeSalesOrder, TermsSalesCode, contractModel("销售合同")},
 		{BuiltinSalesDeliveryCode, "送货单（内置）", purchasing.DocTypeSalesDelivery, TermsSalesCode, businessModel("送货单")},
 		{BuiltinSalesReturnCode, "销售退货单（内置）", purchasing.DocTypeSalesReturn, TermsReturnCode, businessModel("销售退货单")},
 		{BuiltinPurchaseReceiptCode, "采购入库单（内置）", purchasing.DocTypePurchaseReceipt, TermsPurchaseCode, businessModel("采购入库单")},
@@ -239,7 +241,7 @@ func businessModel(title string) TemplateModel {
 						Type:   BlockSignature,
 						Height: 80,
 						Left:   &SignatureSlot{Label: "客户签收：", Image: "partner.seal"},
-						Right:  &SignatureSlot{Label: "制单：{{user.display_name}}", Image: "company.seal"},
+						Right:  &SignatureSlot{Label: "制单：{{user.display_name}}"},
 					},
 				},
 			},
@@ -251,6 +253,21 @@ func businessModel(title string) TemplateModel {
 			},
 		},
 	}
+}
+
+// contractModel is the external sales-contract layout. It uses the same line
+// and clause sections and stamps the uploaded company seal on the last page.
+func contractModel(title string) TemplateModel {
+	m := businessModel(title)
+	m.Seal = &SealSpec{
+		Enabled: true,
+		Page:    "LAST",
+		X:       145,
+		Y:       228,
+		Width:   42,
+		Opacity: 0.9,
+	}
+	return m
 }
 
 // stocktakeModel reuses the business layout but shows both the book quantity

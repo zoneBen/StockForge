@@ -74,6 +74,7 @@ type Service struct {
 	now        clock.Clock
 	logger     *slog.Logger
 	archiveDir string
+	sealLoader func(ctx context.Context, tenantID, fileID int64) ([]byte, error)
 }
 
 // NewService wires the printing use cases.
@@ -89,6 +90,13 @@ func NewService(store *Store, docs *purchasing.Service, catalog *masterdata.Serv
 func (s *Service) SetProductionDocuments(prodDocs ProductionDocuments) {
 	if s != nil {
 		s.prodDocs = prodDocs
+	}
+}
+
+// SetSealLoader wires the tenant file reader used to print the company seal.
+func (s *Service) SetSealLoader(loader func(ctx context.Context, tenantID, fileID int64) ([]byte, error)) {
+	if s != nil {
+		s.sealLoader = loader
 	}
 }
 
@@ -534,6 +542,10 @@ func (s *Service) Preview(ctx context.Context, tenantID int64, caps *authx.Capab
 	if err != nil {
 		return nil, internal(err)
 	}
+	seal, err := s.loadSeal(ctx, tenantID, company)
+	if err != nil {
+		return nil, err
+	}
 	terms, err := s.loadTermsForTemplate(ctx, tenantID, t)
 	if err != nil {
 		return nil, internal(err)
@@ -554,6 +566,7 @@ func (s *Service) Preview(ctx context.Context, tenantID int64, caps *authx.Capab
 	}
 	resource := policyResourceFor(docType)
 	ApplyMasking(data, caps, resource)
+	attachSealImage(data, seal)
 	htmlDoc, err := RenderHTML(&t.Model, data)
 	if err != nil {
 		return nil, apperr.Validation(err.Error())
@@ -578,9 +591,16 @@ func (s *Service) Preview(ctx context.Context, tenantID int64, caps *authx.Capab
 	if terms != nil {
 		key += "|" + termsFingerprint(terms)
 	}
+	if fingerprint := sealFingerprint(seal); fingerprint != "" {
+		key += "|" + fingerprint
+	}
 	result, err := s.renderer.Render(ctx, key, htmlDoc)
 	if err != nil {
 		return nil, mapRendererError(err)
+	}
+	result.Data, err = sealPDFIfNeeded(t.Model.Seal, seal, result.Data)
+	if err != nil {
+		return nil, err
 	}
 	if len(result.Data) > MaxPDFBytes {
 		return nil, apperr.Internal("rendered PDF exceeds the response size limit")
@@ -653,9 +673,15 @@ func (s *Service) Render(ctx context.Context, tenantID int64, caps *authx.Capabi
 		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", err.Error())
 		return nil, internal(err)
 	}
+	seal, err := s.loadSeal(ctx, tenantID, company)
+	if err != nil {
+		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", err.Error())
+		return nil, err
+	}
 	data := buildPrintData(company, terms, partner, doc, displayName(caps), PageInfo{Current: 1, Total: 1}, s.now.Now())
 	resource := policyResourceFor(docType)
 	ApplyMasking(data, caps, resource)
+	attachSealImage(data, seal)
 	htmlDoc, err := RenderHTML(&t.Model, data)
 	if err != nil {
 		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", err.Error())
@@ -669,6 +695,9 @@ func (s *Service) Render(ctx context.Context, tenantID int64, caps *authx.Capabi
 	if terms != nil {
 		key += "|" + termsFingerprint(terms)
 	}
+	if fingerprint := sealFingerprint(seal); fingerprint != "" {
+		key += "|" + fingerprint
+	}
 	if in.Force {
 		// A fresh key misses the cache even when every input hash is unchanged.
 		key += "|force-" + forceNonce()
@@ -677,6 +706,11 @@ func (s *Service) Render(ctx context.Context, tenantID int64, caps *authx.Capabi
 	if err != nil {
 		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", err.Error())
 		return nil, mapRendererError(err)
+	}
+	result.Data, err = sealPDFIfNeeded(t.Model.Seal, seal, result.Data)
+	if err != nil {
+		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", err.Error())
+		return nil, err
 	}
 	if len(result.Data) > MaxPDFBytes {
 		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", "pdf exceeds size limit")

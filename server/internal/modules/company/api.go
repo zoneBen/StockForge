@@ -18,6 +18,7 @@ type updateCompanyRequest struct {
 	Body struct {
 		Name        string `json:"name" required:"true" doc:"Company name (<=128 chars)"`
 		ShortName   string `json:"short_name,omitempty" doc:"Short name (<=64 chars)"`
+		SealFileID  string `json:"seal_file_id,omitempty" doc:"Uploaded seal image file id (empty clears)"`
 		Address     string `json:"address,omitempty" doc:"Address (<=255 chars)"`
 		Phone       string `json:"phone,omitempty" doc:"Phone (<=32 chars)"`
 		Email       string `json:"email,omitempty" doc:"Email (<=128 chars)"`
@@ -73,6 +74,7 @@ func Register(api huma.API, svc *Service) {
 		out, err := svc.Update(ctx, actor, CompanyProfileInput{
 			Name:        in.Body.Name,
 			ShortName:   in.Body.ShortName,
+			SealFileID:  in.Body.SealFileID,
 			Address:     in.Body.Address,
 			Phone:       in.Body.Phone,
 			Email:       in.Body.Email,

@@ -2,6 +2,11 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import PageHeader from '@/components/PageHeader.vue';
 import { getCompany, updateCompany } from '@/api/client';
+import {
+  absoluteFileUrl,
+  getFile,
+  uploadProductFile,
+} from '@/api/files';
 import { useCapabilitiesStore } from '@/stores/capabilities';
 import { describeError } from '@/utils/errors';
 import type { CompanyProfile, CompanyProfileInput } from '@/api/types';
@@ -12,6 +17,7 @@ const canManage = computed(() => capabilities.can('system.company.manage'));
 interface CompanyForm {
   name: string;
   short_name: string;
+  seal_file_id: string;
   address: string;
   phone: string;
   email: string;
@@ -27,6 +33,8 @@ const saving = ref(false);
 const loadError = ref<string | null>(null);
 const saveError = ref<string | null>(null);
 const updatedAt = ref<string | null>(null);
+const sealUrl = ref('');
+const sealUploading = ref(false);
 
 onMounted(load);
 
@@ -64,6 +72,11 @@ async function save(): Promise<void> {
 function assign(profile: CompanyProfile): void {
   form.name = profile.name ?? '';
   form.short_name = profile.short_name ?? '';
+  form.seal_file_id = profile.seal_file_id ?? '';
+  sealUrl.value = '';
+  if (form.seal_file_id) {
+    void loadSealPreview(form.seal_file_id);
+  }
   form.address = profile.address ?? '';
   form.phone = profile.phone ?? '';
   form.email = profile.email ?? '';
@@ -78,6 +91,7 @@ function toInput(): CompanyProfileInput {
   return {
     name: form.name.trim(),
     short_name: form.short_name.trim(),
+    seal_file_id: form.seal_file_id || undefined,
     address: form.address.trim(),
     phone: form.phone.trim(),
     email: form.email.trim(),
@@ -92,6 +106,7 @@ function blankForm(): CompanyForm {
   return {
     name: '',
     short_name: '',
+    seal_file_id: '',
     address: '',
     phone: '',
     email: '',
@@ -100,6 +115,48 @@ function blankForm(): CompanyForm {
     bank_account: '',
     website: '',
   };
+}
+
+async function loadSealPreview(fileId: string): Promise<void> {
+  try {
+    const file = await getFile(fileId);
+    sealUrl.value = absoluteFileUrl(file.url);
+  } catch {
+    sealUrl.value = '';
+  }
+}
+
+async function onSealSelected(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file || !canManage.value) {
+    return;
+  }
+  if (!/^image\/(png|jpeg|webp)$/i.test(file.type)) {
+    saveError.value = '请选择 PNG、JPEG 或 WebP 透明背景图片';
+    return;
+  }
+  if (file.size > 15 * 1024 * 1024) {
+    saveError.value = '签章图片不能超过 15 MB';
+    return;
+  }
+  sealUploading.value = true;
+  saveError.value = null;
+  try {
+    const uploaded = await uploadProductFile(file, 'image');
+    form.seal_file_id = uploaded.id;
+    sealUrl.value = absoluteFileUrl(uploaded.url);
+  } catch (error: unknown) {
+    saveError.value = describeError(error).message;
+  } finally {
+    sealUploading.value = false;
+  }
+}
+
+function clearSeal(): void {
+  form.seal_file_id = '';
+  sealUrl.value = '';
 }
 
 function formatUpdatedAt(value: string | null): string {
@@ -223,6 +280,42 @@ function formatUpdatedAt(value: string | null): string {
           </label>
         </div>
 
+        <div class="seal-card">
+          <div>
+            <span class="seal-card__label">电子签章</span>
+            <p class="seal-card__hint">
+              上传透明背景的 PNG/JPEG 签章图片。启用签章的打印模板会把该图片盖到指定页面的指定位置。
+            </p>
+          </div>
+          <div class="seal-card__body">
+            <div class="seal-preview">
+              <img v-if="sealUrl" :src="sealUrl" alt="电子签章" />
+              <span v-else>未上传</span>
+            </div>
+            <div class="seal-card__actions">
+              <label class="ghost-button" :class="{ 'is-disabled': !canManage || sealUploading }">
+                {{ sealUploading ? '上传中…' : sealUrl ? '更换签章' : '上传签章' }}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  hidden
+                  :disabled="!canManage || sealUploading"
+                  @change="onSealSelected"
+                />
+              </label>
+              <button
+                v-if="sealUrl"
+                type="button"
+                class="ghost-button"
+                :disabled="!canManage || sealUploading"
+                @click="clearSeal"
+              >
+                移除
+              </button>
+            </div>
+          </div>
+        </div>
+
         <div v-if="saveError" class="form-error" role="alert">{{ saveError }}</div>
 
         <div class="company-actions">
@@ -246,6 +339,75 @@ function formatUpdatedAt(value: string | null): string {
 <style scoped>
 .company-card {
   padding: 20px 22px 22px;
+}
+
+.seal-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin: 18px 0 8px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+}
+
+.seal-card__label {
+  color: var(--ink-strong);
+  font-weight: 650;
+}
+
+.seal-card__hint {
+  max-width: 520px;
+  margin: 6px 0 0;
+  color: var(--ink-faint);
+  font-size: 0.68rem;
+  line-height: 1.6;
+}
+
+.seal-card__body {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.seal-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 96px;
+  overflow: hidden;
+  border: 1px dashed var(--line-strong);
+  border-radius: 8px;
+  background-color: #fff;
+  background-image:
+    linear-gradient(45deg, #eef1f5 25%, transparent 25%),
+    linear-gradient(-45deg, #eef1f5 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #eef1f5 75%),
+    linear-gradient(-45deg, transparent 75%, #eef1f5 75%);
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+  background-size: 16px 16px;
+  color: var(--ink-faint);
+  font-size: 0.66rem;
+}
+
+.seal-preview img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.seal-card__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.is-disabled {
+  pointer-events: none;
+  opacity: 0.5;
 }
 
 .company-form {

@@ -2,6 +2,7 @@ package company
 
 import (
 	"context"
+	"strconv"
 
 	"stockforge/server/internal/core/apperr"
 	"stockforge/server/internal/core/audit"
@@ -29,6 +30,19 @@ func (s *Service) Update(ctx context.Context, actor audit.Actor, in CompanyProfi
 	in = normalizeInput(in)
 	if err := validateInput(in); err != nil {
 		return nil, err
+	}
+	if in.SealFileID != "" {
+		fileID, parseErr := strconv.ParseInt(in.SealFileID, 10, 64)
+		if parseErr != nil || fileID <= 0 {
+			return nil, apperr.Validation("seal_file_id is invalid")
+		}
+		exists, checkErr := s.store.SealFileExists(ctx, actor.TenantID, fileID)
+		if checkErr != nil {
+			return nil, apperr.Internal("internal server error").WithCause(checkErr)
+		}
+		if !exists {
+			return nil, apperr.Validation("seal_file_id does not exist")
+		}
 	}
 	before, err := s.store.Get(ctx, actor.TenantID)
 	if err != nil {

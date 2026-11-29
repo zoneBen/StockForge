@@ -16,7 +16,7 @@ import {
   parseTemplateModelJson,
   templateStatusLabel,
 } from './printingModel';
-import type { PrintTerms, PrintTemplate, PrintTemplateModel } from '@/api/types';
+import type { PrintSealSpec, PrintTerms, PrintTemplate, PrintTemplateModel } from '@/api/types';
 
 /** pdf.js is only fetched once a preview is actually requested. */
 const PdfPreview = defineAsyncComponent(() => import('./PdfPreview.vue'));
@@ -45,6 +45,12 @@ const changeNote = ref('');
 const modelText = ref('');
 const copyFromId = ref('');
 const termsId = ref('');
+const sealEnabled = ref(false);
+const sealPage = ref<'FIRST' | 'LAST' | 'ALL'>('LAST');
+const sealX = ref(145);
+const sealY = ref(228);
+const sealWidth = ref(42);
+const sealOpacity = ref(0.9);
 const termsOptions = ref<PrintTerms[]>([]);
 const termsLoading = ref(false);
 const TERMS_CONTENT_VAR = '{{terms.content}}';
@@ -84,6 +90,13 @@ watch(
     );
     copyFromId.value = '';
     termsId.value = template?.terms_id ?? '';
+    const seal = (template?.model as PrintTemplateModel | undefined)?.seal;
+    sealEnabled.value = seal?.enabled ?? false;
+    sealPage.value = seal?.page ?? 'LAST';
+    sealX.value = seal?.x ?? 145;
+    sealY.value = seal?.y ?? 228;
+    sealWidth.value = seal?.width ?? 42;
+    sealOpacity.value = seal?.opacity ?? 0.9;
     formError.value = null;
     fieldErrors.value = {};
     modelError.value = null;
@@ -119,7 +132,26 @@ watch(copyFromId, (id) => {
 function parseModel(): PrintTemplateModel | null {
   const parsed = parseTemplateModelJson(modelText.value);
   modelError.value = parsed.error;
-  return parsed.model;
+  if (!parsed.model) {
+    return null;
+  }
+  const seal: PrintSealSpec | undefined = sealEnabled.value
+    ? {
+        enabled: true,
+        page: sealPage.value,
+        x: Number(sealX.value) || 0,
+        y: Number(sealY.value) || 0,
+        width: Number(sealWidth.value) || 40,
+        opacity: Number(sealOpacity.value) || 0.9,
+      }
+    : undefined;
+  const model = { ...parsed.model };
+  if (seal) {
+    model.seal = seal;
+  } else {
+    delete model.seal;
+  }
+  return model;
 }
 
 async function save(): Promise<void> {
@@ -318,6 +350,45 @@ async function preview(): Promise<void> {
         模型由服务端做完整校验（区块、变量、过滤器、纸张与颜色）。保存后生成新版本快照。
       </small>
     </label>
+
+    <div class="seal-config">
+      <div class="form-section-title">
+        <span>电子签章</span>
+      </div>
+      <label class="form-check">
+        <input v-model="sealEnabled" type="checkbox" :disabled="readonly" />
+        启用电子签章（使用“公司信息”中上传的签章图片）
+      </label>
+      <div v-if="sealEnabled" class="form-grid seal-grid">
+        <label class="form-field">
+          <span>盖章页面</span>
+          <select v-model="sealPage" :disabled="readonly">
+            <option value="LAST">最后一页</option>
+            <option value="FIRST">第一页</option>
+            <option value="ALL">所有页</option>
+          </select>
+        </label>
+        <label class="form-field">
+          <span>水平位置 X（mm）</span>
+          <input v-model.number="sealX" type="number" min="0" max="300" step="1" :disabled="readonly" />
+        </label>
+        <label class="form-field">
+          <span>垂直位置 Y（mm）</span>
+          <input v-model.number="sealY" type="number" min="0" max="420" step="1" :disabled="readonly" />
+        </label>
+        <label class="form-field">
+          <span>签章宽度（mm）</span>
+          <input v-model.number="sealWidth" type="number" min="5" max="120" step="1" :disabled="readonly" />
+        </label>
+        <label class="form-field">
+          <span>不透明度</span>
+          <input v-model.number="sealOpacity" type="number" min="0.1" max="1" step="0.05" :disabled="readonly" />
+        </label>
+      </div>
+      <p class="form-hint">
+        坐标从纸张左上角计算（含页边距），导出 PDF 与直接打印时由服务端盖到指定页面；A4 纵向常用位置为 X 145 / Y 228 / 宽度 42mm。
+      </p>
+    </div>
 
     <div v-if="isEdit" class="template-preview">
       <div class="form-section-title">

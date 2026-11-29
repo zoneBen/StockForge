@@ -610,6 +610,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/files/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get file metadata and a fresh signed URL */
+        get: operations["files.get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/files/{id}/content": {
         parameters: {
             query?: never;
@@ -3688,6 +3705,18 @@ export interface components {
             retail_count: number;
             return_amount: string;
         };
+        SealSpec: {
+            enabled: boolean;
+            /** Format: double */
+            opacity?: number;
+            page?: string;
+            /** Format: double */
+            width?: number;
+            /** Format: double */
+            x: number;
+            /** Format: double */
+            y: number;
+        };
         ShortageRowDTO: {
             available_qty: string;
             issued_qty: string;
@@ -3777,6 +3806,7 @@ export interface components {
             page: components["schemas"]["PageSpec"];
             /** Format: int64 */
             schema_version: number;
+            seal?: components["schemas"]["SealSpec"];
             theme: components["schemas"]["ThemeSpec"];
         };
         TemplateUpdate: {
@@ -3887,6 +3917,8 @@ export interface components {
             name: string;
             /** @description Phone (<=32 chars) */
             phone?: string;
+            /** @description Uploaded seal image file id (empty clears) */
+            seal_file_id?: string;
             /** @description Short name (<=64 chars) */
             short_name?: string;
             /** @description Tax number (<=64 chars) */
@@ -5562,6 +5594,37 @@ export interface operations {
                 };
             };
         };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeFileDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "files.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {

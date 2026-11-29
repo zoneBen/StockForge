@@ -21,6 +21,7 @@ type CompanyProfile struct {
 	BankName    string
 	BankAccount string
 	Website     string
+	SealFileID  int64
 }
 
 // PageInfo is the page counter exposed as page.current/page.total.

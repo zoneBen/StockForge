@@ -85,6 +85,19 @@ type TemplateModel struct {
 	Page          PageSpec  `json:"page"`
 	Theme         ThemeSpec `json:"theme"`
 	Blocks        []Block   `json:"blocks"`
+	// Seal optionally stamps the uploaded company seal onto the rendered PDF.
+	Seal *SealSpec `json:"seal,omitempty"`
+}
+
+// SealSpec controls the electronic seal stamp. Coordinates are millimetres from
+// the top-left corner of the physical page (not the content area).
+type SealSpec struct {
+	Enabled bool    `json:"enabled"`
+	Page    string  `json:"page,omitempty"` // FIRST / LAST / ALL
+	X       float64 `json:"x"`
+	Y       float64 `json:"y"`
+	Width   float64 `json:"width,omitempty"`
+	Opacity float64 `json:"opacity,omitempty"`
 }
 
 // PageSpec controls @page size, orientation and margins (millimetres).
@@ -299,6 +312,9 @@ func (m *TemplateModel) Validate() error {
 	if err := validateMargin(m.Page.Margin); err != nil {
 		return err
 	}
+	if err := validateSeal(m.Seal, m.Page); err != nil {
+		return err
+	}
 	if m.Theme.FontSize == 0 {
 		m.Theme.FontSize = 10.5
 	}
@@ -337,6 +353,56 @@ func (m *TemplateModel) Validate() error {
 		return err
 	}
 	return nil
+}
+
+func validateSeal(seal *SealSpec, page PageSpec) error {
+	if seal == nil {
+		return nil
+	}
+	seal.Page = strings.ToUpper(strings.TrimSpace(seal.Page))
+	if seal.Page == "" {
+		seal.Page = "LAST"
+	}
+	if seal.Page != "FIRST" && seal.Page != "LAST" && seal.Page != "ALL" {
+		return fmt.Errorf("seal.page must be FIRST, LAST or ALL")
+	}
+	if seal.Width == 0 {
+		seal.Width = 40
+	}
+	if seal.Width < 5 || seal.Width > 120 {
+		return fmt.Errorf("seal.width must be between 5 and 120 mm")
+	}
+	if seal.Opacity == 0 {
+		seal.Opacity = 0.9
+	}
+	if seal.Opacity < 0.1 || seal.Opacity > 1 {
+		return fmt.Errorf("seal.opacity must be between 0.1 and 1")
+	}
+	widthMM, heightMM := pageDimensionsMM(page.Size, page.Orientation)
+	if seal.X < 0 || seal.Y < 0 || seal.X+seal.Width > widthMM || seal.Y > heightMM {
+		return fmt.Errorf("seal position is outside the %s page", page.Size)
+	}
+	return nil
+}
+
+func pageDimensionsMM(size, orientation string) (float64, float64) {
+	width, height := 210.0, 297.0
+	switch strings.ToUpper(strings.TrimSpace(size)) {
+	case "A3":
+		width, height = 297, 420
+	case "A5":
+		width, height = 148, 210
+	case "LETTER":
+		width, height = 215.9, 279.4
+	case "58MM":
+		width, height = 58, 300
+	case "80MM":
+		width, height = 80, 300
+	}
+	if strings.EqualFold(strings.TrimSpace(orientation), "LANDSCAPE") && width < height {
+		width, height = height, width
+	}
+	return width, height
 }
 
 func validateMargin(m Margin) error {

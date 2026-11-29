@@ -46,6 +46,10 @@ type attachmentIDInput struct {
 	AttachmentID string `path:"attachmentId" required:"true"`
 }
 
+type fileMetaInput struct {
+	ID string `path:"id" required:"true"`
+}
+
 type createMediaRequest struct {
 	ID   string `path:"id" required:"true"`
 	Body struct {
@@ -97,7 +101,7 @@ func Register(api huma.API, svc *Service) {
 		Summary:     "Upload a product media or attachment file",
 		Tags:        []string{"files"},
 		Security:    secured,
-		Middlewares: huma.Middlewares{authx.RequireAuth(), authx.RequirePerm("masterdata.product.edit")},
+		Middlewares: huma.Middlewares{authx.RequireAuth(), authx.RequireAnyPerm("masterdata.product.edit", "system.company.manage")},
 	}, func(ctx context.Context, in *uploadFileInput) (*httpx.Item[FileDTO], error) {
 		if svc == nil {
 			return nil, apperr.Internal("file service is not configured")
@@ -126,6 +130,33 @@ func Register(api huma.API, svc *Service) {
 			return nil, err
 		}
 		return httpx.NewItem(httpx.TraceFrom(ctx), *dto), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "files.get",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/files/{id}",
+		Summary:     "Get file metadata and a fresh signed URL",
+		Tags:        []string{"files"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth(), authx.RequireAnyPerm("masterdata.product.view", "system.company.manage")},
+	}, func(ctx context.Context, in *fileMetaInput) (*httpx.Item[FileDTO], error) {
+		if svc == nil {
+			return nil, apperr.Internal("file service is not configured")
+		}
+		tenantID, err := tenantFrom(ctx)
+		if err != nil {
+			return nil, err
+		}
+		id, err := parseID(in.ID)
+		if err != nil {
+			return nil, err
+		}
+		out, err := svc.GetFile(ctx, tenantID, id)
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewItem(httpx.TraceFrom(ctx), *out), nil
 	})
 
 	huma.Register(api, huma.Operation{

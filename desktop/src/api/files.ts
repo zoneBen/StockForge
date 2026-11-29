@@ -184,6 +184,13 @@ export async function deleteProductAttachment(
  * round-trip is the current transport; keeping one decoded buffer in Rust is
  * what matters for the 300 MB video ceiling.
  */
+export async function getFile(fileId: string): Promise<ProductFile> {
+  return requestData<ProductFile>({
+    method: 'GET',
+    path: `${API_PREFIX}/files/${encodeURIComponent(fileId)}`,
+  });
+}
+
 export async function uploadProductFile(
   file: File,
   kind: UploadKind,

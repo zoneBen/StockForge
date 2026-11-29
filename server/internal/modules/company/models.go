@@ -43,6 +43,7 @@ type CompanyProfileDTO struct {
 type CompanyProfileInput struct {
 	Name        string
 	ShortName   string
+	SealFileID  string
 	Address     string
 	Phone       string
 	Email       string
@@ -56,6 +57,7 @@ type CompanyProfileInput struct {
 func normalizeInput(in CompanyProfileInput) CompanyProfileInput {
 	in.Name = strings.TrimSpace(in.Name)
 	in.ShortName = strings.TrimSpace(in.ShortName)
+	in.SealFileID = strings.TrimSpace(in.SealFileID)
 	in.Address = strings.TrimSpace(in.Address)
 	in.Phone = strings.TrimSpace(in.Phone)
 	in.Email = strings.TrimSpace(in.Email)

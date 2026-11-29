@@ -216,6 +216,10 @@ func run(args []string) error {
 		logger,
 	)
 	printingService.SetProductionDocuments(manufacturingService)
+	printingService.SetSealLoader(func(ctx context.Context, tenantID, fileID int64) ([]byte, error) {
+		data, _, err := fileService.ReadFile(ctx, tenantID, fileID)
+		return data, err
+	})
 	printingService.SetArchiveDir(cfg.Print.ArchiveDir)
 	if cfg.Print.ArchiveDir != "" {
 		logger.Info("print archive enabled", "archive_dir", cfg.Print.ArchiveDir)
