@@ -157,10 +157,13 @@ async fn upload_once(
     access_token: &Option<String>,
 ) -> ClientResult<Value> {
     let mime = sanitize_content_type(content_type);
-    let part = Part::bytes(Bytes::clone(data))
-        .file_name(sanitize_upload_name(file_name))
-        .mime_str(&mime)
-        .map_err(|_| ClientError::validation("文件类型不正确"))?;
+    let part = Part::stream_with_length(
+        reqwest::Body::from(Bytes::clone(data)),
+        data.len() as u64,
+    )
+    .file_name(sanitize_upload_name(file_name))
+    .mime_str(&mime)
+    .map_err(|_| ClientError::validation("文件类型不正确"))?;
     let mut form = Form::new().part("file", part);
     if let Some(kind) = kind.map(str::trim).filter(|value| !value.is_empty()) {
         form = form.text("kind", kind.to_string());
