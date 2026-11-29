@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/shopspring/decimal"
+
 	"stockforge/server/internal/core/dec"
 )
 
@@ -45,6 +47,73 @@ func (s *Store) primaryImageFiles(ctx context.Context, tenantID int64, productID
 		}
 	}
 	return out, rows.Err()
+}
+
+// ProductStockByWarehouse sums inv_stock_balance across SKUs per warehouse for
+// one product. The optional warehouse scope limits which rows are visible. The
+// returned total is the sum of the visible rows. This is a read-only query;
+// masterdata never writes inventory.
+func (s *Store) ProductStockByWarehouse(ctx context.Context, tenantID, productID int64, warehouseIDs []string, restricted bool) ([]ProductStockDTO, string, error) {
+	clause, scopeArgs := stockScopeFilter(warehouseIDs, restricted)
+	args := make([]any, 0, len(scopeArgs)+2)
+	args = append(args, tenantID, productID)
+	args = append(args, scopeArgs...)
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT w.id, w.name, SUM(b.quantity)
+		FROM inv_stock_balance b
+		JOIN md_warehouse w ON w.id = b.warehouse_id AND w.tenant_id = b.tenant_id
+		WHERE b.tenant_id = ? AND b.product_id = ?`+clause+`
+		GROUP BY w.id, w.code, w.name
+		HAVING SUM(b.quantity) <> 0
+		ORDER BY w.code, w.id`, args...)
+	if err != nil {
+		return nil, "0", fmt.Errorf("product stock by warehouse: %w", err)
+	}
+	defer rows.Close()
+	out := make([]ProductStockDTO, 0)
+	total := decimal.Zero
+	for rows.Next() {
+		var (
+			warehouseID int64
+			name        string
+			quantity    string
+		)
+		if err := rows.Scan(&warehouseID, &name, &quantity); err != nil {
+			return nil, "0", fmt.Errorf("scan product stock: %w", err)
+		}
+		qty, err := dec.FromDB(quantity)
+		if err != nil {
+			return nil, "0", err
+		}
+		total = total.Add(qty)
+		out = append(out, ProductStockDTO{
+			WarehouseID:   idString(warehouseID),
+			WarehouseName: name,
+			Quantity:      dec.FormatQty(qty),
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, "0", fmt.Errorf("product stock rows: %w", err)
+	}
+	return out, dec.FormatQty(total), nil
+}
+
+// stockScopeFilter builds the warehouse-scope predicate. A restricted caller
+// with no visible warehouse gets an always-false clause.
+func stockScopeFilter(warehouseIDs []string, restricted bool) (string, []any) {
+	if !restricted {
+		return "", nil
+	}
+	if len(warehouseIDs) == 0 {
+		return " AND 1 = 0", nil
+	}
+	placeholders := make([]string, len(warehouseIDs))
+	args := make([]any, len(warehouseIDs))
+	for i, id := range warehouseIDs {
+		placeholders[i] = "?"
+		args[i] = id
+	}
+	return " AND b.warehouse_id IN (" + strings.Join(placeholders, ",") + ")", args
 }
 
 // ProductComponents returns the lines of the product's active BOM.

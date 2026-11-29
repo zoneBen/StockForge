@@ -139,6 +139,10 @@ func (s *Store) ListLedger(ctx context.Context, tenantID int64, warehouseIDs []s
 		where = append(where, "d.doc_type = ?")
 		args = append(args, f.DocType)
 	}
+	if f.Direction != 0 {
+		where = append(where, "l.direction = ?")
+		args = append(args, f.Direction)
+	}
 	if f.Q != "" {
 		like := likeArg(f.Q)
 		where = append(where, "(d.doc_no LIKE ? OR p.code LIKE ? OR p.name LIKE ?)")

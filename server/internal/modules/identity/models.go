@@ -49,6 +49,13 @@ type TokenPair struct {
 	ExpiresIn    int    `json:"expires_in"`
 }
 
+// UserOptionDTO is the minimal user reference exposed by the user-options
+// endpoint. It intentionally omits login name, roles and status.
+type UserOptionDTO struct {
+	ID          string `json:"id"`
+	DisplayName string `json:"display_name"`
+}
+
 // UserSummary is the client-facing user object.
 type UserSummary struct {
 	ID                 string   `json:"id"`

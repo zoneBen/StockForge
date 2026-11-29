@@ -25,7 +25,21 @@ type Service struct {
 	posting            *inventory.PostingService
 	now                clock.Clock
 	audit              *audit.Writer
+	users              UserDirectory
 	highValueThreshold decimal.Decimal
+	retailFinance      RetailSettlementRecorder
+}
+
+// SetRetailFinance injects the finance settlement port used by retail
+// sale/return approval and reversal. A nil port skips settlement.
+func (s *Service) SetRetailFinance(recorder RetailSettlementRecorder) {
+	s.retailFinance = recorder
+}
+
+// SetUserDirectory injects the identity port used to validate salesperson and
+// handler ids. A nil port disables validation (used by narrow tests).
+func (s *Service) SetUserDirectory(users UserDirectory) {
+	s.users = users
 }
 
 // highValueRequired is a pure helper for the amount gate.
@@ -77,11 +91,37 @@ func (s *Service) List(ctx context.Context, tenantID int64, caps *authx.Capabili
 	if err != nil {
 		return nil, 0, internal(err)
 	}
+	blockers, err := s.unapproveBlockers(ctx, tenantID, docs)
+	if err != nil {
+		return nil, 0, err
+	}
 	out := make([]DocumentSummaryDTO, 0, len(docs))
 	for _, doc := range docs {
-		out = append(out, toSummary(doc))
+		summary := toSummary(doc)
+		applyUnapproveFlags(&summary, doc.Status, blockers[doc.ID])
+		out = append(out, summary)
 	}
 	return out, total, nil
+}
+
+// unapproveBlockers batches the unapprove blocker lookup for a document page,
+// querying only approved documents. It returns an empty map when no document
+// is approved (drafts/submitted/void rows can never be unapproved).
+func (s *Service) unapproveBlockers(ctx context.Context, tenantID int64, docs []Document) (map[int64]string, error) {
+	ids := make([]int64, 0, len(docs))
+	for _, doc := range docs {
+		if doc.Status == StatusApproved {
+			ids = append(ids, doc.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return map[int64]string{}, nil
+	}
+	blockers, err := s.store.DocumentUnapproveBlockers(ctx, tenantID, ids)
+	if err != nil {
+		return nil, internal(err)
+	}
+	return blockers, nil
 }
 
 // Get returns one document.
@@ -98,6 +138,11 @@ func (s *Service) Get(ctx context.Context, tenantID int64, caps *authx.Capabilit
 		return nil, internal(err)
 	}
 	dto := toDocumentDTO(doc, lines)
+	blockers, err := s.unapproveBlockers(ctx, tenantID, []Document{*doc})
+	if err != nil {
+		return nil, err
+	}
+	applyUnapproveFlags(&dto.DocumentSummaryDTO, doc.Status, blockers[doc.ID])
 	return &dto, nil
 }
 
@@ -112,6 +157,7 @@ func (s *Service) Create(ctx context.Context, tenantID int64, caps *authx.Capabi
 	doc.Status = StatusDraft
 	doc.Version = 0
 	doc.CreatedBy = actor.UserID
+	applyPeopleDefaults(doc, actor.UserID)
 	actor.TenantID = tenantID
 
 	tx, err := s.store.db.BeginTx(ctx, nil)
@@ -189,6 +235,13 @@ func (s *Service) Update(ctx context.Context, tenantID int64, caps *authx.Capabi
 	prepared.DocType = existing.DocType
 	prepared.Status = StatusDraft
 	prepared.CreatedBy = existing.CreatedBy
+	// A nil people field on update preserves the stored value.
+	if prepared.SalespersonID == nil {
+		prepared.SalespersonID = existing.SalespersonID
+	}
+	if prepared.HandlerID == nil {
+		prepared.HandlerID = existing.HandlerID
+	}
 	if err := s.store.DeleteLines(ctx, tx, tenantID, id); err != nil {
 		return nil, internal(err)
 	}
@@ -298,6 +351,11 @@ func (s *Service) transition(ctx context.Context, tenantID int64, caps *authx.Ca
 		if err != nil {
 			return nil, err
 		}
+		// Retail settlement is atomic with the stock posting: a failure here
+		// rolls the whole approval back.
+		if err := s.settleRetail(ctx, tx, tenantID, doc, actor); err != nil {
+			return nil, err
+		}
 		actorID := actor.UserID
 		approvedBy = &actorID
 		approvedAt = &now
@@ -306,6 +364,9 @@ func (s *Service) transition(ctx context.Context, tenantID int64, caps *authx.Ca
 			return nil, err
 		}
 		if err := s.ensureNoFinanceAllocations(ctx, tx, doc); err != nil {
+			return nil, err
+		}
+		if err := s.reverseRetailSettlement(ctx, tx, tenantID, doc, actor); err != nil {
 			return nil, err
 		}
 		if err := s.reverse(ctx, tx, doc, lines, actor.UserID); err != nil {
@@ -317,6 +378,9 @@ func (s *Service) transition(ctx context.Context, tenantID int64, caps *authx.Ca
 				return nil, err
 			}
 			if err := s.ensureNoFinanceAllocations(ctx, tx, doc); err != nil {
+				return nil, err
+			}
+			if err := s.reverseRetailSettlement(ctx, tx, tenantID, doc, actor); err != nil {
 				return nil, err
 			}
 			if err := s.reverse(ctx, tx, doc, lines, actor.UserID); err != nil {
@@ -339,6 +403,11 @@ func (s *Service) transition(ctx context.Context, tenantID int64, caps *authx.Ca
 	}
 	after := toDocumentDTO(persisted, lines)
 	after.Warnings = warnings
+	blockers, err := s.unapproveBlockers(ctx, tenantID, []Document{*persisted})
+	if err != nil {
+		return nil, err
+	}
+	applyUnapproveFlags(&after.DocumentSummaryDTO, persisted.Status, blockers[persisted.ID])
 	if err := s.audit.Write(ctx, tx, actor, audit.Entry{
 		Action: auditAction(action), EntityType: "biz_document", EntityID: id,
 		Before: before, After: after,
@@ -349,4 +418,44 @@ func (s *Service) transition(ctx context.Context, tenantID int64, caps *authx.Ca
 		return nil, internal(err)
 	}
 	return &after, nil
+}
+
+// settleRetail posts a retail sale/return to finance in the approval
+// transaction and persists the account the finance module resolved. A nil port
+// (narrow tests) skips settlement.
+func (s *Service) settleRetail(ctx context.Context, tx *sql.Tx, tenantID int64, doc *Document, actor audit.Actor) error {
+	if !isRetailDocType(doc.DocType) || s.retailFinance == nil {
+		return nil
+	}
+	accountID, _, err := s.retailFinance.RecordRetailSettlementTx(ctx, tx, tenantID, actor, RetailSettlementInput{
+		DocumentID:    doc.ID,
+		DocNo:         doc.DocNo,
+		DocDate:       doc.DocDate,
+		Amount:        doc.TotalAmount,
+		Return:        doc.DocType == DocTypeRetailReturn,
+		AccountID:     doc.AccountID,
+		PaymentMethod: doc.PaymentMethod,
+	})
+	if err != nil {
+		return mapPostingError(err)
+	}
+	if accountID != 0 && accountID != doc.AccountID {
+		if err := s.store.UpdateRetailAccountTx(ctx, tx, tenantID, doc.ID, accountID); err != nil {
+			return internal(err)
+		}
+		doc.AccountID = accountID
+	}
+	return nil
+}
+
+// reverseRetailSettlement voids the retail payment created at approval. It is
+// idempotent and must run inside the unapprove/void transaction.
+func (s *Service) reverseRetailSettlement(ctx context.Context, tx *sql.Tx, tenantID int64, doc *Document, actor audit.Actor) error {
+	if !isRetailDocType(doc.DocType) || s.retailFinance == nil {
+		return nil
+	}
+	if err := s.retailFinance.ReverseRetailSettlementTx(ctx, tx, tenantID, doc.ID, actor); err != nil {
+		return mapPostingError(err)
+	}
+	return nil
 }

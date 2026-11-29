@@ -31,6 +31,7 @@ type ledgerListRequest struct {
 	From        string `query:"from" doc:"Start date YYYY-MM-DD (inclusive)"`
 	To          string `query:"to" doc:"End date YYYY-MM-DD (inclusive)"`
 	DocType     string `query:"doc_type"`
+	Direction   string `query:"direction" doc:"1 inbound only, -1 outbound only"`
 	Q           string `query:"q"`
 	Page        string `query:"page"`
 	PageSize    string `query:"page_size"`
@@ -111,6 +112,8 @@ func Register(api huma.API, svc *Service) {
 		}
 		return httpx.NewList(httpx.TraceFrom(ctx), items, page, total), nil
 	})
+
+	registerTrace(api, svc)
 }
 
 func stockFilter(in *stockListRequest) (StockFilter, error) {
@@ -166,6 +169,16 @@ func ledgerFilter(in *ledgerListRequest) (LedgerFilter, error) {
 		return f, apperr.Validation("to must be on or after from")
 	}
 	f.DocType = strings.ToUpper(strings.TrimSpace(in.DocType))
+	if raw := strings.TrimSpace(in.Direction); raw != "" {
+		switch raw {
+		case "1":
+			f.Direction = 1
+		case "-1":
+			f.Direction = -1
+		default:
+			return f, apperr.Validation("direction must be 1 or -1")
+		}
+	}
 	f.Q = strings.TrimSpace(in.Q)
 	return f, nil
 }

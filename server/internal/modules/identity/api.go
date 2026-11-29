@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -147,6 +148,62 @@ func Register(api huma.API, svc *Service) {
 		}
 		return httpx.NewItem(httpx.TraceFrom(ctx), *caps), nil
 	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "users.options",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/user-options",
+		Summary:     "Enabled tenant users for people pickers (login required)",
+		Tags:        []string{"users"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
+	}, func(ctx context.Context, in *userOptionsRequest) (*httpx.List[UserOptionDTO], error) {
+		if svc == nil {
+			return nil, apperr.Internal("identity service is not configured")
+		}
+		ac := authx.FromContext(ctx)
+		if ac == nil {
+			return nil, apperr.Unauthorized("authentication required")
+		}
+		page, pageSize, err := parseUserOptionsPagination(in.Page, in.PageSize)
+		if err != nil {
+			return nil, err
+		}
+		items, total, err := svc.UserOptions(ctx, ac.TenantID, in.Q, page, pageSize)
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewList(httpx.TraceFrom(ctx), items,
+			httpx.Pagination{Page: page, PageSize: pageSize}, total), nil
+	})
+}
+
+type userOptionsRequest struct {
+	Q        string `query:"q" doc:"Filter by display name"`
+	Page     string `query:"page"`
+	PageSize string `query:"page_size" doc:"Defaults to 50, capped at 500"`
+}
+
+func parseUserOptionsPagination(pageStr, sizeStr string) (int, int, error) {
+	page, size := 1, 50
+	if strings.TrimSpace(pageStr) != "" {
+		n, err := strconv.Atoi(strings.TrimSpace(pageStr))
+		if err != nil || n < 1 {
+			return 0, 0, apperr.Validation("page must be a positive integer")
+		}
+		page = n
+	}
+	if strings.TrimSpace(sizeStr) != "" {
+		n, err := strconv.Atoi(strings.TrimSpace(sizeStr))
+		if err != nil || n < 1 {
+			return 0, 0, apperr.Validation("page_size must be a positive integer")
+		}
+		size = n
+	}
+	if size > MaxUserOptionPageSize {
+		size = MaxUserOptionPageSize
+	}
+	return page, size, nil
 }
 
 func clientIP(forwarded string) string {

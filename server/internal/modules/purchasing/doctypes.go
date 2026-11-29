@@ -139,6 +139,24 @@ func PermissionFor(docType, action string) (string, bool) {
 	return spec.Resource + "." + action, true
 }
 
+// DefaultsSalesperson reports whether a document type is sales-family, so a
+// missing salesperson defaults to the creating user. Sales-family types share
+// the "sales." permission resource prefix.
+func DefaultsSalesperson(docType string) bool {
+	spec, ok := LookupSpec(docType)
+	return ok && strings.HasPrefix(spec.Resource, "sales.")
+}
+
+// HasOutboundEffect reports whether approving the type moves stock out of a
+// warehouse (directly or as the source leg of a transfer/stocktake).
+func HasOutboundEffect(docType string) bool {
+	spec, ok := LookupSpec(docType)
+	if !ok {
+		return false
+	}
+	return spec.Effect == EffectOut || spec.Effect == EffectBoth
+}
+
 // SourceAllowed reports whether sourceType may feed docType.
 func SourceAllowed(docType, sourceType string) bool {
 	spec, ok := LookupSpec(docType)

@@ -48,6 +48,11 @@ func toPaymentSummary(p Payment) PaymentSummaryDTO {
 		s := p.ApprovedAt.UTC().Format(time.RFC3339)
 		out.ApprovedAt = &s
 	}
+	if p.SourceDocID != 0 {
+		s := idString(p.SourceDocID)
+		out.SourceDocID = &s
+	}
+	out.SourceDocType = p.SourceDocType
 	return out
 }
 

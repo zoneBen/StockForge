@@ -816,6 +816,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/documents/{id}/trace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trace inventory sources and consumers of a document */
+        get: operations["inventory.document.trace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/ledger": {
         parameters: {
             query?: never;
@@ -1793,6 +1810,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/user-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Enabled tenant users for people pickers (login required) */
+        get: operations["users.options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users": {
         parameters: {
             query?: never;
@@ -2731,15 +2765,21 @@ export interface components {
             version_no?: number;
         };
         DocumentBody: {
+            /** @description Finance account id used to settle a retail document; omit to let the server pick a default */
+            account_id?: string;
             /** @description YYYY-MM-DD */
             doc_date: string;
             /** @description PURCHASE_RECEIPT / SALES_ORDER / ... */
             doc_type?: string;
+            /** @description Optional user id; defaults to the current user for outbound documents */
+            handler_id?: string;
             lines: components["schemas"]["DocumentLineBody"][] | null;
             partner_id?: string;
             /** @description CASH / WECHAT / ALIPAY / BANK (retail documents only) */
             payment_method?: string;
             remark?: string;
+            /** @description Optional user id; defaults to the current user for sales documents */
+            salesperson_id?: string;
             source_doc_id?: string;
             /**
              * Format: int64
@@ -2749,27 +2789,35 @@ export interface components {
             warehouse_id: string;
         };
         DocumentDTO: {
+            account_id?: string;
+            account_name?: string;
             approved_at: string | null;
             approved_by: string | null;
+            approved_by_name: string;
+            can_unapprove: boolean;
             created_by: string;
+            created_by_name: string;
             debt_amount: string;
             discount_amount: string;
             doc_date: string;
             doc_no: string;
             doc_type: string;
             fulfillment_status: string;
+            handler: components["schemas"]["PersonRef"];
             id: string;
             lines: components["schemas"]["LineDTO"][] | null;
             paid_amount: string;
             partner: components["schemas"]["PartnerRef"];
             payment_method?: string;
             remark: string;
+            salesperson: components["schemas"]["PersonRef"];
             source_doc_id?: string;
             source_doc_no?: string;
             status: string;
             tax_amount: string;
             total_amount: string;
             total_qty: string;
+            unapprove_blocked_reason?: string;
             updated_at: string;
             /** Format: int64 */
             version: number;
@@ -2792,24 +2840,32 @@ export interface components {
             unit_price?: string;
         };
         DocumentSummaryDTO: {
+            account_id?: string;
+            account_name?: string;
+            approved_by_name: string;
+            can_unapprove: boolean;
             created_by: string;
+            created_by_name: string;
             debt_amount: string;
             discount_amount: string;
             doc_date: string;
             doc_no: string;
             doc_type: string;
             fulfillment_status: string;
+            handler: components["schemas"]["PersonRef"];
             id: string;
             paid_amount: string;
             partner: components["schemas"]["PartnerRef"];
             payment_method?: string;
             remark: string;
+            salesperson: components["schemas"]["PersonRef"];
             source_doc_id?: string;
             source_doc_no?: string;
             status: string;
             tax_amount: string;
             total_amount: string;
             total_qty: string;
+            unapprove_blocked_reason?: string;
             updated_at: string;
             /** Format: int64 */
             version: number;
@@ -3067,6 +3123,10 @@ export interface components {
             data: components["schemas"]["UserAdmin"][] | null;
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeListUserOptionDTO: {
+            data: components["schemas"]["UserOptionDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeListWarehouseDTO: {
             data: components["schemas"]["WarehouseDTO"][] | null;
             meta: components["schemas"]["Meta"];
@@ -3171,6 +3231,10 @@ export interface components {
         };
         EnvelopeTodosDTO: {
             data: components["schemas"]["TodosDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeTraceDTO: {
+            data: components["schemas"]["TraceDTO"];
             meta: components["schemas"]["Meta"];
         };
         EnvelopeTrendsDTO: {
@@ -3693,6 +3757,8 @@ export interface components {
             partner: components["schemas"]["FinancePartnerRef"];
             payment_type: string;
             remark: string;
+            source_doc_id?: string;
+            source_doc_type?: string;
             status: string;
             target_account: components["schemas"]["FinanceAccountRef"];
             /** Format: int64 */
@@ -3721,6 +3787,8 @@ export interface components {
             partner: components["schemas"]["FinancePartnerRef"];
             payment_type: string;
             remark: string;
+            source_doc_id?: string;
+            source_doc_type?: string;
             status: string;
             target_account: components["schemas"]["FinanceAccountRef"];
             /** Format: int64 */
@@ -3738,6 +3806,10 @@ export interface components {
             /** Format: int64 */
             sort_no: number;
             type: string;
+        };
+        PersonRef: {
+            id: string;
+            name: string;
         };
         PreviewDTO: {
             content_type: string;
@@ -3831,6 +3903,11 @@ export interface components {
             media_count: number;
             product: components["schemas"]["ProductDTO"];
             recent_sales: components["schemas"]["ProductRecentSaleDTO"][] | null;
+            stock_by_warehouse: components["schemas"]["ProductStockDTO"][] | null;
+            stock_scope_limited: boolean;
+            stock_total: string;
+            stock_unit: string;
+            stock_visible: boolean;
         };
         ProductImageDTO: {
             product_id: string;
@@ -3846,6 +3923,11 @@ export interface components {
             quantity: string;
             unit: string;
             unit_price: string;
+        };
+        ProductStockDTO: {
+            quantity: string;
+            warehouse_id: string;
+            warehouse_name: string;
         };
         ProductUpsertBody: {
             barcode_default?: string;
@@ -4232,6 +4314,66 @@ export interface components {
             generated_at: string;
             items: components["schemas"]["TodoItem"][] | null;
         };
+        TraceConsumedByDTO: {
+            amount?: string;
+            date: string;
+            document?: components["schemas"]["TraceDocRefDTO"];
+            line_id: string;
+            quantity: string;
+        };
+        TraceDTO: {
+            document: components["schemas"]["TraceDocumentDTO"];
+            lines: components["schemas"]["TraceLineDTO"][] | null;
+            /** Format: int64 */
+            node_count: number;
+            truncated: boolean;
+        };
+        TraceDocRefDTO: {
+            doc_date: string;
+            doc_no: string;
+            doc_type: string;
+            id: string;
+        };
+        TraceDocumentDTO: {
+            direction: string;
+            doc_date: string;
+            doc_no: string;
+            doc_type: string;
+            id: string;
+            status: string;
+            warehouse_id: string;
+            warehouse_name: string;
+        };
+        TraceLineDTO: {
+            batch_no: string;
+            consumed_by: components["schemas"]["TraceConsumedByDTO"][] | null;
+            direction: string;
+            has_source_data: boolean;
+            line_id: string;
+            /** Format: int64 */
+            line_no: number;
+            no_source_reason: string;
+            product_code: string;
+            product_id: string;
+            product_name: string;
+            quantity: string;
+            sku_id: string;
+            sources: components["schemas"]["TraceSourceDTO"][] | null;
+            unit_name: string;
+        };
+        TraceSourceDTO: {
+            amount?: string;
+            batch_no: string;
+            /** Format: int64 */
+            depth: number;
+            document?: components["schemas"]["TraceDocRefDTO"];
+            line_id?: string;
+            lot_id: string;
+            origin_type: string;
+            quantity: string;
+            unit_cost?: string;
+            upstream: components["schemas"]["TraceSourceDTO"][] | null;
+        };
         TrendPoint: {
             date: string;
             value: string;
@@ -4339,6 +4481,10 @@ export interface components {
             roles: components["schemas"]["RoleRef"][] | null;
             /** Format: int64 */
             status: number;
+        };
+        UserOptionDTO: {
+            display_name: string;
+            id: string;
         };
         UserSummary: {
             display_name: string;
@@ -6473,6 +6619,42 @@ export interface operations {
             };
         };
     };
+    "inventory.document.trace": {
+        parameters: {
+            query?: {
+                /** @description Upstream depth 1-5 (default 3) */
+                depth?: string;
+                /** @description Maximum returned nodes 1-500 (default 200) */
+                max_nodes?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeTraceDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
     "inventory.ledger.list": {
         parameters: {
             query?: {
@@ -6483,6 +6665,8 @@ export interface operations {
                 /** @description End date YYYY-MM-DD (inclusive) */
                 to?: string;
                 doc_type?: string;
+                /** @description 1 inbound only, -1 outbound only */
+                direction?: string;
                 q?: string;
                 page?: string;
                 page_size?: string;
@@ -9120,6 +9304,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeUnitDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "users.options": {
+        parameters: {
+            query?: {
+                /** @description Filter by display name */
+                q?: string;
+                page?: string;
+                /** @description Defaults to 50, capped at 500 */
+                page_size?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListUserOptionDTO"];
                 };
             };
             /** @description Error */

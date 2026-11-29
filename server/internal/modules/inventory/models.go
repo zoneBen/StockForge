@@ -39,15 +39,20 @@ type PostingDocument struct {
 }
 
 // PostingLine is one base-unit quantity to post.
+//
+// SourceDocumentID/SourceLineID restrict a purchase return to the lots created
+// by the original receipt. They are zero for every other document type.
 type PostingLine struct {
-	DocumentLineID int64
-	ProductID      int64
-	SKUID          int64
-	WarehouseID    int64
-	BaseQuantity   decimal.Decimal
-	UnitCost       decimal.Decimal
-	ExplicitCost   bool
-	BatchNo        string
+	DocumentLineID   int64
+	ProductID        int64
+	SKUID            int64
+	WarehouseID      int64
+	BaseQuantity     decimal.Decimal
+	UnitCost         decimal.Decimal
+	ExplicitCost     bool
+	BatchNo          string
+	SourceDocumentID int64
+	SourceLineID     int64
 }
 
 // PostingInput is one posting call. PostingID links every ledger row to the
@@ -93,7 +98,8 @@ type StockFilter struct {
 	Q           string
 }
 
-// LedgerFilter is the validated ledger query.
+// LedgerFilter is the validated ledger query. Direction 0 means both
+// directions, +1 inbound only and -1 outbound only.
 type LedgerFilter struct {
 	ProductID   int64
 	WarehouseID int64
@@ -101,6 +107,7 @@ type LedgerFilter struct {
 	To          *time.Time
 	DocType     string
 	Q           string
+	Direction   int
 }
 
 // StockDTO is one stock balance row.

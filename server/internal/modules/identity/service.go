@@ -155,6 +155,42 @@ func (s *Service) Logout(ctx context.Context, in RefreshInput) error {
 	return nil
 }
 
+// MaxUserOptionPageSize caps the user-options page size.
+const MaxUserOptionPageSize = 500
+
+// UserOptions returns the enabled users of the tenant for pickers. page and
+// pageSize are clamped to safe bounds.
+func (s *Service) UserOptions(ctx context.Context, tenantID int64, q string, page, pageSize int) ([]UserOptionDTO, int64, error) {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 {
+		pageSize = 50
+	}
+	if pageSize > MaxUserOptionPageSize {
+		pageSize = MaxUserOptionPageSize
+	}
+	out, total, err := s.store.ListUserOptions(ctx, tenantID, q, pageSize, (page-1)*pageSize)
+	if err != nil {
+		return nil, 0, internal(err)
+	}
+	if out == nil {
+		out = []UserOptionDTO{}
+	}
+	return out, total, nil
+}
+
+// ActiveUser reports whether userID is an enabled, non-deleted tenant user.
+// It implements the UserDirectory validation port used by document people
+// fields.
+func (s *Service) ActiveUser(ctx context.Context, tenantID, userID int64) (bool, error) {
+	active, err := s.store.ActiveUser(ctx, tenantID, userID)
+	if err != nil {
+		return false, internal(err)
+	}
+	return active, nil
+}
+
 // Me returns the current user summary.
 func (s *Service) Me(ctx context.Context, tenantID, userID int64) (*UserSummary, error) {
 	user, err := s.store.FindUserByID(ctx, tenantID, userID)

@@ -196,13 +196,26 @@ type PartnerListFilter struct {
 }
 
 // ProductDetailDTO is the product-detail payload: the product plus optional
-// BOM components and recent approved sales lines.
+// BOM components, recent approved sales lines and warehouse stock.
 type ProductDetailDTO struct {
-	Product         ProductDTO             `json:"product"`
-	Components      []ProductComponentDTO  `json:"components"`
-	RecentSales     []ProductRecentSaleDTO `json:"recent_sales"`
-	MediaCount      int                    `json:"media_count"`
-	AttachmentCount int                    `json:"attachment_count"`
+	Product           ProductDTO             `json:"product"`
+	Components        []ProductComponentDTO  `json:"components"`
+	RecentSales       []ProductRecentSaleDTO `json:"recent_sales"`
+	StockByWarehouse  []ProductStockDTO      `json:"stock_by_warehouse"`
+	StockTotal        string                 `json:"stock_total"`
+	StockUnit         string                 `json:"stock_unit"`
+	StockVisible      bool                   `json:"stock_visible"`
+	StockScopeLimited bool                   `json:"stock_scope_limited"`
+	MediaCount        int                    `json:"media_count"`
+	AttachmentCount   int                    `json:"attachment_count"`
+}
+
+// ProductStockDTO is the aggregated on-hand quantity of one product in one
+// warehouse (across all SKUs).
+type ProductStockDTO struct {
+	WarehouseID   string `json:"warehouse_id"`
+	WarehouseName string `json:"warehouse_name"`
+	Quantity      string `json:"quantity"`
 }
 
 // ProductComponentDTO is one BOM component line of a product's active BOM.

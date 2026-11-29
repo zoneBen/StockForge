@@ -129,11 +129,40 @@ func (p *PostingService) PostTx(ctx context.Context, tx *sql.Tx, in PostingInput
 				return mapMovementError(err, line)
 			}
 			balance = Balance{Quantity: movement.Quantity, AvgCost: movement.AvgCost}
-			if err := p.insertLedger(ctx, tx, in, bizType, line, movement, occurredAt); err != nil {
+			ledgerID, err := p.insertLedger(ctx, tx, in, bizType, line, movement, occurredAt)
+			if err != nil {
 				return err
+			}
+			if in.Direction > 0 {
+				originType := in.Document.DocType
+				if originType == "" {
+					originType = bizType
+				}
+				if _, err := p.insertLot(ctx, tx, in.TenantID, newLot{
+					ProductID: line.ProductID, SKUID: line.SKUID, WarehouseID: line.WarehouseID,
+					BatchNo: line.BatchNo, Quantity: line.BaseQuantity,
+					UnitCost: movement.EffectiveUnitCost, InLedgerID: ledgerID,
+					InDocumentID: in.Document.ID, InDocumentLineID: line.DocumentLineID,
+					OriginType: originType,
+				}); err != nil {
+					return err
+				}
+			} else {
+				allocs, err := p.allocateLots(ctx, tx, in.TenantID, line)
+				if err != nil {
+					return err
+				}
+				if err := p.writeConsumptions(ctx, tx, in.TenantID, in.Document.ID,
+					line.DocumentLineID, ledgerID, allocs, movement.EffectiveUnitCost,
+					movement.Amount.Abs(), occurredAt); err != nil {
+					return err
+				}
 			}
 		}
 		if err := updateBalance(ctx, tx, in.TenantID, key, balance, p.now.Now()); err != nil {
+			return err
+		}
+		if err := assertLotInvariant(ctx, tx, in.TenantID, key, balance.Quantity); err != nil {
 			return err
 		}
 	}
@@ -192,8 +221,8 @@ func (p *PostingService) ReverseDocumentTx(ctx context.Context, tx *sql.Tx, tena
 	}
 
 	rows, err := tx.QueryContext(ctx, `
-		SELECT document_line_id, product_id, sku_id, warehouse_id, batch_no,
-		       direction, quantity, unit_cost, biz_type
+		SELECT id, document_line_id, product_id, sku_id, warehouse_id, batch_no,
+		       direction, quantity, unit_cost, amount, biz_type
 		FROM inv_stock_ledger
 		WHERE tenant_id = ? AND document_id = ? AND posting_id = ?
 		ORDER BY id`, tenantID, documentID, postingID.Int64)
@@ -206,10 +235,11 @@ func (p *PostingService) ReverseDocumentTx(ctx context.Context, tx *sql.Tx, tena
 			e         ledgerEntry
 			quantity  string
 			unitCost  string
+			amount    string
 			direction int
 		)
-		if err := rows.Scan(&e.lineID, &e.productID, &e.skuID, &e.warehouseID, &e.batchNo,
-			&direction, &quantity, &unitCost, &e.bizType); err != nil {
+		if err := rows.Scan(&e.id, &e.lineID, &e.productID, &e.skuID, &e.warehouseID, &e.batchNo,
+			&direction, &quantity, &unitCost, &amount, &e.bizType); err != nil {
 			rows.Close()
 			return fmt.Errorf("scan document ledger: %w", err)
 		}
@@ -223,9 +253,15 @@ func (p *PostingService) ReverseDocumentTx(ctx context.Context, tx *sql.Tx, tena
 			rows.Close()
 			return err
 		}
+		amt, err := dec.FromDB(amount)
+		if err != nil {
+			rows.Close()
+			return err
+		}
 		e.direction = direction
 		e.quantity = qty
 		e.unitCost = cost
+		e.amount = amt
 		entries = append(entries, e)
 	}
 	if err := rows.Err(); err != nil {
@@ -236,29 +272,106 @@ func (p *PostingService) ReverseDocumentTx(ctx context.Context, tx *sql.Tx, tena
 	if len(entries) == 0 {
 		// A posting cycle with no ledger rows is inconsistent but harmless;
 		// mark it reversed so it can never be selected again.
-		if postingID.Valid {
-			return markPostingReversed(ctx, tx, tenantID, postingID.Int64, actorID, p.now.Now())
-		}
-		return nil
+		return markPostingReversed(ctx, tx, tenantID, postingID.Int64, actorID, p.now.Now())
 	}
 
-	// A transfer (or stocktake adjustment) writes both inbound and outbound
-	// rows in one cycle. Reverse each direction as its own posting operation;
-	// assuming entries[0].direction would corrupt the other side.
-	for _, in := range reversalInputs(tenantID, postingID.Int64, documentID, entries) {
-		in.ActorID = actorID
-		if err := p.PostTx(ctx, tx, in); err != nil {
+	// Lock every affected balance in deterministic key order before touching
+	// lots, so a reversal is atomic across mixed-direction cycles (transfers and
+	// stocktake adjustments write both directions in one cycle).
+	keys := make([]groupKey, 0, len(entries))
+	for _, e := range entries {
+		keys = append(keys, groupKey{productID: e.productID, skuID: e.skuID, warehouseID: e.warehouseID})
+	}
+	balances, err := p.lockBalances(ctx, tx, tenantID, keys)
+	if err != nil {
+		return err
+	}
+
+	now := p.now.Now()
+	for _, e := range entries {
+		key := groupKey{productID: e.productID, skuID: e.skuID, warehouseID: e.warehouseID}
+		balance := balances[key]
+		quantity := e.quantity.Abs()
+
+		if e.direction > 0 {
+			// Original inbound: consume exactly the lots it created. If a later
+			// outbound already consumed them, the caller must reverse downstream
+			// documents first.
+			lots, err := p.lotsByInLedger(ctx, tx, tenantID, e.id)
+			if err != nil {
+				return err
+			}
+			allocs, planErr := planLotAllocation(lots, quantity)
+			if planErr != nil {
+				return apperr.Conflict("inbound stock has already been consumed by a later outbound document; reverse that document first (入库批次已被后续出库消耗，请先冲销下游出库)")
+			}
+			ledgerID, err := p.insertReversalLedger(ctx, tx, tenantID, postingID.Int64, documentID, e, now)
+			if err != nil {
+				return err
+			}
+			if err := p.writeConsumptions(ctx, tx, tenantID, documentID, e.lineID, ledgerID,
+				allocs, e.unitCost, e.amount.Abs(), now); err != nil {
+				return err
+			}
+			movement, err := ApplyMovement(balance, quantity, e.unitCost, -1, true)
+			if err != nil {
+				return mapMovementError(err, PostingLine{ProductID: e.productID, WarehouseID: e.warehouseID})
+			}
+			balances[key] = Balance{Quantity: movement.Quantity, AvgCost: movement.AvgCost}
+			continue
+		}
+
+		// Original outbound: restore every lot it consumed and close the
+		// consumption rows. Pre-upgrade rows have no consumption trail, so a
+		// REVERSAL_RESTORE lot keeps the balance/lot invariant intact.
+		consumptions, err := p.unreversedConsumptionsByOutLedger(ctx, tx, tenantID, e.id)
+		if err != nil {
+			return err
+		}
+		ledgerID, err := p.insertReversalLedger(ctx, tx, tenantID, postingID.Int64, documentID, e, now)
+		if err != nil {
+			return err
+		}
+		if len(consumptions) == 0 {
+			if _, err := p.insertLot(ctx, tx, tenantID, newLot{
+				ProductID: e.productID, SKUID: e.skuID, WarehouseID: e.warehouseID,
+				BatchNo: e.batchNo, Quantity: quantity, UnitCost: e.unitCost,
+				InLedgerID: ledgerID, InDocumentID: documentID, InDocumentLineID: e.lineID,
+				OriginType: originReversalRestore,
+			}); err != nil {
+				return err
+			}
+		} else {
+			for _, c := range consumptions {
+				if err := restoreLot(ctx, tx, tenantID, c.LotID, c.Quantity); err != nil {
+					return err
+				}
+				if err := markConsumptionReversed(ctx, tx, tenantID, c.ID, now); err != nil {
+					return err
+				}
+			}
+		}
+		movement, err := ApplyMovement(balance, quantity, e.unitCost, 1, true)
+		if err != nil {
+			return mapMovementError(err, PostingLine{ProductID: e.productID, WarehouseID: e.warehouseID})
+		}
+		balances[key] = Balance{Quantity: movement.Quantity, AvgCost: movement.AvgCost}
+	}
+
+	if err := p.updateBalances(ctx, tx, tenantID, balances); err != nil {
+		return err
+	}
+	for key, balance := range balances {
+		if err := assertLotInvariant(ctx, tx, tenantID, key, balance.Quantity); err != nil {
 			return err
 		}
 	}
-	if postingID.Valid {
-		return markPostingReversed(ctx, tx, tenantID, postingID.Int64, actorID, p.now.Now())
-	}
-	return nil
+	return markPostingReversed(ctx, tx, tenantID, postingID.Int64, actorID, now)
 }
 
 // ledgerEntry is one persisted ledger row used for reversal.
 type ledgerEntry struct {
+	id          int64
 	lineID      int64
 	productID   int64
 	skuID       int64
@@ -267,47 +380,8 @@ type ledgerEntry struct {
 	direction   int
 	quantity    decimal.Decimal
 	unitCost    decimal.Decimal
+	amount      decimal.Decimal
 	bizType     string
-}
-
-// reversalInputs groups ledger rows by direction and builds one opposite
-// posting per group. Groups are processed in ascending direction for a stable
-// order. Every line keeps its original cost snapshot.
-func reversalInputs(tenantID, postingID, documentID int64, entries []ledgerEntry) []PostingInput {
-	groups := make(map[int][]PostingLine)
-	bizTypes := make(map[int]string)
-	for _, e := range entries {
-		groups[e.direction] = append(groups[e.direction], PostingLine{
-			DocumentLineID: e.lineID,
-			ProductID:      e.productID,
-			SKUID:          e.skuID,
-			WarehouseID:    e.warehouseID,
-			BaseQuantity:   e.quantity.Abs(),
-			UnitCost:       e.unitCost,
-			ExplicitCost:   true,
-			BatchNo:        e.batchNo,
-		})
-		if _, ok := bizTypes[e.direction]; !ok {
-			bizTypes[e.direction] = e.bizType
-		}
-	}
-	directions := make([]int, 0, len(groups))
-	for direction := range groups {
-		directions = append(directions, direction)
-	}
-	sort.Ints(directions)
-	out := make([]PostingInput, 0, len(directions))
-	for _, direction := range directions {
-		out = append(out, PostingInput{
-			TenantID:  tenantID,
-			PostingID: postingID,
-			Document:  PostingDocument{ID: documentID},
-			Lines:     groups[direction],
-			Direction: -direction,
-			BizType:   bizTypes[direction],
-		})
-	}
-	return out
 }
 
 // PostTransferTx moves stock between warehouses inside the caller's
@@ -377,13 +451,26 @@ func (p *PostingService) PostTransferTx(ctx context.Context, tx *sql.Tx, tenantI
 			return mapMovementError(err, PostingLine{ProductID: line.ProductID, WarehouseID: line.SourceWarehouseID})
 		}
 		balances[srcKey] = Balance{Quantity: out.Quantity, AvgCost: out.AvgCost}
-		if err := p.insertLedger(ctx, tx, PostingInput{
+		outLedgerID, err := p.insertLedger(ctx, tx, PostingInput{
 			TenantID: tenantID, PostingID: postingID, Document: doc, Direction: -1, BizType: bizType,
 		}, bizType, PostingLine{
 			DocumentLineID: line.DocumentLineID, ProductID: line.ProductID, SKUID: line.SKUID,
 			WarehouseID: line.SourceWarehouseID, BaseQuantity: line.BaseQuantity,
 			UnitCost: out.EffectiveUnitCost, ExplicitCost: true, BatchNo: line.BatchNo,
-		}, out, occurredAt); err != nil {
+		}, out, occurredAt)
+		if err != nil {
+			return err
+		}
+
+		allocs, err := p.allocateLots(ctx, tx, tenantID, PostingLine{
+			DocumentLineID: line.DocumentLineID, ProductID: line.ProductID, SKUID: line.SKUID,
+			WarehouseID: line.SourceWarehouseID, BaseQuantity: line.BaseQuantity, BatchNo: line.BatchNo,
+		})
+		if err != nil {
+			return err
+		}
+		if err := p.writeConsumptions(ctx, tx, tenantID, doc.ID, line.DocumentLineID,
+			outLedgerID, allocs, out.EffectiveUnitCost, out.Amount.Abs(), occurredAt); err != nil {
 			return err
 		}
 
@@ -394,18 +481,52 @@ func (p *PostingService) PostTransferTx(ctx context.Context, tx *sql.Tx, tenantI
 			return mapMovementError(err, PostingLine{ProductID: line.ProductID, WarehouseID: line.TargetWarehouseID})
 		}
 		balances[tgtKey] = Balance{Quantity: in.Quantity, AvgCost: in.AvgCost}
-		if err := p.insertLedger(ctx, tx, PostingInput{
+		inLedgerID, err := p.insertLedger(ctx, tx, PostingInput{
 			TenantID: tenantID, PostingID: postingID, Document: doc, Direction: 1, BizType: bizType,
 		}, bizType, PostingLine{
 			DocumentLineID: line.DocumentLineID, ProductID: line.ProductID, SKUID: line.SKUID,
 			WarehouseID: line.TargetWarehouseID, BaseQuantity: line.BaseQuantity,
 			UnitCost: out.EffectiveUnitCost, ExplicitCost: true, BatchNo: line.BatchNo,
-		}, in, occurredAt); err != nil {
+		}, in, occurredAt)
+		if err != nil {
 			return err
+		}
+
+		// One target lot per consumed source lot keeps the cross-warehouse
+		// source chain (origin_lot_id) intact. The defensive fallback covers a
+		// source that somehow had no lots.
+		if len(allocs) == 0 {
+			if _, err := p.insertLot(ctx, tx, tenantID, newLot{
+				ProductID: line.ProductID, SKUID: line.SKUID, WarehouseID: line.TargetWarehouseID,
+				BatchNo: line.BatchNo, Quantity: line.BaseQuantity, UnitCost: out.EffectiveUnitCost,
+				InLedgerID: inLedgerID, InDocumentID: doc.ID, InDocumentLineID: line.DocumentLineID,
+				OriginType: originTransfer,
+			}); err != nil {
+				return err
+			}
+			continue
+		}
+		for _, a := range allocs {
+			if _, err := p.insertLot(ctx, tx, tenantID, newLot{
+				ProductID: line.ProductID, SKUID: line.SKUID, WarehouseID: line.TargetWarehouseID,
+				BatchNo: a.BatchNo, Quantity: a.Quantity, UnitCost: a.UnitCost,
+				InLedgerID: inLedgerID, InDocumentID: doc.ID, InDocumentLineID: line.DocumentLineID,
+				OriginLotID: a.LotID, OriginType: originTransfer,
+			}); err != nil {
+				return err
+			}
 		}
 	}
 
-	return p.updateBalances(ctx, tx, tenantID, balances)
+	if err := p.updateBalances(ctx, tx, tenantID, balances); err != nil {
+		return err
+	}
+	for key, balance := range balances {
+		if err := assertLotInvariant(ctx, tx, tenantID, key, balance.Quantity); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // AdjustmentDifference returns counted - onHand.
@@ -472,13 +593,23 @@ func (p *PostingService) PostAdjustmentTx(ctx context.Context, tx *sql.Tx, tenan
 				return mapMovementError(err, PostingLine{ProductID: line.ProductID, WarehouseID: line.WarehouseID})
 			}
 			balances[key] = Balance{Quantity: movement.Quantity, AvgCost: movement.AvgCost}
-			if err := p.insertLedger(ctx, tx, PostingInput{
-				TenantID: tenantID, PostingID: postingID, Document: doc, Direction: -1, BizType: bizType,
-			}, bizType, PostingLine{
+			lossLine := PostingLine{
 				DocumentLineID: line.DocumentLineID, ProductID: line.ProductID, SKUID: line.SKUID,
 				WarehouseID: line.WarehouseID, BaseQuantity: qty, UnitCost: movement.EffectiveUnitCost,
 				ExplicitCost: true, BatchNo: line.BatchNo,
-			}, movement, occurredAt); err != nil {
+			}
+			ledgerID, err := p.insertLedger(ctx, tx, PostingInput{
+				TenantID: tenantID, PostingID: postingID, Document: doc, Direction: -1, BizType: bizType,
+			}, bizType, lossLine, movement, occurredAt)
+			if err != nil {
+				return err
+			}
+			allocs, err := p.allocateLots(ctx, tx, tenantID, lossLine)
+			if err != nil {
+				return err
+			}
+			if err := p.writeConsumptions(ctx, tx, tenantID, doc.ID, line.DocumentLineID,
+				ledgerID, allocs, movement.EffectiveUnitCost, movement.Amount.Abs(), occurredAt); err != nil {
 				return err
 			}
 			continue
@@ -488,17 +619,34 @@ func (p *PostingService) PostAdjustmentTx(ctx context.Context, tx *sql.Tx, tenan
 			return mapMovementError(err, PostingLine{ProductID: line.ProductID, WarehouseID: line.WarehouseID})
 		}
 		balances[key] = Balance{Quantity: movement.Quantity, AvgCost: movement.AvgCost}
-		if err := p.insertLedger(ctx, tx, PostingInput{
+		ledgerID, err := p.insertLedger(ctx, tx, PostingInput{
 			TenantID: tenantID, PostingID: postingID, Document: doc, Direction: 1, BizType: bizType,
 		}, bizType, PostingLine{
 			DocumentLineID: line.DocumentLineID, ProductID: line.ProductID, SKUID: line.SKUID,
 			WarehouseID: line.WarehouseID, BaseQuantity: diff, UnitCost: movement.EffectiveUnitCost,
 			ExplicitCost: true, BatchNo: line.BatchNo,
-		}, movement, occurredAt); err != nil {
+		}, movement, occurredAt)
+		if err != nil {
+			return err
+		}
+		if _, err := p.insertLot(ctx, tx, tenantID, newLot{
+			ProductID: line.ProductID, SKUID: line.SKUID, WarehouseID: line.WarehouseID,
+			BatchNo: line.BatchNo, Quantity: diff, UnitCost: movement.EffectiveUnitCost,
+			InLedgerID: ledgerID, InDocumentID: doc.ID, InDocumentLineID: line.DocumentLineID,
+			OriginType: originAdjustmentGain,
+		}); err != nil {
 			return err
 		}
 	}
-	return p.updateBalances(ctx, tx, tenantID, balances)
+	if err := p.updateBalances(ctx, tx, tenantID, balances); err != nil {
+		return err
+	}
+	for key, balance := range balances {
+		if err := assertLotInvariant(ctx, tx, tenantID, key, balance.Quantity); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // AverageCostTx returns the current average cost for a stock key (zero when
@@ -717,7 +865,7 @@ func updateBalance(ctx context.Context, tx *sql.Tx, tenantID int64, key groupKey
 	return nil
 }
 
-func (p *PostingService) insertLedger(ctx context.Context, tx *sql.Tx, in PostingInput, bizType string, line PostingLine, movement Movement, occurredAt time.Time) error {
+func (p *PostingService) insertLedger(ctx context.Context, tx *sql.Tx, in PostingInput, bizType string, line PostingLine, movement Movement, occurredAt time.Time) (int64, error) {
 	signedQty := line.BaseQuantity
 	if in.Direction < 0 {
 		signedQty = signedQty.Neg()
@@ -727,20 +875,44 @@ func (p *PostingService) insertLedger(ctx context.Context, tx *sql.Tx, in Postin
 	if in.PostingID != 0 {
 		postingID = in.PostingID
 	}
+	ledgerID := p.ids.Next()
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO inv_stock_ledger
 		    (id, tenant_id, product_id, sku_id, warehouse_id, batch_no, document_id,
 		     document_line_id, posting_id, biz_type, direction, quantity, unit_cost,
 		     amount, occurred_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		p.ids.Next(), in.TenantID, line.ProductID, line.SKUID, line.WarehouseID,
+		ledgerID, in.TenantID, line.ProductID, line.SKUID, line.WarehouseID,
 		line.BatchNo, in.Document.ID, line.DocumentLineID, postingID, bizType, in.Direction,
 		dec.FormatQty(signedQty), dec.FormatCost(movement.EffectiveUnitCost),
 		dec.FormatAmount(amount), occurredAt,
 	); err != nil {
-		return fmt.Errorf("insert stock ledger: %w", err)
+		return 0, fmt.Errorf("insert stock ledger: %w", err)
 	}
-	return nil
+	return ledgerID, nil
+}
+
+// insertReversalLedger writes one opposite-direction ledger row tied to the
+// original row through reversal_of_id. It is never used for normal postings.
+func (p *PostingService) insertReversalLedger(ctx context.Context, tx *sql.Tx, tenantID, postingID int64, documentID int64, e ledgerEntry, occurredAt time.Time) (int64, error) {
+	id := p.ids.Next()
+	var posting any
+	if postingID != 0 {
+		posting = postingID
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO inv_stock_ledger
+		    (id, tenant_id, product_id, sku_id, warehouse_id, batch_no, document_id,
+		     document_line_id, posting_id, biz_type, direction, quantity, unit_cost,
+		     amount, occurred_at, reversal_of_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, tenantID, e.productID, e.skuID, e.warehouseID, e.batchNo, documentID,
+		e.lineID, posting, e.bizType, -e.direction, dec.FormatQty(e.quantity.Neg()),
+		dec.FormatCost(e.unitCost), dec.FormatAmount(e.amount.Neg()), occurredAt, e.id,
+	); err != nil {
+		return 0, fmt.Errorf("insert reversal ledger: %w", err)
+	}
+	return id, nil
 }
 
 func mapMovementError(err error, line PostingLine) error {

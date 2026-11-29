@@ -30,11 +30,20 @@ func toSummary(doc Document) DocumentSummaryDTO {
 		PaymentMethod:     doc.PaymentMethod,
 		Remark:            doc.Remark,
 		CreatedBy:         idString(doc.CreatedBy),
+		CreatedByName:     doc.CreatedByName,
+		ApprovedByName:    doc.ApprovedByName,
+		Salesperson:       personRef(doc.SalespersonID, doc.SalespersonName),
+		Handler:           personRef(doc.HandlerID, doc.HandlerName),
+		AccountName:       doc.AccountName,
 		UpdatedAt:         doc.UpdatedAt.UTC().Format(time.RFC3339),
 	}
 	if doc.SourceDocID != 0 {
 		id := idString(doc.SourceDocID)
 		out.SourceDocID = &id
+	}
+	if doc.AccountID != 0 {
+		id := idString(doc.AccountID)
+		out.AccountID = &id
 	}
 	if doc.PartnerID != 0 {
 		out.Partner = &PartnerRef{ID: idString(doc.PartnerID), Name: doc.PartnerName}
@@ -43,6 +52,18 @@ func toSummary(doc Document) DocumentSummaryDTO {
 		out.Warehouse = &WarehouseRef{ID: idString(doc.WarehouseID), Name: doc.WarehouseName}
 	}
 	return out
+}
+
+// applyUnapproveFlags fills the server-computed unapprove availability. Only an
+// APPROVED document can be unapproved; a non-empty blocker means it cannot.
+func applyUnapproveFlags(summary *DocumentSummaryDTO, status, blocker string) {
+	if status != StatusApproved {
+		summary.CanUnapprove = false
+		summary.UnapproveBlockedReason = ""
+		return
+	}
+	summary.CanUnapprove = blocker == ""
+	summary.UnapproveBlockedReason = blocker
 }
 
 func toDocumentDTO(doc *Document, lines []Line) DocumentDTO {
@@ -167,3 +188,11 @@ func internal(err error) *apperr.Error {
 }
 
 func idString(id int64) string { return strconv.FormatInt(id, 10) }
+
+// personRef returns a display reference, or nil when the id is unset.
+func personRef(id *int64, name string) *PersonRef {
+	if id == nil || *id == 0 {
+		return nil
+	}
+	return &PersonRef{ID: idString(*id), Name: name}
+}

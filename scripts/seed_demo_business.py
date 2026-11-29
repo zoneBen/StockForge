@@ -607,6 +607,13 @@ def main() -> int:
         partner_id=customers["east"]["id"], source_doc_id=delivery_east["id"], remark="演示销售退货-外观不良",
     )
 
+    # Accounts must exist before retail approval: the settlement auto-matches
+    # CASH/WECHAT/ALIPAY/BANK and records the money in the fund ledger.
+    cash = ensure_account("现金账户", "CASH", "50000")
+    bank = ensure_account("工商银行基本户", "BANK", "200000")
+    wechat = ensure_account("微信收款", "WECHAT", "10000")
+    alipay = ensure_account("支付宝收款", "ALIPAY", "10000")
+
     # Counter sales and a refund.
     retail1 = create_document(
         "RETAIL_SALE", days_ago(6), wh_store["id"],
@@ -647,12 +654,7 @@ def main() -> int:
         remark="演示盘点调整-电容损耗",
     )
 
-    # Finance: accounts, receipts/payments with allocations, a transfer and a draft.
-    cash = ensure_account("现金账户", "CASH", "50000")
-    bank = ensure_account("工商银行基本户", "BANK", "200000")
-    wechat = ensure_account("微信收款", "WECHAT", "10000")
-    alipay = ensure_account("支付宝收款", "ALIPAY", "10000")
-
+    # Finance: receipts/payments with allocations, a transfer and a draft.
     create_payment("RECEIPT", bank["id"], "5000.00", days_ago(25), partner_id=customers["east"]["id"], allocations=[{"bill_id": delivery_east["id"], "amount": "5000.00"}], remark="演示收款-华东智控")
     create_payment("RECEIPT", wechat["id"], "3900.00", days_ago(15), partner_id=customers["sz"]["id"], allocations=[{"bill_id": delivery_sz["id"], "amount": "3900.00"}], remark="演示收款-深圳绿联")
     create_payment("PAYMENT", bank["id"], "2250.00", days_ago(20), partner_id=suppliers["pcb"]["id"], allocations=[{"bill_id": receipts[1]["id"], "amount": "2250.00"}], remark="演示付款-PCB")

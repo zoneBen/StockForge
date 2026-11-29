@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
 
 	"stockforge/server/internal/core/authx"
@@ -75,6 +77,55 @@ func (s *Store) FindUserByID(ctx context.Context, tenantID, userID int64) (*User
 		FROM sys_user
 		WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL
 		LIMIT 1`, tenantID, userID)
+}
+
+// ActiveUser reports whether userID is an enabled, non-deleted user in the
+// tenant. It is the validation port used by document people fields.
+func (s *Store) ActiveUser(ctx context.Context, tenantID, userID int64) (bool, error) {
+	var count int
+	if err := s.db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM sys_user
+		WHERE tenant_id = ? AND id = ? AND status = 1 AND deleted_at IS NULL`,
+		tenantID, userID).Scan(&count); err != nil {
+		return false, fmt.Errorf("check active user: %w", err)
+	}
+	return count > 0, nil
+}
+
+// ListUserOptions returns enabled users ordered by display name. q filters on
+// display_name. Only the display reference is selected.
+func (s *Store) ListUserOptions(ctx context.Context, tenantID int64, q string, limit, offset int) ([]UserOptionDTO, int64, error) {
+	where := []string{"tenant_id = ?", "deleted_at IS NULL", "status = 1"}
+	args := []any{tenantID}
+	if strings.TrimSpace(q) != "" {
+		where = append(where, "display_name LIKE ?")
+		args = append(args, "%"+strings.TrimSpace(q)+"%")
+	}
+	whereSQL := " WHERE " + strings.Join(where, " AND ")
+
+	var total int64
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sys_user`+whereSQL, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count user options: %w", err)
+	}
+	queryArgs := append(append([]any{}, args...), limit, offset)
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, display_name FROM sys_user`+whereSQL+`
+		ORDER BY display_name, id
+		LIMIT ? OFFSET ?`, queryArgs...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list user options: %w", err)
+	}
+	defer rows.Close()
+	out := make([]UserOptionDTO, 0, limit)
+	for rows.Next() {
+		var id int64
+		var name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return nil, 0, fmt.Errorf("scan user option: %w", err)
+		}
+		out = append(out, UserOptionDTO{ID: strconv.FormatInt(id, 10), DisplayName: name})
+	}
+	return out, total, rows.Err()
 }
 
 // UpdateLastLogin records a successful login (best effort).

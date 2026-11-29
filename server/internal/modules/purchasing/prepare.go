@@ -29,6 +29,9 @@ func (s *Service) prepare(ctx context.Context, tenantID int64, caps *authx.Capab
 	if in.DocDate.IsZero() {
 		return nil, nil, apperr.Validation("doc_date is required")
 	}
+	if err := s.validatePeople(ctx, tenantID, in); err != nil {
+		return nil, nil, err
+	}
 	if in.WarehouseID <= 0 {
 		return nil, nil, apperr.Validation("warehouse_id is required")
 	}
@@ -127,6 +130,13 @@ func (s *Service) prepare(ctx context.Context, tenantID int64, caps *authx.Capab
 	if err != nil {
 		return nil, nil, err
 	}
+	// A retail return defaults to the account its source sale settled into.
+	accountID := in.AccountID
+	accountName := ""
+	if docType == DocTypeRetailReturn && accountID == 0 && sourceDoc != nil {
+		accountID = sourceDoc.AccountID
+		accountName = sourceDoc.AccountName
+	}
 
 	doc := &Document{
 		DocType:           docType,
@@ -139,6 +149,8 @@ func (s *Service) prepare(ctx context.Context, tenantID int64, caps *authx.Capab
 		FulfillmentStatus: FulfillmentNone,
 		SourceDocID:       in.SourceDocID,
 		PaymentMethod:     paymentMethod,
+		AccountID:         accountID,
+		AccountName:       accountName,
 		Remark:            strings.TrimSpace(in.Remark),
 		TotalQty:          decimal.Zero,
 		TotalAmount:       decimal.Zero,
@@ -341,6 +353,48 @@ func (s *Service) prepare(ctx context.Context, tenantID int64, caps *authx.Capab
 	doc.TotalQty = dec.Round(doc.TotalQty, dec.ScaleQty)
 	doc.TotalAmount = dec.Round(doc.TotalAmount, dec.ScaleAmount)
 	return doc, lines, nil
+}
+
+// applyPeopleDefaults fills the salesperson/handler with the creating user
+// when the caller omitted them and the document type has a default.
+func applyPeopleDefaults(doc *Document, actorID int64) {
+	if doc.SalespersonID == nil && DefaultsSalesperson(doc.DocType) {
+		id := actorID
+		doc.SalespersonID = &id
+	}
+	if doc.HandlerID == nil && HasOutboundEffect(doc.DocType) {
+		id := actorID
+		doc.HandlerID = &id
+	}
+}
+
+// validatePeople checks optional salesperson/handler ids against the identity
+// directory. A nil directory skips validation.
+func (s *Service) validatePeople(ctx context.Context, tenantID int64, in DocumentInput) error {
+	if s.users == nil {
+		return nil
+	}
+	if in.SalespersonID != nil {
+		ok, err := s.users.ActiveUser(ctx, tenantID, *in.SalespersonID)
+		if err != nil {
+			return internal(err)
+		}
+		if !ok {
+			return apperr.Validation("salesperson_id does not reference an active user").
+				WithField("salesperson_id", "not an active user")
+		}
+	}
+	if in.HandlerID != nil {
+		ok, err := s.users.ActiveUser(ctx, tenantID, *in.HandlerID)
+		if err != nil {
+			return internal(err)
+		}
+		if !ok {
+			return apperr.Validation("handler_id does not reference an active user").
+				WithField("handler_id", "not an active user")
+		}
+	}
+	return nil
 }
 
 func ensureDocScope(caps *authx.Capabilities, doc *Document) error {

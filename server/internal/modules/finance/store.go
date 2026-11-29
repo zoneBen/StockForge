@@ -217,7 +217,8 @@ func (s *Store) UpdateAccountBalance(ctx context.Context, tx *sql.Tx, tenantID, 
 
 const paymentCoreSelect = `
 	SELECT id, tenant_id, doc_no, payment_type, partner_id, account_id,
-	       target_account_id, amount, doc_date, status, remark, created_by,
+	       target_account_id, source_doc_id, source_doc_type,
+	       amount, doc_date, status, remark, created_by,
 	       approved_by, approved_at, created_at, version
 	FROM fin_payment`
 
@@ -225,6 +226,7 @@ const paymentSelect = `
 	SELECT p.id, p.tenant_id, p.doc_no, p.payment_type, p.partner_id,
 	       COALESCE(mp.name, ''), p.account_id, COALESCE(a.name, ''),
 	       p.target_account_id, COALESCE(ta.name, ''),
+	       p.source_doc_id, p.source_doc_type,
 	       p.amount, p.doc_date, p.status, p.remark, p.created_by,
 	       p.approved_by, p.approved_at, p.created_at, p.version
 	FROM fin_payment p
@@ -331,6 +333,96 @@ func (s *Store) LockPayment(ctx context.Context, tx *sql.Tx, tenantID, id int64)
 		return nil, err
 	}
 	return &p, nil
+}
+
+// ResolveDefaultAccount returns the first enabled account of accountType, or
+// the first enabled account of any type when accountType is empty. Used to pick
+// the settlement account of a retail document.
+func (s *Store) ResolveDefaultAccount(ctx context.Context, q queryer, tenantID int64, accountType string) (*Account, error) {
+	query := accountSelect + ` WHERE tenant_id = ? AND deleted_at IS NULL AND enabled = 1`
+	args := []any{tenantID}
+	if accountType != "" {
+		query += " AND account_type = ?"
+		args = append(args, accountType)
+	}
+	query += " ORDER BY id LIMIT 1"
+	acc, err := scanAccount(q.QueryRowContext(ctx, query, args...))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &acc, nil
+}
+
+// FindPaymentBySourceTx locks and returns the latest payment created for a
+// source document (retail settlement). Returns ErrNotFound when none exists.
+func (s *Store) FindPaymentBySourceTx(ctx context.Context, tx *sql.Tx, tenantID, sourceDocID int64, sourceDocType string) (*Payment, error) {
+	p, err := scanPaymentCore(tx.QueryRowContext(ctx, paymentCoreSelect+`
+		WHERE tenant_id = ? AND source_doc_id = ? AND source_doc_type = ?
+		  AND deleted_at IS NULL
+		ORDER BY id DESC LIMIT 1 FOR UPDATE`,
+		tenantID, sourceDocID, sourceDocType))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
+// InsertRetailPaymentTx inserts an already-approved retail settlement payment,
+// including its source link and approver.
+func (s *Store) InsertRetailPaymentTx(ctx context.Context, tx *sql.Tx, p *Payment) error {
+	var approvedBy, approvedAt any
+	if p.ApprovedBy != nil {
+		approvedBy = *p.ApprovedBy
+	}
+	if p.ApprovedAt != nil {
+		approvedAt = *p.ApprovedAt
+	}
+	_, err := tx.ExecContext(ctx, `
+		INSERT INTO fin_payment
+		    (id, tenant_id, doc_no, payment_type, partner_id, account_id,
+		     target_account_id, source_doc_id, source_doc_type, amount, doc_date,
+		     status, remark, created_by, approved_by, approved_at, version)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		p.ID, p.TenantID, p.DocNo, p.PaymentType, nullableID(p.PartnerID), p.AccountID,
+		nullableID(p.TargetAccountID), nullableID(p.SourceDocID), nullString(p.SourceDocType),
+		dec.FormatAmount(p.Amount), p.DocDate, p.Status, nullString(p.Remark),
+		p.CreatedBy, approvedBy, approvedAt, p.Version)
+	if err != nil {
+		return fmt.Errorf("insert retail payment: %w", err)
+	}
+	return nil
+}
+
+// UpdateRetailPaymentTx re-approves an existing (voided) retail payment with
+// the resolved account/content and bumps its version.
+func (s *Store) UpdateRetailPaymentTx(ctx context.Context, tx *sql.Tx, p *Payment, approvedBy *int64, approvedAt *time.Time) error {
+	var approvedByArg, approvedAtArg any
+	if approvedBy != nil {
+		approvedByArg = *approvedBy
+	}
+	if approvedAt != nil {
+		approvedAtArg = *approvedAt
+	}
+	res, err := tx.ExecContext(ctx, `
+		UPDATE fin_payment
+		SET account_id = ?, amount = ?, doc_date = ?, remark = ?,
+		    status = ?, approved_by = ?, approved_at = ?, version = version + 1
+		WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL`,
+		p.AccountID, dec.FormatAmount(p.Amount), p.DocDate, nullString(p.Remark),
+		p.Status, approvedByArg, approvedAtArg, p.TenantID, p.ID)
+	if err != nil {
+		return fmt.Errorf("update retail payment: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // LoadAllocations returns a payment's allocations joined with bill state.
@@ -499,13 +591,15 @@ func scanPaymentCore(row interface{ Scan(dest ...any) error }) (Payment, error) 
 		p          Payment
 		partnerID  sql.NullInt64
 		targetID   sql.NullInt64
+		sourceID   sql.NullInt64
+		sourceType sql.NullString
 		amount     string
 		remark     sql.NullString
 		approved   sql.NullInt64
 		approvedAt sql.NullTime
 	)
 	if err := row.Scan(&p.ID, &p.TenantID, &p.DocNo, &p.PaymentType, &partnerID,
-		&p.AccountID, &targetID, &amount, &p.DocDate, &p.Status, &remark,
+		&p.AccountID, &targetID, &sourceID, &sourceType, &amount, &p.DocDate, &p.Status, &remark,
 		&p.CreatedBy, &approved, &approvedAt, &p.CreatedAt, &p.Version); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Payment{}, sql.ErrNoRows
@@ -518,6 +612,10 @@ func scanPaymentCore(row interface{ Scan(dest ...any) error }) (Payment, error) 
 	if targetID.Valid {
 		p.TargetAccountID = targetID.Int64
 	}
+	if sourceID.Valid {
+		p.SourceDocID = sourceID.Int64
+	}
+	p.SourceDocType = sourceType.String
 	p.Remark = remark.String
 	var err error
 	if p.Amount, err = dec.FromDB(amount); err != nil {
@@ -541,6 +639,8 @@ func scanPaymentJoined(row interface{ Scan(dest ...any) error }) (Payment, error
 		partner    sql.NullString
 		targetID   sql.NullInt64
 		targetName sql.NullString
+		sourceID   sql.NullInt64
+		sourceType sql.NullString
 		amount     string
 		remark     sql.NullString
 		approved   sql.NullInt64
@@ -548,7 +648,7 @@ func scanPaymentJoined(row interface{ Scan(dest ...any) error }) (Payment, error
 	)
 	if err := row.Scan(&p.ID, &p.TenantID, &p.DocNo, &p.PaymentType, &partnerID,
 		&partner, &p.AccountID, &p.AccountName, &targetID, &targetName,
-		&amount, &p.DocDate, &p.Status, &remark, &p.CreatedBy,
+		&sourceID, &sourceType, &amount, &p.DocDate, &p.Status, &remark, &p.CreatedBy,
 		&approved, &approvedAt, &p.CreatedAt, &p.Version); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Payment{}, sql.ErrNoRows
@@ -563,6 +663,10 @@ func scanPaymentJoined(row interface{ Scan(dest ...any) error }) (Payment, error
 		p.TargetAccountID = targetID.Int64
 	}
 	p.TargetName = targetName.String
+	if sourceID.Valid {
+		p.SourceDocID = sourceID.Int64
+	}
+	p.SourceDocType = sourceType.String
 	p.Remark = remark.String
 	var err error
 	if p.Amount, err = dec.FromDB(amount); err != nil {

@@ -175,12 +175,23 @@ func run(args []string) error {
 	inventoryStore := inventory.NewStore(db)
 	inventoryPosting := inventory.NewPostingService(db, ids, clock.System{})
 	inventoryService := inventory.NewService(inventoryStore)
+	inventoryService.SetDocumentAccess(func(caps *authx.Capabilities, docType string, _ int64) bool {
+		if caps == nil {
+			return false
+		}
+		if manufacturing.IsProductionDocType(docType) {
+			return caps.Has(manufacturing.PermWOView)
+		}
+		code, ok := purchasing.PermissionFor(docType, "view")
+		return ok && caps.Has(code)
+	})
 	purchasingService := purchasing.NewService(
 		purchasing.NewStore(db, ids, clock.System{}),
 		masterDataService,
 		inventoryPosting,
 		clock.System{},
 	)
+	purchasingService.SetUserDirectory(identityService)
 	if raw := cfg.Approval.HighValueThreshold; raw != "" {
 		if threshold, err := decimal.NewFromString(raw); err == nil {
 			purchasingService.SetHighValueThreshold(threshold)
@@ -191,6 +202,7 @@ func run(args []string) error {
 		masterDataService,
 		clock.System{},
 	)
+	purchasingService.SetRetailFinance(financeService)
 	manufacturingService := manufacturing.NewService(
 		manufacturing.NewStore(db, ids, clock.System{}),
 		masterDataService,

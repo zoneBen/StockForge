@@ -212,7 +212,7 @@ func (s *Service) ensureNoDownstream(ctx context.Context, tx *sql.Tx, doc *Docum
 		return internal(err)
 	}
 	if has {
-		return invalidState("document has downstream documents; unapprove or void them first")
+		return invalidState("document has downstream documents or consumed inventory; unapprove or void them first")
 	}
 	return nil
 }
@@ -313,7 +313,7 @@ func (s *Service) postPlans(ctx context.Context, tx *sql.Tx, doc *Document, plan
 	}
 	postingLines := make([]inventory.PostingLine, 0, len(plans))
 	for _, plan := range plans {
-		postingLines = append(postingLines, inventory.PostingLine{
+		postingLine := inventory.PostingLine{
 			DocumentLineID: plan.line.ID,
 			ProductID:      plan.line.ProductID,
 			SKUID:          plan.line.SKUID,
@@ -322,7 +322,14 @@ func (s *Service) postPlans(ctx context.Context, tx *sql.Tx, doc *Document, plan
 			UnitCost:       plan.unitCost,
 			ExplicitCost:   plan.explicit,
 			BatchNo:        plan.line.BatchNo,
-		})
+		}
+		// A sourced purchase return consumes only the lots created by the
+		// original receipt line, never another receipt's stock.
+		if doc.DocType == DocTypePurchaseReturn && doc.SourceDocID != 0 {
+			postingLine.SourceDocumentID = doc.SourceDocID
+			postingLine.SourceLineID = plan.line.SourceLineID
+		}
+		postingLines = append(postingLines, postingLine)
 	}
 	if err := s.posting.PostTx(ctx, tx, inventory.PostingInput{
 		TenantID:  doc.TenantID,

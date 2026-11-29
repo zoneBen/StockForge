@@ -101,6 +101,10 @@ func buildPrintData(company CompanyProfile, terms *Terms, partner *masterdata.Pa
 		"warehouse_name":      "",
 		"partner_name":        "",
 		"approved_at":         "",
+		"created_by_name":     "",
+		"approved_by_name":    "",
+		"salesperson_name":    "",
+		"handler_name":        "",
 		"lines":               []map[string]any{},
 	}
 	if doc != nil {
@@ -128,6 +132,14 @@ func buildPrintData(company CompanyProfile, terms *Terms, partner *masterdata.Pa
 		}
 		if doc.ApprovedAt != nil {
 			docMap["approved_at"] = *doc.ApprovedAt
+		}
+		docMap["created_by_name"] = doc.CreatedByName
+		docMap["approved_by_name"] = doc.ApprovedByName
+		if doc.Salesperson != nil {
+			docMap["salesperson_name"] = doc.Salesperson.Name
+		}
+		if doc.Handler != nil {
+			docMap["handler_name"] = doc.Handler.Name
 		}
 		lines := make([]map[string]any, 0, len(doc.Lines))
 		for _, line := range doc.Lines {
@@ -218,6 +230,10 @@ func SampleData(company CompanyProfile, terms *Terms, userDisplay, docType strin
 			TaxAmount:      "0.0000",
 			DebtAmount:     "156.0000",
 			Remark:         "本预览使用样例数据，不对应真实业务单据。",
+			CreatedByName:  "制单人",
+			ApprovedByName: "审核人",
+			Salesperson:    &purchasing.PersonRef{ID: "1", Name: "销售员"},
+			Handler:        &purchasing.PersonRef{ID: "2", Name: "出库员"},
 			Partner:        &purchasing.PartnerRef{Name: partner.Name},
 			Warehouse:      &purchasing.WarehouseRef{Name: "主仓"},
 		},

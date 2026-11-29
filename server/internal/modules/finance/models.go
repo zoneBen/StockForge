@@ -151,6 +151,8 @@ type Payment struct {
 	AccountName     string
 	TargetAccountID int64
 	TargetName      string
+	SourceDocID     int64
+	SourceDocType   string
 	Amount          decimal.Decimal
 	DocDate         time.Time
 	Status          string
@@ -281,6 +283,8 @@ type PaymentSummaryDTO struct {
 	Partner       *FinancePartnerRef `json:"partner"`
 	Account       *FinanceAccountRef `json:"account"`
 	TargetAccount *FinanceAccountRef `json:"target_account"`
+	SourceDocID   *string            `json:"source_doc_id,omitempty"`
+	SourceDocType string             `json:"source_doc_type,omitempty"`
 	Amount        string             `json:"amount"`
 	DocDate       string             `json:"doc_date"`
 	Status        string             `json:"status"`

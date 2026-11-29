@@ -65,8 +65,17 @@ func (s *Service) GetProductionDocument(ctx context.Context, tenantID int64, cap
 			TotalAmount:       dec.FormatAmount(header.TotalAmount),
 			DiscountAmount:    dec.FormatAmount(decimal.Zero), TaxAmount: dec.FormatAmount(decimal.Zero),
 			DebtAmount: dec.FormatAmount(decimal.Zero), Remark: header.Remark,
+			CreatedBy:      idString(header.CreatedBy),
+			CreatedByName:  header.CreatedByName,
+			ApprovedByName: header.ApprovedByName,
+			Salesperson:    header.Salesperson,
+			Handler:        header.Handler,
 		},
 		Lines: make([]purchasing.LineDTO, 0, len(lines)),
+	}
+	if header.ApprovedBy != nil {
+		approvedBy := idString(*header.ApprovedBy)
+		dto.ApprovedBy = &approvedBy
 	}
 	if header.WarehouseID > 0 {
 		dto.Warehouse = &purchasing.WarehouseRef{ID: idString(header.WarehouseID), Name: header.WarehouseName}
@@ -114,6 +123,10 @@ func (s *Service) ListProductionDocuments(ctx context.Context, tenantID int64, c
 			DebtAmount:        dec.FormatAmount(decimal.Zero),
 			Remark:            row.Remark,
 			CreatedBy:         idString(row.CreatedBy),
+			CreatedByName:     row.CreatedByName,
+			ApprovedByName:    row.ApprovedByName,
+			Salesperson:       row.Salesperson,
+			Handler:           row.Handler,
 			UpdatedAt:         timeString(row.UpdatedAt),
 		}
 		if row.WarehouseID > 0 {

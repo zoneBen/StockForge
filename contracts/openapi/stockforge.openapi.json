@@ -2598,12 +2598,20 @@
       "DocumentBody": {
         "additionalProperties": false,
         "properties": {
+          "account_id": {
+            "description": "Finance account id used to settle a retail document; omit to let the server pick a default",
+            "type": "string"
+          },
           "doc_date": {
             "description": "YYYY-MM-DD",
             "type": "string"
           },
           "doc_type": {
             "description": "PURCHASE_RECEIPT / SALES_ORDER / ...",
+            "type": "string"
+          },
+          "handler_id": {
+            "description": "Optional user id; defaults to the current user for outbound documents",
             "type": "string"
           },
           "lines": {
@@ -2623,6 +2631,10 @@
             "type": "string"
           },
           "remark": {
+            "type": "string"
+          },
+          "salesperson_id": {
+            "description": "Optional user id; defaults to the current user for sales documents",
             "type": "string"
           },
           "source_doc_id": {
@@ -2647,6 +2659,12 @@
       "DocumentDTO": {
         "additionalProperties": false,
         "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "account_name": {
+            "type": "string"
+          },
           "approved_at": {
             "type": [
               "string",
@@ -2659,7 +2677,16 @@
               "null"
             ]
           },
+          "approved_by_name": {
+            "type": "string"
+          },
+          "can_unapprove": {
+            "type": "boolean"
+          },
           "created_by": {
+            "type": "string"
+          },
+          "created_by_name": {
             "type": "string"
           },
           "debt_amount": {
@@ -2679,6 +2706,9 @@
           },
           "fulfillment_status": {
             "type": "string"
+          },
+          "handler": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "id": {
             "type": "string"
@@ -2704,6 +2734,9 @@
           "remark": {
             "type": "string"
           },
+          "salesperson": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
           "source_doc_id": {
             "type": "string"
           },
@@ -2720,6 +2753,9 @@
             "type": "string"
           },
           "total_qty": {
+            "type": "string"
+          },
+          "unapprove_blocked_reason": {
             "type": "string"
           },
           "updated_at": {
@@ -2763,6 +2799,11 @@
           "debt_amount",
           "remark",
           "created_by",
+          "created_by_name",
+          "approved_by_name",
+          "salesperson",
+          "handler",
+          "can_unapprove",
           "updated_at"
         ],
         "type": "object"
@@ -2812,7 +2853,22 @@
       "DocumentSummaryDTO": {
         "additionalProperties": false,
         "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "account_name": {
+            "type": "string"
+          },
+          "approved_by_name": {
+            "type": "string"
+          },
+          "can_unapprove": {
+            "type": "boolean"
+          },
           "created_by": {
+            "type": "string"
+          },
+          "created_by_name": {
             "type": "string"
           },
           "debt_amount": {
@@ -2833,6 +2889,9 @@
           "fulfillment_status": {
             "type": "string"
           },
+          "handler": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
           "id": {
             "type": "string"
           },
@@ -2847,6 +2906,9 @@
           },
           "remark": {
             "type": "string"
+          },
+          "salesperson": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "source_doc_id": {
             "type": "string"
@@ -2864,6 +2926,9 @@
             "type": "string"
           },
           "total_qty": {
+            "type": "string"
+          },
+          "unapprove_blocked_reason": {
             "type": "string"
           },
           "updated_at": {
@@ -2895,6 +2960,11 @@
           "debt_amount",
           "remark",
           "created_by",
+          "created_by_name",
+          "approved_by_name",
+          "salesperson",
+          "handler",
+          "can_unapprove",
           "updated_at"
         ],
         "type": "object"
@@ -4091,6 +4161,28 @@
         ],
         "type": "object"
       },
+      "EnvelopeListUserOptionDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/UserOptionDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "EnvelopeListWarehouseDTO": {
         "additionalProperties": false,
         "properties": {
@@ -4511,6 +4603,22 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/TodosDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeTraceDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TraceDTO"
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
@@ -6475,6 +6583,12 @@
           "remark": {
             "type": "string"
           },
+          "source_doc_id": {
+            "type": "string"
+          },
+          "source_doc_type": {
+            "type": "string"
+          },
           "status": {
             "type": "string"
           },
@@ -6584,6 +6698,12 @@
           "remark": {
             "type": "string"
           },
+          "source_doc_id": {
+            "type": "string"
+          },
+          "source_doc_type": {
+            "type": "string"
+          },
           "status": {
             "type": "string"
           },
@@ -6658,6 +6778,22 @@
           "name",
           "type",
           "sort_no"
+        ],
+        "type": "object"
+      },
+      "PersonRef": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
         ],
         "type": "object"
       },
@@ -7057,12 +7193,38 @@
               "array",
               "null"
             ]
+          },
+          "stock_by_warehouse": {
+            "items": {
+              "$ref": "#/components/schemas/ProductStockDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "stock_scope_limited": {
+            "type": "boolean"
+          },
+          "stock_total": {
+            "type": "string"
+          },
+          "stock_unit": {
+            "type": "string"
+          },
+          "stock_visible": {
+            "type": "boolean"
           }
         },
         "required": [
           "product",
           "components",
           "recent_sales",
+          "stock_by_warehouse",
+          "stock_total",
+          "stock_unit",
+          "stock_visible",
+          "stock_scope_limited",
           "media_count",
           "attachment_count"
         ],
@@ -7125,6 +7287,26 @@
           "unit",
           "unit_price",
           "amount"
+        ],
+        "type": "object"
+      },
+      "ProductStockDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "quantity": {
+            "type": "string"
+          },
+          "warehouse_id": {
+            "type": "string"
+          },
+          "warehouse_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "warehouse_id",
+          "warehouse_name",
+          "quantity"
         ],
         "type": "object"
       },
@@ -8554,6 +8736,255 @@
         ],
         "type": "object"
       },
+      "TraceConsumedByDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "document": {
+            "$ref": "#/components/schemas/TraceDocRefDTO"
+          },
+          "line_id": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "line_id",
+          "quantity",
+          "date"
+        ],
+        "type": "object"
+      },
+      "TraceDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/TraceDocumentDTO"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/TraceLineDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "node_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "document",
+          "lines",
+          "truncated",
+          "node_count"
+        ],
+        "type": "object"
+      },
+      "TraceDocRefDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "doc_date": {
+            "type": "string"
+          },
+          "doc_no": {
+            "type": "string"
+          },
+          "doc_type": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "doc_no",
+          "doc_type",
+          "doc_date"
+        ],
+        "type": "object"
+      },
+      "TraceDocumentDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "direction": {
+            "type": "string"
+          },
+          "doc_date": {
+            "type": "string"
+          },
+          "doc_no": {
+            "type": "string"
+          },
+          "doc_type": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "warehouse_id": {
+            "type": "string"
+          },
+          "warehouse_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "doc_no",
+          "doc_type",
+          "doc_date",
+          "status",
+          "warehouse_id",
+          "warehouse_name",
+          "direction"
+        ],
+        "type": "object"
+      },
+      "TraceLineDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_no": {
+            "type": "string"
+          },
+          "consumed_by": {
+            "items": {
+              "$ref": "#/components/schemas/TraceConsumedByDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "direction": {
+            "type": "string"
+          },
+          "has_source_data": {
+            "type": "boolean"
+          },
+          "line_id": {
+            "type": "string"
+          },
+          "line_no": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "no_source_reason": {
+            "type": "string"
+          },
+          "product_code": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": "string"
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "sku_id": {
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/TraceSourceDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "unit_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "line_id",
+          "line_no",
+          "product_id",
+          "product_code",
+          "product_name",
+          "sku_id",
+          "unit_name",
+          "quantity",
+          "batch_no",
+          "direction",
+          "has_source_data",
+          "no_source_reason",
+          "sources",
+          "consumed_by"
+        ],
+        "type": "object"
+      },
+      "TraceSourceDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "batch_no": {
+            "type": "string"
+          },
+          "depth": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "document": {
+            "$ref": "#/components/schemas/TraceDocRefDTO"
+          },
+          "line_id": {
+            "type": "string"
+          },
+          "lot_id": {
+            "type": "string"
+          },
+          "origin_type": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "unit_cost": {
+            "type": "string"
+          },
+          "upstream": {
+            "items": {
+              "$ref": "#/components/schemas/TraceSourceDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "lot_id",
+          "quantity",
+          "batch_no",
+          "origin_type",
+          "upstream",
+          "depth"
+        ],
+        "type": "object"
+      },
       "TrendPoint": {
         "additionalProperties": false,
         "properties": {
@@ -8897,6 +9328,22 @@
           "roles",
           "last_login_at",
           "created_at"
+        ],
+        "type": "object"
+      },
+      "UserOptionDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "display_name"
         ],
         "type": "object"
       },
@@ -12860,6 +13307,72 @@
         ]
       }
     },
+    "/api/v1/inventory/documents/{id}/trace": {
+      "get": {
+        "operationId": "inventory.document.trace",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Upstream depth 1-5 (default 3)",
+            "explode": false,
+            "in": "query",
+            "name": "depth",
+            "schema": {
+              "description": "Upstream depth 1-5 (default 3)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Maximum returned nodes 1-500 (default 200)",
+            "explode": false,
+            "in": "query",
+            "name": "max_nodes",
+            "schema": {
+              "description": "Maximum returned nodes 1-500 (default 200)",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeTraceDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Trace inventory sources and consumers of a document",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
     "/api/v1/inventory/ledger": {
       "get": {
         "operationId": "inventory.ledger.list",
@@ -12905,6 +13418,16 @@
             "in": "query",
             "name": "doc_type",
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "1 inbound only, -1 outbound only",
+            "explode": false,
+            "in": "query",
+            "name": "direction",
+            "schema": {
+              "description": "1 inbound only, -1 outbound only",
               "type": "string"
             }
           },
@@ -17107,6 +17630,72 @@
         "summary": "Update a unit of measure",
         "tags": [
           "masterdata"
+        ]
+      }
+    },
+    "/api/v1/user-options": {
+      "get": {
+        "operationId": "users.options",
+        "parameters": [
+          {
+            "description": "Filter by display name",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Filter by display name",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Defaults to 50, capped at 500",
+            "explode": false,
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "description": "Defaults to 50, capped at 500",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeListUserOptionDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Enabled tenant users for people pickers (login required)",
+        "tags": [
+          "users"
         ]
       }
     },

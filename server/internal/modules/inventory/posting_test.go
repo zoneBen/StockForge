@@ -131,31 +131,84 @@ func TestAdjustmentDifference(t *testing.T) {
 	}
 }
 
-func TestReversalInputsGroupMixedDirections(t *testing.T) {
-	entries := []ledgerEntry{
-		{lineID: 1, productID: 10, skuID: 20, warehouseID: 100, batchNo: "", direction: -1,
-			quantity: d("-3"), unitCost: d("10"), bizType: "TRANSFER"},
-		{lineID: 1, productID: 10, skuID: 20, warehouseID: 200, batchNo: "", direction: 1,
-			quantity: d("3"), unitCost: d("10"), bizType: "TRANSFER"},
-		{lineID: 2, productID: 11, skuID: 21, warehouseID: 100, batchNo: "", direction: -1,
-			quantity: d("-1.5"), unitCost: d("4"), bizType: "TRANSFER"},
+func TestPlanLotAllocationFIFO(t *testing.T) {
+	lots := []lotCandidate{
+		{ID: 1, Remaining: d("5"), UnitCost: d("4")},
+		{ID: 2, Remaining: d("5"), UnitCost: d("6")},
 	}
-	inputs := reversalInputs(1, 99, 500, entries)
-	if len(inputs) != 2 {
-		t.Fatalf("inputs = %d, want 2", len(inputs))
+	allocs, err := planLotAllocation(lots, d("7"))
+	if err != nil {
+		t.Fatalf("plan: %v", err)
 	}
-	if inputs[0].Direction != 1 || inputs[1].Direction != -1 {
-		t.Fatalf("directions = %d,%d, want 1,-1", inputs[0].Direction, inputs[1].Direction)
+	if len(allocs) != 2 {
+		t.Fatalf("allocations = %d, want 2", len(allocs))
 	}
-	if len(inputs[0].Lines) != 2 {
-		t.Fatalf("inbound reversal lines = %d, want 2", len(inputs[0].Lines))
+	if allocs[0].LotID != 1 || !allocs[0].Quantity.Equal(d("5")) {
+		t.Fatalf("first allocation = %#v", allocs[0])
 	}
-	if len(inputs[1].Lines) != 1 || !inputs[1].Lines[0].BaseQuantity.Equal(d("3")) {
-		t.Fatalf("outbound reversal = %#v", inputs[1].Lines)
+	if allocs[1].LotID != 2 || !allocs[1].Quantity.Equal(d("2")) {
+		t.Fatalf("second allocation = %#v", allocs[1])
 	}
-	for _, in := range inputs {
-		if in.PostingID != 99 || in.TenantID != 1 || in.Document.ID != 500 || in.BizType != "TRANSFER" {
-			t.Fatalf("input metadata = %#v", in)
-		}
+}
+
+func TestPlanLotAllocationInsufficient(t *testing.T) {
+	lots := []lotCandidate{{ID: 1, Remaining: d("2")}}
+	if _, err := planLotAllocation(lots, d("2.000001")); !errors.Is(err, ErrInsufficientStock) {
+		t.Fatalf("err = %v, want ErrInsufficientStock", err)
+	}
+}
+
+func TestPlanLotAllocationReversalRequiresRemaining(t *testing.T) {
+	// Reversing an inbound consumes exactly the lots that inbound created; the
+	// planner here is the same one used by the reversal path.
+	lots := []lotCandidate{{ID: 1, Remaining: d("2")}, {ID: 2, Remaining: d("1")}}
+	allocs, err := planLotAllocation(lots, d("3"))
+	if err != nil || len(allocs) != 2 {
+		t.Fatalf("allocs = %#v err = %v", allocs, err)
+	}
+	if _, err := planLotAllocation(lots, d("3.000001")); !errors.Is(err, ErrInsufficientStock) {
+		t.Fatalf("over-reversal err = %v, want ErrInsufficientStock", err)
+	}
+}
+
+func TestFilterLotCandidatesBatchAndSource(t *testing.T) {
+	all := []lotCandidate{
+		{ID: 1, BatchNo: "B1", InDocumentID: 100, InDocumentLineID: 10, Remaining: d("1")},
+		{ID: 2, BatchNo: "B2", InDocumentID: 100, InDocumentLineID: 10, Remaining: d("1")},
+		{ID: 3, BatchNo: "B1", InDocumentID: 200, InDocumentLineID: 20, Remaining: d("1")},
+	}
+	batchAndSource := filterLotCandidates(all, "B1", 100, 10)
+	if len(batchAndSource) != 1 || batchAndSource[0].ID != 1 {
+		t.Fatalf("batch+source = %#v", batchAndSource)
+	}
+	batchOnly := filterLotCandidates(all, "B1", 0, 0)
+	if len(batchOnly) != 2 {
+		t.Fatalf("batch only = %#v", batchOnly)
+	}
+	sourceOnly := filterLotCandidates(all, "", 200, 0)
+	if len(sourceOnly) != 1 || sourceOnly[0].ID != 3 {
+		t.Fatalf("source only = %#v", sourceOnly)
+	}
+	if unrestricted := filterLotCandidates(all, "", 0, 0); len(unrestricted) != 3 {
+		t.Fatalf("unrestricted = %#v", unrestricted)
+	}
+}
+
+func TestAllocationAmountsLastRowAbsorbsRounding(t *testing.T) {
+	allocs := []lotAllocation{{Quantity: d("1")}, {Quantity: d("2")}}
+	amounts := allocationAmounts(allocs, d("0.333333"), d("1.0000"))
+	if !amounts[0].Equal(d("0.3333")) {
+		t.Fatalf("first amount = %s, want 0.3333", amounts[0])
+	}
+	sum := amounts[0].Add(amounts[1])
+	if !sum.Equal(d("1.0000")) {
+		t.Fatalf("sum = %s, want 1.0000", sum)
+	}
+}
+
+func TestSourceAmountUsesLotCost(t *testing.T) {
+	a := lotAllocation{Quantity: d("3"), UnitCost: d("2.5")}
+	if got := sourceAmount(a); !got.Equal(d("7.5")) {
+		t.Fatalf("source amount = %s, want 7.5", got)
 	}
 }

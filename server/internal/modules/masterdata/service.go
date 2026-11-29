@@ -291,9 +291,23 @@ func (s *Service) ProductDetail(ctx context.Context, tenantID int64, caps *authx
 		return nil, err
 	}
 	detail := &ProductDetailDTO{
-		Product:     *product,
-		Components:  make([]ProductComponentDTO, 0),
-		RecentSales: make([]ProductRecentSaleDTO, 0),
+		Product:          *product,
+		Components:       make([]ProductComponentDTO, 0),
+		RecentSales:      make([]ProductRecentSaleDTO, 0),
+		StockByWarehouse: make([]ProductStockDTO, 0),
+		StockTotal:       "0",
+		StockUnit:        product.BaseUnitName,
+	}
+	if caps != nil && caps.Has("inventory.stock.view") {
+		warehouseIDs, restricted := scope.WarehouseIDs(caps, "inventory.stock")
+		stock, total, err := s.store.ProductStockByWarehouse(ctx, tenantID, id, warehouseIDs, restricted)
+		if err != nil {
+			return nil, internal(err)
+		}
+		detail.StockByWarehouse = stock
+		detail.StockTotal = total
+		detail.StockVisible = true
+		detail.StockScopeLimited = restricted
 	}
 	if caps.Has("manufacturing.bom.view") {
 		components, err := s.store.ProductComponents(ctx, tenantID, id)

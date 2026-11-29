@@ -74,6 +74,21 @@ const (
 	ActionVoid      = "VOID"
 )
 
+// Reasons an approved document cannot be unapproved, in priority order:
+// DOWNSTREAM > INVENTORY > HISTORICAL > FINANCE.
+const (
+	UnapproveBlockedDownstream = "DOWNSTREAM"
+	// UnapproveBlockedInventory means an inbound lot of the document was
+	// (partially) consumed by a later outbound posting, so the inbound cannot
+	// be reversed before that outbound is.
+	UnapproveBlockedInventory = "INVENTORY"
+	// UnapproveBlockedHistorical means the document has pre-lot ledger rows
+	// that cannot be attributed to lots, so inventory reversal refuses to
+	// guess.
+	UnapproveBlockedHistorical = "HISTORICAL"
+	UnapproveBlockedFinance    = "FINANCE"
+)
+
 // Document is the persisted header domain entity.
 type Document struct {
 	ID                int64
@@ -98,10 +113,20 @@ type Document struct {
 	PaymentMethod     string
 	Remark            string
 	CreatedBy         int64
+	CreatedByName     string
 	ApprovedBy        *int64
+	ApprovedByName    string
 	ApprovedAt        *time.Time
-	Version           int
-	UpdatedAt         time.Time
+	SalespersonID     *int64
+	SalespersonName   string
+	HandlerID         *int64
+	HandlerName       string
+	// AccountID is the finance account a retail document settles into. It is
+	// zero when unspecified; finance resolves a default at approval.
+	AccountID   int64
+	AccountName string
+	Version     int
+	UpdatedAt   time.Time
 }
 
 // Line is the persisted document line with joined display fields.
@@ -170,6 +195,13 @@ type DocumentInput struct {
 	PaymentMethod string
 	Remark        string
 	Version       int
+	// AccountID selects the retail settlement account (0 = let finance pick a
+	// default). It is only meaningful for retail documents.
+	AccountID int64
+	// SalespersonID and HandlerID are optional. nil on create means "default
+	// to the actor for this doc type"; nil on update means "keep existing".
+	SalespersonID *int64
+	HandlerID     *int64
 	Lines         []LineInput
 }
 
@@ -191,6 +223,13 @@ type PartnerRef struct {
 }
 
 type WarehouseRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// PersonRef is a display reference to a sys_user (creator, approver,
+// salesperson or handler).
+type PersonRef struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 }
@@ -245,7 +284,19 @@ type DocumentSummaryDTO struct {
 	PaymentMethod     string        `json:"payment_method,omitempty"`
 	Remark            string        `json:"remark"`
 	CreatedBy         string        `json:"created_by"`
-	UpdatedAt         string        `json:"updated_at"`
+	CreatedByName     string        `json:"created_by_name"`
+	ApprovedByName    string        `json:"approved_by_name"`
+	Salesperson       *PersonRef    `json:"salesperson"`
+	Handler           *PersonRef    `json:"handler"`
+	AccountID         *string       `json:"account_id,omitempty"`
+	AccountName       string        `json:"account_name,omitempty"`
+	CanUnapprove      bool          `json:"can_unapprove"`
+	// UnapproveBlockedReason is DOWNSTREAM, INVENTORY, HISTORICAL or FINANCE
+	// when an APPROVED document cannot be unapproved. Empty when it can be, or
+	// when it is not approved. Priority: DOWNSTREAM > INVENTORY > HISTORICAL >
+	// FINANCE.
+	UnapproveBlockedReason string `json:"unapprove_blocked_reason,omitempty"`
+	UpdatedAt              string `json:"updated_at"`
 }
 
 // DocumentDTO is the full detail/action payload.
@@ -255,6 +306,11 @@ type DocumentDTO struct {
 	ApprovedAt *string   `json:"approved_at"`
 	Lines      []LineDTO `json:"lines"`
 	Warnings   []string  `json:"warnings,omitempty"`
+}
+
+// UserDirectory is the identity port used to validate salesperson/handler ids.
+type UserDirectory interface {
+	ActiveUser(ctx context.Context, tenantID, userID int64) (bool, error)
 }
 
 // Catalog is the master-data port used to validate and resolve references.

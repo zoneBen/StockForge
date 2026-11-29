@@ -11,6 +11,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"stockforge/server/internal/core/dec"
+	"stockforge/server/internal/modules/purchasing"
 )
 
 /* ------------------------------------------------------------------ */
@@ -754,17 +755,23 @@ type ProductionDocument struct {
 // InsertProductionDocument writes biz_document + lines and assigns line ids.
 func (s *Store) InsertProductionDocument(ctx context.Context, tx *sql.Tx, doc *ProductionDocument) error {
 	doc.ID = s.nextID()
+	// Issue documents record the operator as the outbound handler; returns and
+	// receipts leave the optional people fields empty.
+	var handlerID any
+	if doc.DocType == DocTypeProductionIssue {
+		handlerID = doc.CreatedBy
+	}
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO biz_document
 		    (id, tenant_id, doc_type, doc_no, doc_date, partner_id, warehouse_id, status,
 		     fulfillment_status, source_doc_id, source_doc_no, total_qty, total_amount,
-		     remark, created_by, approved_by, approved_at, version)
-		VALUES (?, ?, ?, ?, ?, ?, ?, 'APPROVED', 'NONE', ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+		     remark, created_by, approved_by, approved_at, handler_id, version)
+		VALUES (?, ?, ?, ?, ?, ?, ?, 'APPROVED', 'NONE', ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
 		doc.ID, doc.TenantID, doc.DocType, doc.DocNo, doc.DocDate.Format("2006-01-02"),
 		nullableID(doc.PartnerID), nullableID(doc.WarehouseID), nullableID(doc.WorkOrderID),
 		nullString(doc.WorkOrderNo), dec.FormatQty(doc.TotalQty),
 		dec.FormatAmount(doc.TotalAmount), nullString(doc.Remark), doc.CreatedBy,
-		nullableID(doc.CreatedBy), s.now.Now()); err != nil {
+		nullableID(doc.CreatedBy), s.now.Now(), handlerID); err != nil {
 		return fmt.Errorf("insert production document: %w", err)
 	}
 	for i := range doc.Lines {
@@ -915,19 +922,25 @@ func timeValue(t *time.Time) any {
 // ProductionDocHeader is the joined header data for printing a production
 // document (PRODUCTION_ISSUE/RETURN/RECEIPT).
 type ProductionDocHeader struct {
-	ID            int64
-	DocType       string
-	DocNo         string
-	DocDate       time.Time
-	Status        string
-	WarehouseID   int64
-	WarehouseName string
-	PartnerID     int64
-	PartnerName   string
-	SourceDocNo   string
-	TotalQty      decimal.Decimal
-	TotalAmount   decimal.Decimal
-	Remark        string
+	ID             int64
+	DocType        string
+	DocNo          string
+	DocDate        time.Time
+	Status         string
+	WarehouseID    int64
+	WarehouseName  string
+	PartnerID      int64
+	PartnerName    string
+	SourceDocNo    string
+	TotalQty       decimal.Decimal
+	TotalAmount    decimal.Decimal
+	Remark         string
+	CreatedBy      int64
+	CreatedByName  string
+	ApprovedBy     *int64
+	ApprovedByName string
+	Salesperson    *purchasing.PersonRef
+	Handler        *purchasing.PersonRef
 }
 
 // ProductionDocLine is one joined production document line.
@@ -961,18 +974,37 @@ func (s *Store) GetProductionDocument(ctx context.Context, tenantID, id int64) (
 		sourceDocNo           sql.NullString
 		totalQty, totalAmount string
 		remark                sql.NullString
+		createdByName         sql.NullString
+		approvedBy            sql.NullInt64
+		approvedByName        sql.NullString
+		salespersonID         sql.NullInt64
+		salespersonName       sql.NullString
+		handlerID             sql.NullInt64
+		handlerName           sql.NullString
 	)
 	err := s.db.QueryRowContext(ctx, `
 		SELECT d.id, d.doc_type, d.doc_no, d.doc_date, d.status,
 		       d.warehouse_id, w.name, d.partner_id, p.name, d.source_doc_no,
-		       d.total_qty, d.total_amount, d.remark
+		       d.total_qty, d.total_amount, d.remark,
+		       d.created_by, COALESCE(cu.display_name, ''),
+		       d.approved_by, COALESCE(au.display_name, ''),
+		       d.salesperson_id, COALESCE(su.display_name, ''),
+		       d.handler_id, COALESCE(hu.display_name, '')
 		FROM biz_document d
 		LEFT JOIN md_warehouse w ON w.id = d.warehouse_id AND w.tenant_id = d.tenant_id
 		LEFT JOIN md_partner p ON p.id = d.partner_id AND p.tenant_id = d.tenant_id
+		LEFT JOIN sys_user cu ON cu.tenant_id = d.tenant_id AND cu.id = d.created_by
+		LEFT JOIN sys_user au ON au.tenant_id = d.tenant_id AND au.id = d.approved_by
+		LEFT JOIN sys_user su ON su.tenant_id = d.tenant_id AND su.id = d.salesperson_id
+		LEFT JOIN sys_user hu ON hu.tenant_id = d.tenant_id AND hu.id = d.handler_id
 		WHERE d.tenant_id = ? AND d.id = ? AND d.deleted_at IS NULL`,
 		tenantID, id).Scan(&header.ID, &header.DocType, &header.DocNo, &docDate, &header.Status,
 		&warehouseID, &warehouseName, &partnerID, &partnerName, &sourceDocNo,
-		&totalQty, &totalAmount, &remark)
+		&totalQty, &totalAmount, &remark,
+		&header.CreatedBy, &createdByName,
+		&approvedBy, &approvedByName,
+		&salespersonID, &salespersonName,
+		&handlerID, &handlerName)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil, nil
 	}
@@ -986,6 +1018,14 @@ func (s *Store) GetProductionDocument(ctx context.Context, tenantID, id int64) (
 	header.PartnerName = partnerName.String
 	header.SourceDocNo = sourceDocNo.String
 	header.Remark = remark.String
+	header.CreatedByName = createdByName.String
+	if approvedBy.Valid {
+		v := approvedBy.Int64
+		header.ApprovedBy = &v
+	}
+	header.ApprovedByName = approvedByName.String
+	header.Salesperson = personRef(salespersonID, salespersonName)
+	header.Handler = personRef(handlerID, handlerName)
 	if header.TotalQty, err = dec.FromDB(totalQty); err != nil {
 		return nil, nil, err
 	}
@@ -1046,22 +1086,25 @@ type ProductionDocFilter struct {
 
 // ProductionDocSummaryRow is one production document list row.
 type ProductionDocSummaryRow struct {
-	ID            int64
-	DocType       string
-	DocNo         string
-	DocDate       time.Time
-	Status        string
-	WarehouseID   int64
-	WarehouseName string
-	PartnerID     int64
-	PartnerName   string
-	TotalQty      decimal.Decimal
-	TotalAmount   decimal.Decimal
-	SourceDocNo   string
-	Remark        string
-	CreatedBy     int64
-	CreatedByName string
-	UpdatedAt     time.Time
+	ID             int64
+	DocType        string
+	DocNo          string
+	DocDate        time.Time
+	Status         string
+	WarehouseID    int64
+	WarehouseName  string
+	PartnerID      int64
+	PartnerName    string
+	TotalQty       decimal.Decimal
+	TotalAmount    decimal.Decimal
+	SourceDocNo    string
+	Remark         string
+	CreatedBy      int64
+	CreatedByName  string
+	ApprovedByName string
+	Salesperson    *purchasing.PersonRef
+	Handler        *purchasing.PersonRef
+	UpdatedAt      time.Time
 }
 
 // ListProductionDocumentPage lists production documents with warehouse scope.
@@ -1123,11 +1166,17 @@ func (s *Store) ListProductionDocumentPage(ctx context.Context, tenantID int64, 
 		       COALESCE(d.partner_id, 0), COALESCE(p.name, ''),
 		       d.total_qty, d.total_amount, COALESCE(d.source_doc_no, ''),
 		       COALESCE(d.remark, ''), d.created_by, COALESCE(u.display_name, ''),
+		       COALESCE(au.display_name, ''),
+		       d.salesperson_id, COALESCE(su.display_name, ''),
+		       d.handler_id, COALESCE(hu.display_name, ''),
 		       d.updated_at
 		FROM biz_document d
 		LEFT JOIN md_warehouse w ON w.id = d.warehouse_id AND w.tenant_id = d.tenant_id
 		LEFT JOIN md_partner p ON p.id = d.partner_id AND p.tenant_id = d.tenant_id
 		LEFT JOIN sys_user u ON u.id = d.created_by AND u.tenant_id = d.tenant_id
+		LEFT JOIN sys_user au ON au.id = d.approved_by AND au.tenant_id = d.tenant_id
+		LEFT JOIN sys_user su ON su.id = d.salesperson_id AND su.tenant_id = d.tenant_id
+		LEFT JOIN sys_user hu ON hu.id = d.handler_id AND hu.tenant_id = d.tenant_id
 		WHERE `+whereSQL+`
 		ORDER BY d.doc_date DESC, d.id DESC
 		LIMIT ? OFFSET ?`, queryArgs...)
@@ -1140,13 +1189,21 @@ func (s *Store) ListProductionDocumentPage(ctx context.Context, tenantID int64, 
 		var (
 			row                   ProductionDocSummaryRow
 			totalQty, totalAmount string
+			salespersonID         sql.NullInt64
+			salespersonName       sql.NullString
+			handlerID             sql.NullInt64
+			handlerName           sql.NullString
 		)
 		if err := rows.Scan(&row.ID, &row.DocType, &row.DocNo, &row.DocDate, &row.Status,
 			&row.WarehouseID, &row.WarehouseName, &row.PartnerID, &row.PartnerName,
 			&totalQty, &totalAmount, &row.SourceDocNo, &row.Remark, &row.CreatedBy,
-			&row.CreatedByName, &row.UpdatedAt); err != nil {
+			&row.CreatedByName, &row.ApprovedByName,
+			&salespersonID, &salespersonName, &handlerID, &handlerName,
+			&row.UpdatedAt); err != nil {
 			return nil, 0, fmt.Errorf("scan production document: %w", err)
 		}
+		row.Salesperson = personRef(salespersonID, salespersonName)
+		row.Handler = personRef(handlerID, handlerName)
 		if row.TotalQty, err = dec.FromDB(totalQty); err != nil {
 			return nil, 0, err
 		}
@@ -1159,4 +1216,12 @@ func (s *Store) ListProductionDocumentPage(ctx context.Context, tenantID int64, 
 		return nil, 0, fmt.Errorf("production document rows: %w", err)
 	}
 	return out, total, nil
+}
+
+// personRef builds a display reference from nullable user columns.
+func personRef(id sql.NullInt64, name sql.NullString) *purchasing.PersonRef {
+	if !id.Valid || id.Int64 == 0 {
+		return nil
+	}
+	return &purchasing.PersonRef{ID: idString(id.Int64), Name: name.String}
 }

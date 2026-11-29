@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"stockforge/server/internal/core/audit"
 	"stockforge/server/internal/core/clock"
@@ -243,7 +244,7 @@ func businessModel(title string) TemplateModel {
 						Type:   BlockSignature,
 						Height: 45,
 						Left:   &SignatureSlot{Label: "客户签收：", Image: "partner.seal"},
-						Right:  &SignatureSlot{Label: "制单：{{user.display_name}}"},
+						Right:  &SignatureSlot{Label: "制单：{{document.created_by_name | default(\"-\")}}"},
 					},
 				},
 			},
@@ -356,6 +357,23 @@ func statementModel(title string) TemplateModel {
 // and clause sections and stamps the uploaded company seal on the last page.
 func contractModel(title string) TemplateModel {
 	m := businessModel(title)
+	// A contract shows the salesperson next to the source/clause metadata and
+	// signs off with the document creator.
+	for i := range m.Blocks {
+		if m.Blocks[i].Type != BlockBody {
+			continue
+		}
+		blocks := m.Blocks[i].Blocks
+		for j := range blocks {
+			if blocks[j].Type != BlockText || !strings.HasPrefix(blocks[j].Content, "源单号：") {
+				continue
+			}
+			salesperson := textBlock("销售员：{{document.salesperson_name | default(\"-\")}}", nil)
+			blocks = append(blocks[:j+1], append([]Block{salesperson}, blocks[j+1:]...)...)
+			break
+		}
+		m.Blocks[i].Blocks = blocks
+	}
 	m.Seal = &SealSpec{
 		Enabled: true,
 		Page:    "LAST",

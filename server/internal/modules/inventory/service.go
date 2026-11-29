@@ -11,7 +11,8 @@ import (
 
 // Service exposes inventory read queries.
 type Service struct {
-	store *Store
+	store          *Store
+	documentAccess DocumentAccess
 }
 
 // NewService builds the query service.

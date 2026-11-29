@@ -40,7 +40,10 @@ type documentBody struct {
 	WarehouseID   string             `json:"warehouse_id" required:"true"`
 	SourceDocID   string             `json:"source_doc_id,omitempty"`
 	PaymentMethod string             `json:"payment_method,omitempty" doc:"CASH / WECHAT / ALIPAY / BANK (retail documents only)"`
+	AccountID     string             `json:"account_id,omitempty" doc:"Finance account id used to settle a retail document; omit to let the server pick a default"`
 	Remark        string             `json:"remark,omitempty"`
+	SalespersonID string             `json:"salesperson_id,omitempty" doc:"Optional user id; defaults to the current user for sales documents"`
+	HandlerID     string             `json:"handler_id,omitempty" doc:"Optional user id; defaults to the current user for outbound documents"`
 	Version       int                `json:"version,omitempty" doc:"Required on update"`
 	Lines         []documentLineBody `json:"lines" required:"true"`
 }
@@ -412,6 +415,18 @@ func documentInput(body documentBody) (DocumentInput, error) {
 	if err != nil {
 		return DocumentInput{}, apperr.Validation("source_doc_id is invalid")
 	}
+	salespersonID, err := parseOptionalIDPtr(body.SalespersonID)
+	if err != nil {
+		return DocumentInput{}, apperr.Validation("salesperson_id is invalid")
+	}
+	handlerID, err := parseOptionalIDPtr(body.HandlerID)
+	if err != nil {
+		return DocumentInput{}, apperr.Validation("handler_id is invalid")
+	}
+	accountID, err := parseOptionalID(body.AccountID)
+	if err != nil {
+		return DocumentInput{}, apperr.Validation("account_id is invalid")
+	}
 	if len(body.Lines) == 0 {
 		return DocumentInput{}, apperr.Validation("lines must not be empty")
 	}
@@ -472,7 +487,10 @@ func documentInput(body documentBody) (DocumentInput, error) {
 		WarehouseID:   warehouseID,
 		SourceDocID:   sourceDocID,
 		PaymentMethod: strings.TrimSpace(body.PaymentMethod),
+		AccountID:     accountID,
 		Remark:        strings.TrimSpace(body.Remark),
+		SalespersonID: salespersonID,
+		HandlerID:     handlerID,
 		Version:       body.Version,
 		Lines:         lines,
 	}, nil
@@ -529,6 +547,18 @@ func parseOptionalID(raw string) (int64, error) {
 		return 0, nil
 	}
 	return parseID(raw)
+}
+
+// parseOptionalIDPtr distinguishes "not supplied" (nil) from a positive id.
+func parseOptionalIDPtr(raw string) (*int64, error) {
+	id, err := parseOptionalID(raw)
+	if err != nil {
+		return nil, err
+	}
+	if id == 0 {
+		return nil, nil
+	}
+	return &id, nil
 }
 
 func tenantFrom(ctx context.Context) (int64, error) {

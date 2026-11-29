@@ -229,7 +229,7 @@ func TestM2DocumentLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get order: %v", err)
 	}
-	if orderAfter1.FulfillmentStatus != FulfillmentPartial || orderAfter1.Lines[0].FulfilledQuantity != "4.000000" {
+	if orderAfter1.FulfillmentStatus != FulfillmentPartial || orderAfter1.Lines[0].FulfilledQuantity != "4" {
 		t.Fatalf("order fulfillment = %s line fulfilled = %s", orderAfter1.FulfillmentStatus, orderAfter1.Lines[0].FulfilledQuantity)
 	}
 	deliveryLedger := readLedger(t, ctx, db, delivery1ID)
@@ -263,7 +263,7 @@ func TestM2DocumentLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get order 2: %v", err)
 	}
-	if orderAfter2.FulfillmentStatus != FulfillmentComplete || orderAfter2.Lines[0].FulfilledQuantity != "10.000000" {
+	if orderAfter2.FulfillmentStatus != FulfillmentComplete || orderAfter2.Lines[0].FulfilledQuantity != "10" {
 		t.Fatalf("order complete = %s line fulfilled = %s", orderAfter2.FulfillmentStatus, orderAfter2.Lines[0].FulfilledQuantity)
 	}
 	// Unapproving the second delivery rolls back stock and order fulfillment;
@@ -277,7 +277,7 @@ func TestM2DocumentLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get order after unapprove: %v", err)
 	}
-	if orderAfterUnapprove.FulfillmentStatus != FulfillmentPartial || orderAfterUnapprove.Lines[0].FulfilledQuantity != "4.000000" {
+	if orderAfterUnapprove.FulfillmentStatus != FulfillmentPartial || orderAfterUnapprove.Lines[0].FulfilledQuantity != "4" {
 		t.Fatalf("order after unapprove = %s/%s", orderAfterUnapprove.FulfillmentStatus, orderAfterUnapprove.Lines[0].FulfilledQuantity)
 	}
 	delivery2 = approve(delivery2)
@@ -289,7 +289,7 @@ func TestM2DocumentLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get order after reapprove: %v", err)
 	}
-	if orderAfterReapprove.FulfillmentStatus != FulfillmentComplete || orderAfterReapprove.Lines[0].FulfilledQuantity != "10.000000" {
+	if orderAfterReapprove.FulfillmentStatus != FulfillmentComplete || orderAfterReapprove.Lines[0].FulfilledQuantity != "10" {
 		t.Fatalf("order after reapprove = %s/%s", orderAfterReapprove.FulfillmentStatus, orderAfterReapprove.Lines[0].FulfilledQuantity)
 	}
 
@@ -315,7 +315,7 @@ func TestM2DocumentLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get delivery: %v", err)
 	}
-	if deliveryAfter.Lines[0].ReturnedQuantity != "2.000000" {
+	if deliveryAfter.Lines[0].ReturnedQuantity != "2" {
 		t.Fatalf("delivery returned = %s", deliveryAfter.Lines[0].ReturnedQuantity)
 	}
 	if _, err := svc.Unapprove(ctx, 1, caps, actor, delivery1ID); err == nil {
@@ -356,7 +356,7 @@ func TestM2DocumentLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get receipt: %v", err)
 	}
-	if receiptAfter.Lines[0].ReturnedQuantity != "2.000000" {
+	if receiptAfter.Lines[0].ReturnedQuantity != "2" {
 		t.Fatalf("receipt returned = %s", receiptAfter.Lines[0].ReturnedQuantity)
 	}
 	if _, err := svc.Unapprove(ctx, 1, caps, actor, receiptID); err == nil {
@@ -453,7 +453,7 @@ func TestM2DocumentLifecycle(t *testing.T) {
 	if rows := readLedger(t, ctx, db, mustInt(t, entry.ID)); len(rows) != 0 {
 		t.Fatalf("stocktake entry wrote %d ledger rows", len(rows))
 	}
-	if entry.Lines[0].CountedQuantity == nil || *entry.Lines[0].CountedQuantity != "10.000000" {
+	if entry.Lines[0].CountedQuantity == nil || *entry.Lines[0].CountedQuantity != "10" {
 		t.Fatalf("stocktake counted = %#v", entry.Lines[0].CountedQuantity)
 	}
 	if _, err := svc.Create(ctx, 1, caps, actor, DocumentInput{

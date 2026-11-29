@@ -50,10 +50,21 @@ const documentSelect = `
 	       d.source_doc_id, COALESCE(d.source_doc_no, ''),
 	       d.total_qty, d.total_amount, d.discount_amount, d.tax_amount,
 	       d.paid_amount, d.debt_amount, d.custom_fields,
-	       d.remark, d.created_by, d.approved_by, d.approved_at, d.version, d.updated_at
+	       d.remark,
+	       d.created_by, COALESCE(cu.display_name, ''),
+	       d.approved_by, COALESCE(au.display_name, ''), d.approved_at,
+	       d.salesperson_id, COALESCE(su.display_name, ''),
+	       d.handler_id, COALESCE(hu.display_name, ''),
+	       d.fin_account_id, COALESCE(fa.name, ''),
+	       d.version, d.updated_at
 	FROM biz_document d
 	LEFT JOIN md_partner p ON p.tenant_id = d.tenant_id AND p.id = d.partner_id
-	LEFT JOIN md_warehouse w ON w.tenant_id = d.tenant_id AND w.id = d.warehouse_id`
+	LEFT JOIN md_warehouse w ON w.tenant_id = d.tenant_id AND w.id = d.warehouse_id
+	LEFT JOIN sys_user cu ON cu.tenant_id = d.tenant_id AND cu.id = d.created_by
+	LEFT JOIN sys_user au ON au.tenant_id = d.tenant_id AND au.id = d.approved_by
+	LEFT JOIN sys_user su ON su.tenant_id = d.tenant_id AND su.id = d.salesperson_id
+	LEFT JOIN sys_user hu ON hu.tenant_id = d.tenant_id AND hu.id = d.handler_id
+	LEFT JOIN fin_account fa ON fa.tenant_id = d.tenant_id AND fa.id = d.fin_account_id`
 
 // NextID returns a new application id.
 func (s *Store) NextID() int64 { return s.ids.Next() }
@@ -122,18 +133,176 @@ func (s *Store) ListDocuments(ctx context.Context, tenantID int64, warehouseIDs 
 	return out, total, rows.Err()
 }
 
-// HasDownstream reports whether any non-void document references sourceID.
-// Used to block unapprove/void of a source while dependent drafts/returns
-// still exist.
+// HasDownstream reports whether sourceID has a downstream document, a
+// manufacturing work order, consumed inbound lots or unattributable legacy
+// ledger rows. These are exactly the dependencies that make inventory reversal
+// fail, so unapprove/void enforcement matches can_unapprove. Finance
+// allocations are checked separately (ensureNoFinanceAllocations).
 func (s *Store) HasDownstream(ctx context.Context, q queryer, tenantID, sourceID int64) (bool, error) {
-	var count int
-	if err := q.QueryRowContext(ctx, `
-		SELECT COUNT(*) FROM biz_document
-		WHERE tenant_id = ? AND source_doc_id = ? AND status <> 'VOID' AND deleted_at IS NULL`,
-		tenantID, sourceID).Scan(&count); err != nil {
-		return false, fmt.Errorf("check downstream documents: %w", err)
+	blockers, err := s.documentUnapproveBlockers(ctx, q, tenantID, []int64{sourceID}, false)
+	if err != nil {
+		return false, err
 	}
-	return count > 0, nil
+	reason := blockers[sourceID]
+	return reason != "" && reason != UnapproveBlockedFinance, nil
+}
+
+// DocumentUnapproveBlockers returns the unapprove blocker of each requested
+// document id. Only ids with a blocker appear in the map. The result uses one
+// batched query per blocker category, so a list page never performs per-row
+// lookups.
+//
+// Inventory blockers only consider lots whose inbound posting cycle is still
+// active. A lot left behind by a reversed cycle (for example after
+// approve -> unapprove -> re-approve) is not a dependency of the current
+// reversal and must not hide the unapprove button.
+func (s *Store) DocumentUnapproveBlockers(ctx context.Context, tenantID int64, ids []int64) (map[int64]string, error) {
+	return s.documentUnapproveBlockers(ctx, s.db, tenantID, ids, true)
+}
+
+func (s *Store) documentUnapproveBlockers(ctx context.Context, q queryer, tenantID int64, ids []int64, includeFinance bool) (map[int64]string, error) {
+	unique := uniqueIDs(ids)
+	if len(unique) == 0 {
+		return map[int64]string{}, nil
+	}
+	placeholders := make([]string, len(unique))
+	for i := range unique {
+		placeholders[i] = "?"
+	}
+	in := strings.Join(placeholders, ",")
+	idsList := idsArgs(unique)
+
+	downstreamArgs := make([]any, 0, len(unique)*2+2)
+	downstreamArgs = append(downstreamArgs, tenantID)
+	downstreamArgs = append(downstreamArgs, idsList...)
+	downstreamArgs = append(downstreamArgs, tenantID)
+	downstreamArgs = append(downstreamArgs, idsList...)
+	downstream, err := queryIDSet(ctx, q, "downstream", `
+		SELECT DISTINCT source_doc_id FROM biz_document
+		WHERE tenant_id = ? AND source_doc_id IN (`+in+`)
+		  AND status <> 'VOID' AND deleted_at IS NULL
+		UNION
+		SELECT DISTINCT source_doc_id FROM mfg_work_order
+		WHERE tenant_id = ? AND source_doc_id IN (`+in+`) AND deleted_at IS NULL`,
+		downstreamArgs...)
+	if err != nil {
+		return nil, err
+	}
+
+	inventoryArgs := append([]any{tenantID}, idsList...)
+	inventory, err := queryIDSet(ctx, q, "inventory", `
+		SELECT DISTINCT lot.in_document_id
+		FROM inv_stock_lot lot
+		LEFT JOIN inv_stock_ledger l ON l.tenant_id = lot.tenant_id AND l.id = lot.in_ledger_id
+		LEFT JOIN inv_stock_posting p ON p.tenant_id = l.tenant_id AND p.id = l.posting_id
+		WHERE lot.tenant_id = ? AND lot.in_document_id IN (`+in+`)
+		  AND lot.remaining_qty < lot.received_qty
+		  AND (p.id IS NULL OR p.reversed_at IS NULL)`,
+		inventoryArgs...)
+	if err != nil {
+		return nil, err
+	}
+
+	historical, err := queryIDSet(ctx, q, "historical", `
+		SELECT DISTINCT l.document_id
+		FROM inv_stock_ledger l
+		LEFT JOIN inv_stock_lot lot ON lot.tenant_id = l.tenant_id AND lot.in_ledger_id = l.id
+		LEFT JOIN inv_stock_posting p ON p.tenant_id = l.tenant_id AND p.id = l.posting_id
+		WHERE l.tenant_id = ? AND l.document_id IN (`+in+`)
+		  AND l.direction = 1 AND lot.id IS NULL AND l.reversal_of_id IS NULL
+		  AND (
+		    (p.id IS NOT NULL AND p.reversed_at IS NULL)
+		    OR (p.id IS NULL AND NOT EXISTS (
+		        SELECT 1 FROM inv_stock_posting p2
+		        WHERE p2.tenant_id = l.tenant_id AND p2.document_id = l.document_id
+		          AND p2.reversed_at IS NULL))
+		  )`,
+		inventoryArgs...)
+	if err != nil {
+		return nil, err
+	}
+
+	finance := map[int64]bool{}
+	if includeFinance {
+		finance, err = queryIDSet(ctx, q, "finance", `
+			SELECT DISTINCT a.bill_id
+			FROM fin_payment_allocation a
+			JOIN fin_payment p ON p.tenant_id = a.tenant_id AND p.id = a.payment_id
+			WHERE a.tenant_id = ? AND a.bill_id IN (`+in+`)
+			  AND p.status = 'APPROVED' AND p.deleted_at IS NULL`,
+			inventoryArgs...)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return mergeUnapproveBlockers(downstream, inventory, historical, finance), nil
+}
+
+// queryIDSet runs a query returning a single id column and returns the ids as
+// a set, keeping the blocker SQL above free of repeated scan loops.
+func queryIDSet(ctx context.Context, q queryer, label, query string, args ...any) (map[int64]bool, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("check %s blockers: %w", label, err)
+	}
+	defer rows.Close()
+	out := make(map[int64]bool)
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan %s blocker: %w", label, err)
+		}
+		out[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// mergeUnapproveBlockers maps blocked ids to their reason using the priority
+// DOWNSTREAM > INVENTORY > HISTORICAL > FINANCE.
+func mergeUnapproveBlockers(downstream, inventory, historical, finance map[int64]bool) map[int64]string {
+	out := make(map[int64]string, len(downstream)+len(inventory)+len(historical)+len(finance))
+	for id := range finance {
+		out[id] = UnapproveBlockedFinance
+	}
+	for id := range historical {
+		out[id] = UnapproveBlockedHistorical
+	}
+	for id := range inventory {
+		out[id] = UnapproveBlockedInventory
+	}
+	for id := range downstream {
+		out[id] = UnapproveBlockedDownstream
+	}
+	return out
+}
+
+// uniqueIDs deduplicates and drops zero ids while preserving input order.
+func uniqueIDs(ids []int64) []int64 {
+	seen := make(map[int64]struct{}, len(ids))
+	out := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if id == 0 {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	return out
+}
+
+func idsArgs(ids []int64) []any {
+	out := make([]any, len(ids))
+	for i, id := range ids {
+		out[i] = id
+	}
+	return out
 }
 
 // HasActiveFinanceAllocations reports whether an approved receipt/payment is
@@ -174,7 +343,9 @@ func (s *Store) GetDocument(ctx context.Context, q queryer, tenantID, id int64, 
 	query := documentSelect + `
 		WHERE d.tenant_id = ? AND d.id = ? AND d.deleted_at IS NULL`
 	if lock {
-		query += " FOR UPDATE"
+		// Only lock the document row; the joined sys_user lookups must not be
+		// locked by a document transition.
+		query += " FOR UPDATE OF d"
 	}
 	doc, err := scanDocument(q.QueryRowContext(ctx, query, tenantID, id))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -371,15 +542,17 @@ func (s *Store) InsertDocument(ctx context.Context, tx *sql.Tx, doc *Document) e
 		    (id, tenant_id, doc_type, doc_no, doc_date, partner_id, warehouse_id,
 		     status, fulfillment_status, source_doc_id, source_doc_no,
 		     total_qty, total_amount, discount_amount, tax_amount, paid_amount, debt_amount,
-		     custom_fields, remark, created_by, version)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		     custom_fields, remark, created_by, salesperson_id, handler_id,
+		     fin_account_id, version)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		doc.ID, doc.TenantID, doc.DocType, doc.DocNo, doc.DocDate, nullableID(doc.PartnerID),
 		nullableID(doc.WarehouseID), doc.Status, fulfillment, nullableID(doc.SourceDocID),
 		nullString(doc.SourceDocNo), dec.FormatQty(doc.TotalQty),
 		dec.FormatAmount(doc.TotalAmount), dec.FormatAmount(doc.Discount),
 		dec.FormatAmount(doc.Tax), dec.FormatAmount(doc.PaidAmount),
 		dec.FormatAmount(doc.DebtAmount), customFieldsJSON(doc.PaymentMethod),
-		nullString(doc.Remark), doc.CreatedBy, doc.Version)
+		nullString(doc.Remark), doc.CreatedBy, nullableIDPtr(doc.SalespersonID),
+		nullableIDPtr(doc.HandlerID), nullableID(doc.AccountID), doc.Version)
 	if err != nil {
 		return fmt.Errorf("insert document: %w", err)
 	}
@@ -446,6 +619,7 @@ func (s *Store) UpdateContent(ctx context.Context, tx *sql.Tx, doc *Document, ex
 		    source_doc_id = ?, source_doc_no = ?, remark = ?,
 		    total_qty = ?, total_amount = ?, discount_amount = ?, tax_amount = ?,
 		    paid_amount = ?, debt_amount = ?, custom_fields = ?,
+		    salesperson_id = ?, handler_id = ?, fin_account_id = ?,
 		    fulfillment_status = ?, version = version + 1
 		WHERE tenant_id = ? AND id = ? AND version = ? AND status = 'DRAFT'`,
 		doc.DocDate, nullableID(doc.PartnerID), nullableID(doc.WarehouseID),
@@ -453,7 +627,8 @@ func (s *Store) UpdateContent(ctx context.Context, tx *sql.Tx, doc *Document, ex
 		dec.FormatQty(doc.TotalQty), dec.FormatAmount(doc.TotalAmount),
 		dec.FormatAmount(doc.Discount), dec.FormatAmount(doc.Tax),
 		dec.FormatAmount(doc.PaidAmount), dec.FormatAmount(doc.DebtAmount),
-		customFieldsJSON(doc.PaymentMethod), fulfillment,
+		customFieldsJSON(doc.PaymentMethod), nullableIDPtr(doc.SalespersonID),
+		nullableIDPtr(doc.HandlerID), nullableID(doc.AccountID), fulfillment,
 		doc.TenantID, doc.ID, expectedVersion)
 	if err != nil {
 		return fmt.Errorf("update document: %w", err)
@@ -536,6 +711,23 @@ func (s *Store) UpdateDocumentFulfillment(ctx context.Context, tx *sql.Tx, tenan
 		status, tenantID, id)
 	if err != nil {
 		return fmt.Errorf("update document fulfillment: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// UpdateRetailAccountTx persists the finance account resolved during retail
+// approval. It does not bump the document version because it is bookkeeping,
+// not a client-visible edit.
+func (s *Store) UpdateRetailAccountTx(ctx context.Context, tx *sql.Tx, tenantID, documentID, accountID int64) error {
+	res, err := tx.ExecContext(ctx, `
+		UPDATE biz_document SET fin_account_id = ?
+		WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL`,
+		nullableID(accountID), tenantID, documentID)
+	if err != nil {
+		return fmt.Errorf("update retail account: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
@@ -660,29 +852,39 @@ type queryer interface {
 
 func scanDocument(row interface{ Scan(dest ...any) error }) (Document, error) {
 	var (
-		doc         Document
-		partnerID   sql.NullInt64
-		partner     sql.NullString
-		warehouse   sql.NullInt64
-		warehouseN  sql.NullString
-		sourceID    sql.NullInt64
-		sourceNo    sql.NullString
-		totalQty    string
-		totalAmt    string
-		discount    string
-		tax         string
-		paid        string
-		debt        string
-		custom      []byte
-		remark      sql.NullString
-		approvedBy  sql.NullInt64
-		approvedAt  sql.NullTime
-		fulfillment sql.NullString
+		doc             Document
+		partnerID       sql.NullInt64
+		partner         sql.NullString
+		warehouse       sql.NullInt64
+		warehouseN      sql.NullString
+		sourceID        sql.NullInt64
+		sourceNo        sql.NullString
+		totalQty        string
+		totalAmt        string
+		discount        string
+		tax             string
+		paid            string
+		debt            string
+		custom          []byte
+		remark          sql.NullString
+		createdByName   sql.NullString
+		approvedBy      sql.NullInt64
+		approvedByName  sql.NullString
+		approvedAt      sql.NullTime
+		salespersonID   sql.NullInt64
+		salespersonName sql.NullString
+		handlerID       sql.NullInt64
+		handlerName     sql.NullString
+		accountID       sql.NullInt64
+		accountName     sql.NullString
+		fulfillment     sql.NullString
 	)
 	if err := row.Scan(&doc.ID, &doc.TenantID, &doc.DocType, &doc.DocNo, &doc.DocDate,
 		&partnerID, &partner, &warehouse, &warehouseN, &doc.Status, &fulfillment,
 		&sourceID, &sourceNo, &totalQty, &totalAmt, &discount, &tax, &paid, &debt, &custom,
-		&remark, &doc.CreatedBy, &approvedBy, &approvedAt, &doc.Version, &doc.UpdatedAt); err != nil {
+		&remark, &doc.CreatedBy, &createdByName, &approvedBy, &approvedByName, &approvedAt,
+		&salespersonID, &salespersonName, &handlerID, &handlerName,
+		&accountID, &accountName, &doc.Version, &doc.UpdatedAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Document{}, sql.ErrNoRows
 		}
@@ -725,14 +927,30 @@ func scanDocument(row interface{ Scan(dest ...any) error }) (Document, error) {
 		return Document{}, err
 	}
 	doc.PaymentMethod = paymentMethodFromCustomFields(custom)
+	doc.CreatedByName = createdByName.String
 	if approvedBy.Valid {
 		v := approvedBy.Int64
 		doc.ApprovedBy = &v
 	}
+	doc.ApprovedByName = approvedByName.String
 	if approvedAt.Valid {
 		t := approvedAt.Time.UTC()
 		doc.ApprovedAt = &t
 	}
+	if salespersonID.Valid {
+		v := salespersonID.Int64
+		doc.SalespersonID = &v
+	}
+	doc.SalespersonName = salespersonName.String
+	if handlerID.Valid {
+		v := handlerID.Int64
+		doc.HandlerID = &v
+	}
+	doc.HandlerName = handlerName.String
+	if accountID.Valid {
+		doc.AccountID = accountID.Int64
+	}
+	doc.AccountName = accountName.String
 	return doc, nil
 }
 
@@ -757,6 +975,13 @@ func nullableID(id int64) any {
 		return nil
 	}
 	return id
+}
+
+func nullableIDPtr(id *int64) any {
+	if id == nil || *id == 0 {
+		return nil
+	}
+	return *id
 }
 
 func nullString(v string) any {

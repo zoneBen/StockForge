@@ -57,6 +57,10 @@ var variableRegistry = map[string]variableDef{
 	"document.warehouse_name":      {Label: "仓库"},
 	"document.partner_name":        {Label: "往来单位"},
 	"document.approved_at":         {Label: "审核时间"},
+	"document.created_by_name":     {Label: "制单人"},
+	"document.approved_by_name":    {Label: "审核人"},
+	"document.salesperson_name":    {Label: "销售人员"},
+	"document.handler_name":        {Label: "出库人员"},
 
 	"page.current": {Label: "当前页"},
 	"page.total":   {Label: "总页数"},

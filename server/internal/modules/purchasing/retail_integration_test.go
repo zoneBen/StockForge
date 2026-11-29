@@ -258,7 +258,7 @@ func TestRetailLifecycleAndDailyClose(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get sale: %v", err)
 	}
-	if saleAfter.Lines[0].ReturnedQuantity != "1.000000" {
+	if saleAfter.Lines[0].ReturnedQuantity != "1" {
 		t.Fatalf("sale returned quantity = %s", saleAfter.Lines[0].ReturnedQuantity)
 	}
 
