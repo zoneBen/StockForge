@@ -57,6 +57,8 @@ type Template struct {
 	Status         string
 	CurrentVersion int
 	IsDefault      bool
+	TermsID        *int64
+	TermsName      string
 	CreatedBy      int64
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
@@ -95,6 +97,11 @@ type PrintLog struct {
 	ErrorMessage    string
 	IP              string
 	Device          string
+	FileName        string
+	FilePath        string
+	TriggerSource   string
+	SHA256          string
+	SizeBytes       int64
 	CreatedAt       time.Time
 }
 
@@ -221,11 +228,12 @@ func (s *Store) InsertTemplate(ctx context.Context, actor audit.Actor, t *Templa
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO doc_template
 		    (id, tenant_id, code, name, doc_type, engine, model_json, page_size,
-		     orientation, status, current_version, is_default, created_by, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		     orientation, status, current_version, is_default, terms_id, created_by,
+		     created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		t.ID, t.TenantID, t.Code, t.Name, t.DocType, t.Engine, string(modelJSON),
 		t.PageSize, t.Orientation, t.Status, t.CurrentVersion, boolInt(t.IsDefault),
-		t.CreatedBy, now, now); err != nil {
+		nullInt64(t.TermsID), t.CreatedBy, now, now); err != nil {
 		if isDuplicate(err) {
 			return ErrDuplicateCode
 		}
@@ -274,10 +282,11 @@ func (s *Store) UpdateTemplate(ctx context.Context, actor audit.Actor, t *Templa
 	res, err := tx.ExecContext(ctx, `
 		UPDATE doc_template
 		SET name = ?, status = ?, model_json = ?, page_size = ?, orientation = ?,
-		    current_version = ?, is_default = ?, updated_at = ?
+		    current_version = ?, is_default = ?, terms_id = ?, updated_at = ?
 		WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL`,
 		t.Name, t.Status, string(modelJSON), t.PageSize, t.Orientation,
-		t.CurrentVersion, boolInt(t.IsDefault), now, t.TenantID, t.ID)
+		t.CurrentVersion, boolInt(t.IsDefault), nullInt64(t.TermsID), now,
+		t.TenantID, t.ID)
 	if err != nil {
 		return fmt.Errorf("update template: %w", err)
 	}
@@ -623,15 +632,52 @@ func (s *Store) InsertPrintLog(ctx context.Context, entry PrintLog) error {
 	if _, err := s.db.ExecContext(ctx, `
 		INSERT INTO doc_print_log
 		    (id, tenant_id, user_id, template_id, template_version, doc_type,
-		     doc_id, doc_no, copies, page_count, result, error_message, ip, device, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		     doc_id, doc_no, copies, page_count, result, error_message, ip, device,
+		     file_name, file_path, trigger_source, sha256, size_bytes, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		s.ids.Next(), entry.TenantID, entry.UserID, entry.TemplateID,
 		entry.TemplateVersion, entry.DocType, entry.DocID, entry.DocNo,
 		entry.Copies, pageCount, entry.Result, nullString(entry.ErrorMessage),
-		nullString(entry.IP), nullString(entry.Device), s.now.Now()); err != nil {
+		nullString(entry.IP), nullString(entry.Device), nullString(entry.FileName),
+		nullString(entry.FilePath), nullString(entry.TriggerSource),
+		nullString(entry.SHA256), entry.SizeBytes, s.now.Now()); err != nil {
 		return fmt.Errorf("insert print log: %w", err)
 	}
 	return nil
+}
+
+// GetPrintLog loads one tenant-scoped print log, including archive metadata.
+func (s *Store) GetPrintLog(ctx context.Context, tenantID, id int64) (*PrintLog, error) {
+	var l PrintLog
+	var pageCount sql.NullInt64
+	err := s.db.QueryRowContext(ctx, `
+		SELECT l.id, l.tenant_id, l.user_id, COALESCE(u.display_name, ''),
+		       l.template_id, COALESCE(t.name, ''), l.template_version, l.doc_type,
+		       l.doc_id, l.doc_no, l.copies, l.page_count, l.result,
+		       COALESCE(l.error_message, ''), COALESCE(l.ip, ''), COALESCE(l.device, ''),
+		       COALESCE(l.file_name, ''), COALESCE(l.file_path, ''),
+		       COALESCE(l.trigger_source, ''), COALESCE(l.sha256, ''), COALESCE(l.size_bytes, 0),
+		       l.created_at
+		FROM doc_print_log l
+		LEFT JOIN sys_user u ON u.id = l.user_id AND u.tenant_id = l.tenant_id
+		LEFT JOIN doc_template t ON t.id = l.template_id AND t.tenant_id = l.tenant_id
+		WHERE l.tenant_id = ? AND l.id = ?`, tenantID, id).
+		Scan(&l.ID, &l.TenantID, &l.UserID, &l.UserName, &l.TemplateID,
+			&l.TemplateName, &l.TemplateVersion, &l.DocType, &l.DocID, &l.DocNo,
+			&l.Copies, &pageCount, &l.Result, &l.ErrorMessage, &l.IP, &l.Device,
+			&l.FileName, &l.FilePath, &l.TriggerSource, &l.SHA256, &l.SizeBytes,
+			&l.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get print log: %w", err)
+	}
+	if pageCount.Valid {
+		n := int(pageCount.Int64)
+		l.PageCount = &n
+	}
+	return &l, nil
 }
 
 // ListPrintLogs returns a page of print logs and the total count.
@@ -659,6 +705,8 @@ func (s *Store) ListPrintLogs(ctx context.Context, tenantID int64, userID int64,
 		       l.template_id, COALESCE(t.name, ''), l.template_version, l.doc_type,
 		       l.doc_id, l.doc_no, l.copies, l.page_count, l.result,
 		       COALESCE(l.error_message, ''), COALESCE(l.ip, ''), COALESCE(l.device, ''),
+		       COALESCE(l.file_name, ''), COALESCE(l.file_path, ''),
+		       COALESCE(l.trigger_source, ''), COALESCE(l.sha256, ''), COALESCE(l.size_bytes, 0),
 		       l.created_at
 		FROM doc_print_log l
 		LEFT JOIN sys_user u ON u.id = l.user_id AND u.tenant_id = l.tenant_id
@@ -679,7 +727,8 @@ func (s *Store) ListPrintLogs(ctx context.Context, tenantID int64, userID int64,
 		if err := rows.Scan(&l.ID, &l.TenantID, &l.UserID, &l.UserName,
 			&l.TemplateID, &l.TemplateName, &l.TemplateVersion, &l.DocType,
 			&l.DocID, &l.DocNo, &l.Copies, &pageCount, &l.Result,
-			&l.ErrorMessage, &l.IP, &l.Device, &l.CreatedAt); err != nil {
+			&l.ErrorMessage, &l.IP, &l.Device, &l.FileName, &l.FilePath,
+			&l.TriggerSource, &l.SHA256, &l.SizeBytes, &l.CreatedAt); err != nil {
 			return nil, 0, fmt.Errorf("scan print log: %w", err)
 		}
 		if pageCount.Valid {
@@ -694,6 +743,10 @@ func (s *Store) ListPrintLogs(ctx context.Context, tenantID int64, userID int64,
 const templateSelect = `
 	SELECT t.id, t.tenant_id, t.code, t.name, t.doc_type, t.engine, t.model_json,
 	       t.page_size, t.orientation, t.status, t.current_version, t.is_default,
+	       t.terms_id,
+	       COALESCE((SELECT tm.name FROM doc_terms tm
+	                 WHERE tm.id = t.terms_id AND tm.tenant_id = t.tenant_id
+	                   AND tm.deleted_at IS NULL), ''),
 	       t.created_by, t.created_at, t.updated_at
 	FROM doc_template t`
 
@@ -705,15 +758,20 @@ func scanTemplate(row rowScanner) (Template, error) {
 	var t Template
 	var modelJSON []byte
 	var isDefault int
+	var termsID sql.NullInt64
 	if err := row.Scan(&t.ID, &t.TenantID, &t.Code, &t.Name, &t.DocType, &t.Engine,
 		&modelJSON, &t.PageSize, &t.Orientation, &t.Status, &t.CurrentVersion,
-		&isDefault, &t.CreatedBy, &t.CreatedAt, &t.UpdatedAt); err != nil {
+		&isDefault, &termsID, &t.TermsName, &t.CreatedBy, &t.CreatedAt, &t.UpdatedAt); err != nil {
 		return Template{}, err
 	}
 	if err := json.Unmarshal(modelJSON, &t.Model); err != nil {
 		return Template{}, fmt.Errorf("decode template %d model: %w", t.ID, err)
 	}
 	t.IsDefault = isDefault == 1
+	if termsID.Valid {
+		v := termsID.Int64
+		t.TermsID = &v
+	}
 	return t, nil
 }
 

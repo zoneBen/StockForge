@@ -216,9 +216,13 @@ async function runTrial(): Promise<void> {
   trialRunning.value = true;
   trialResult.value = null;
   try {
+    const product = trialProductOptions.value.find(
+      (item) => item.id === trialProduct.value,
+    );
     trialResult.value = await resolvePartnerPrice({
       partnerId: trialPartner.value,
       productId: trialProduct.value,
+      skuId: product?.default_sku_id,
       quantity: trialQty.value.trim(),
     });
   } catch (trialError: unknown) {
@@ -334,7 +338,7 @@ onMounted(async () => {
           {{ row.product_name }}
           <small v-if="row.spec">{{ row.spec }}</small>
         </span>
-        <span class="mono">{{ row.sku_barcode || row.sku_id }}</span>
+        <span class="mono">{{ row.sku_barcode || (row.sku_id === '0' ? '全部' : row.sku_id) }}</span>
         <span class="mono">{{ formatQuantity(row.min_qty) }}</span>
         <span class="price-amount">{{ formatMoney(row.price) }}</span>
         <span class="mono price-validity">

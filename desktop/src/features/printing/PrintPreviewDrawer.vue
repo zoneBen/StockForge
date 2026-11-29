@@ -134,7 +134,7 @@ async function loadTemplates(): Promise<void> {
   }
 }
 
-async function render(): Promise<void> {
+async function render(force = false): Promise<void> {
   if (!canRender.value) {
     return;
   }
@@ -145,7 +145,16 @@ async function render(): Promise<void> {
       doc_type: props.docType,
       doc_id: props.docId,
       copies: copies.value,
-    } as { doc_type: string; doc_id: string; copies: number; template_id?: string };
+      force,
+      trigger_source: 'DESKTOP',
+    } as {
+      doc_type: string;
+      doc_id: string;
+      copies: number;
+      force: boolean;
+      trigger_source: string;
+      template_id?: string;
+    };
     if (selectedTemplateId.value) {
       payload.template_id = selectedTemplateId.value;
     }
@@ -311,7 +320,7 @@ function openForPrint(): void {
           type="button"
           class="primary-button"
           :disabled="!canRender"
-          @click="render"
+          @click="render(Boolean(result))"
         >
           {{ rendering ? '生成中…' : result ? '重新生成 PDF' : '生成 PDF' }}
         </button>

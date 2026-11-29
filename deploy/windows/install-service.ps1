@@ -236,6 +236,7 @@ print:
   browser_path: ""
   cache_dir: $dataRoot/pdf-cache
   spool_dir: $dataRoot/print-spool
+  archive_dir: $dataRoot/print-archive
   dispatch_enabled: false
   dispatch_command: []
   poll_seconds: 5

@@ -94,6 +94,7 @@ type AppConfig struct {
 type PrintConfig struct {
 	BrowserPath    string `yaml:"browser_path"`
 	CacheDir       string `yaml:"cache_dir"`
+	ArchiveDir     string `yaml:"archive_dir"`
 	TimeoutSeconds int    `yaml:"timeout_seconds"`
 	Enabled        bool   `yaml:"enabled"`
 	// Server-side print dispatch (mobile enqueues, server prints).
@@ -138,6 +139,7 @@ func Default() *Config {
 		},
 		Print: PrintConfig{
 			CacheDir:       "./data/pdf-cache",
+			ArchiveDir:     "./data/print-archive",
 			TimeoutSeconds: 15,
 			Enabled:        true,
 		},
@@ -226,6 +228,9 @@ func (c *Config) ValidateForServer() error {
 		if strings.TrimSpace(c.Print.CacheDir) == "" {
 			return errors.New("print.cache_dir must not be empty")
 		}
+		if strings.TrimSpace(c.Print.ArchiveDir) == "" {
+			c.Print.ArchiveDir = "./data/print-archive"
+		}
 	}
 	return nil
 }
@@ -292,6 +297,7 @@ func applyEnv(cfg *Config) {
 
 	setString(&cfg.Print.BrowserPath, "PRINT_BROWSER_PATH")
 	setString(&cfg.Print.CacheDir, "PRINT_CACHE_DIR")
+	setString(&cfg.Print.ArchiveDir, "PRINT_ARCHIVE_DIR")
 	setInt(&cfg.Print.TimeoutSeconds, "PRINT_TIMEOUT_SECONDS")
 	setBool(&cfg.Print.Enabled, "PRINT_ENABLED")
 	setString(&cfg.Print.SpoolDir, "PRINT_SPOOL_DIR")

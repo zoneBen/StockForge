@@ -115,6 +115,8 @@ type Line struct {
 	SKUID               int64
 	UnitID              int64
 	UnitName            string
+	UnitDecimals        int
+	BaseUnitDecimals    int
 	Quantity            decimal.Decimal
 	BaseQuantity        decimal.Decimal
 	UnitPrice           decimal.Decimal
@@ -204,6 +206,8 @@ type LineDTO struct {
 	SKUID               string  `json:"sku_id"`
 	UnitID              string  `json:"unit_id"`
 	UnitName            string  `json:"unit_name"`
+	UnitDecimals        int     `json:"unit_decimals"`
+	BaseUnitDecimals    int     `json:"base_unit_decimals"`
 	Quantity            string  `json:"quantity"`
 	BaseQuantity        string  `json:"base_quantity"`
 	UnitPrice           string  `json:"unit_price"`

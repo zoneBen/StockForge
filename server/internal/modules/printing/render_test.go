@@ -222,7 +222,7 @@ func TestRetailBuiltinTemplatesValidateAndRender(t *testing.T) {
 			if err := model.Validate(); err != nil {
 				t.Fatalf("%s does not validate: %v", tc.code, err)
 			}
-			out, err := RenderHTML(&model, SampleData(company, "收银员", tc.docType, now))
+			out, err := RenderHTML(&model, SampleData(company, nil, "收银员", tc.docType, now))
 			if err != nil {
 				t.Fatalf("%s render: %v", tc.code, err)
 			}
@@ -270,7 +270,7 @@ func TestRetailDocTypesSupported(t *testing.T) {
 
 func TestBuiltinTemplatesValidateAndRender(t *testing.T) {
 	company := CompanyProfile{Name: "测试制造有限公司", Address: "测试市", Phone: "010-00000000", TaxNo: "TAX-1"}
-	data := SampleData(company, "张三", purchasing.DocTypeSalesDelivery, time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC))
+	data := SampleData(company, nil, "张三", purchasing.DocTypeSalesDelivery, time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC))
 	for _, builtin := range builtinTemplates() {
 		model := builtin.model
 		if err := model.Validate(); err != nil {
@@ -278,7 +278,7 @@ func TestBuiltinTemplatesValidateAndRender(t *testing.T) {
 		}
 		sample := data
 		if builtin.docType == purchasing.DocTypePurchaseReceipt {
-			sample = SampleData(company, "张三", builtin.docType, time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC))
+			sample = SampleData(company, nil, "张三", builtin.docType, time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC))
 		}
 		out, err := RenderHTML(&model, sample)
 		if err != nil {
@@ -325,7 +325,7 @@ func maskingDocData(t *testing.T) map[string]any {
 		}},
 	}
 	partner := &masterdata.PartnerDTO{Name: "示例客户", Code: "CUS-1", PartnerType: masterdata.PartnerCustomer}
-	return buildPrintData(CompanyProfile{Name: "测试公司"}, partner, doc, "仓库管理员",
+	return buildPrintData(CompanyProfile{Name: "测试公司"}, nil, partner, doc, "仓库管理员",
 		PageInfo{Current: 1, Total: 1}, time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC))
 }
 

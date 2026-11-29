@@ -13,6 +13,7 @@ import {
   isProductionDocType,
 } from './documentModel';
 import { formatDate } from '@/utils/date';
+import { formatQuantity } from '@/utils/money';
 import type { DocumentDetail } from '@/api/types';
 
 const route = useRoute();
@@ -136,7 +137,7 @@ async function load(): Promise<void> {
                       <span class="muted-cell"> · {{ line.product_name }}</span>
                     </td>
                     <td class="muted-cell">{{ line.spec || '—' }}</td>
-                    <td class="align-right mono-cell">{{ line.quantity }} {{ line.unit_name }}</td>
+                    <td class="align-right mono-cell">{{ formatQuantity(line.quantity) }} {{ line.unit_name }}</td>
                     <td class="align-right">
                       <MoneyText
                         :value="line.unit_price"
@@ -165,7 +166,7 @@ async function load(): Promise<void> {
             <dl class="summary-list">
               <div>
                 <dt>数量合计</dt>
-                <dd class="mono">{{ document.total_qty }}</dd>
+                <dd class="mono">{{ formatQuantity(document.total_qty) }}</dd>
               </div>
               <div>
                 <dt>金额合计</dt>

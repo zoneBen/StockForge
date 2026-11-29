@@ -4,6 +4,7 @@ import SideDrawer from '@/components/SideDrawer.vue';
 import { errorMessage } from '@/api/client';
 import {
   createPrintTemplate,
+  listPrintTerms,
   previewPrintTemplate,
   updatePrintTemplate,
 } from '@/api/printing';
@@ -15,7 +16,7 @@ import {
   parseTemplateModelJson,
   templateStatusLabel,
 } from './printingModel';
-import type { PrintTemplate, PrintTemplateModel } from '@/api/types';
+import type { PrintTerms, PrintTemplate, PrintTemplateModel } from '@/api/types';
 
 /** pdf.js is only fetched once a preview is actually requested. */
 const PdfPreview = defineAsyncComponent(() => import('./PdfPreview.vue'));
@@ -43,6 +44,10 @@ const isDefault = ref(false);
 const changeNote = ref('');
 const modelText = ref('');
 const copyFromId = ref('');
+const termsId = ref('');
+const termsOptions = ref<PrintTerms[]>([]);
+const termsLoading = ref(false);
+const TERMS_CONTENT_VAR = '{{terms.content}}';
 
 const saving = ref(false);
 const formError = ref<string | null>(null);
@@ -78,6 +83,7 @@ watch(
       2,
     );
     copyFromId.value = '';
+    termsId.value = template?.terms_id ?? '';
     formError.value = null;
     fieldErrors.value = {};
     modelError.value = null;
@@ -85,9 +91,22 @@ watch(
     previewBytes.value = null;
     saving.value = false;
     previewing.value = false;
+    void loadTerms();
   },
   { immediate: true },
 );
+
+async function loadTerms(): Promise<void> {
+  termsLoading.value = true;
+  try {
+    termsOptions.value = await listPrintTerms();
+  } catch {
+    // The selector is optional; templates without terms still save fine.
+    termsOptions.value = [];
+  } finally {
+    termsLoading.value = false;
+  }
+}
 
 watch(copyFromId, (id) => {
   const source = props.templates.find((item) => item.id === id);
@@ -136,6 +155,7 @@ async function save(): Promise<void> {
         status: status.value,
         is_default: isDefault.value,
         model: model as PrintTemplate['model'],
+        terms_id: termsId.value,
         change_note: changeNote.value.trim() || undefined,
       });
     } else {
@@ -146,6 +166,7 @@ async function save(): Promise<void> {
         status: status.value,
         is_default: isDefault.value,
         model: model as PrintTemplate['model'],
+        terms_id: termsId.value || undefined,
         change_note: changeNote.value.trim() || undefined,
       });
     }
@@ -246,6 +267,18 @@ async function preview(): Promise<void> {
             {{ option.label }}
           </option>
         </select>
+      </label>
+      <label class="form-field">
+        <span>条款模板</span>
+        <select v-model="termsId" :disabled="readonly || termsLoading">
+          <option value="">不绑定条款</option>
+          <option v-for="terms in termsOptions" :key="terms.id" :value="terms.id">
+            {{ terms.name }}（{{ terms.code }}）
+          </option>
+        </select>
+        <small class="form-hint">
+          模板 JSON 可用 {{ TERMS_CONTENT_VAR }} 输出条款文本。
+        </small>
       </label>
       <label class="form-check form-field--full">
         <input v-model="isDefault" type="checkbox" :disabled="readonly" />

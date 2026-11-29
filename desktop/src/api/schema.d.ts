@@ -456,6 +456,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/finance/general-ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** General ledger: enabled account balances, open AR/AP and period cash movements */
+        get: operations["finance.general_ledger.get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/ledger": {
         parameters: {
             query?: never;
@@ -924,6 +941,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/print/logs/{id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download an archived print PDF */
+        get: operations["print.logs.file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/print/render": {
         parameters: {
             query?: never;
@@ -1007,6 +1041,43 @@ export interface paths {
         /** Preview a template with sample or current document data */
         post: operations["print.templates.preview"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/print/terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List clause library entries */
+        get: operations["print.terms.list"];
+        put?: never;
+        /** Create a clause library entry */
+        post: operations["print.terms.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/print/terms/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a clause library entry */
+        get: operations["print.terms.get"];
+        /** Update a clause library entry */
+        put: operations["print.terms.update"];
+        post?: never;
+        /** Soft-delete a clause library entry */
+        delete: operations["print.terms.delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1671,8 +1742,12 @@ export interface components {
             /** @description 1-50 document ids, merged in order */
             doc_ids: string[] | null;
             doc_type: string;
+            /** @description bypass the renderer cache for every document */
+            force?: boolean;
             /** @description Optional template applied to every document */
             template_id?: string;
+            /** @description DESKTOP, MOBILE, SERVER, API or BATCH */
+            trigger_source?: string;
         };
         BillDTO: {
             doc_date: string;
@@ -2062,6 +2137,10 @@ export interface components {
             data: components["schemas"]["Empty"];
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeGeneralLedgerDTO: {
+            data: components["schemas"]["GeneralLedgerDTO"];
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeInfo: {
             data: components["schemas"]["Info"];
             meta: components["schemas"]["Meta"];
@@ -2144,6 +2223,10 @@ export interface components {
         };
         EnvelopeListTemplateDTO: {
             data: components["schemas"]["TemplateDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeListTermsDTO: {
+            data: components["schemas"]["TermsDTO"][] | null;
             meta: components["schemas"]["Meta"];
         };
         EnvelopeListUnitDTO: {
@@ -2236,6 +2319,10 @@ export interface components {
             data: components["schemas"]["TemplateDTO"];
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeTermsDTO: {
+            data: components["schemas"]["TermsDTO"];
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeTodosDTO: {
             data: components["schemas"]["TodosDTO"];
             meta: components["schemas"]["Meta"];
@@ -2296,6 +2383,40 @@ export interface components {
         FinancePartnerRef: {
             id: string;
             name: string;
+        };
+        GeneralLedgerAccountDTO: {
+            balance: string;
+            id: string;
+            name: string;
+            type: string;
+        };
+        GeneralLedgerDTO: {
+            accounts: components["schemas"]["GeneralLedgerAccountDTO"][] | null;
+            as_of: string;
+            entries: components["schemas"]["GeneralLedgerEntryDTO"][] | null;
+            net_balance: string;
+            payable: string;
+            period: components["schemas"]["GeneralLedgerPeriodDTO"];
+            receivable: string;
+            total_balance: string;
+        };
+        GeneralLedgerEntryDTO: {
+            account_id: string;
+            account_name: string;
+            amount: string;
+            created_at: string;
+            /** Format: int64 */
+            direction: number;
+            doc_date: string;
+            doc_no: string;
+            id: string;
+            partner_name: string;
+            payment_type: string;
+            remark: string;
+        };
+        GeneralLedgerPeriodDTO: {
+            from: string;
+            to: string;
         };
         HumaError: {
             error: components["schemas"]["ErrorBody"];
@@ -2366,6 +2487,8 @@ export interface components {
         LineDTO: {
             amount: string;
             base_quantity: string;
+            /** Format: int64 */
+            base_unit_decimals: number;
             batch_no: string;
             counted_quantity?: string;
             fulfilled_quantity: string;
@@ -2383,6 +2506,8 @@ export interface components {
             spec: string | null;
             target_warehouse_id?: string;
             target_warehouse_name?: string;
+            /** Format: int64 */
+            unit_decimals: number;
             unit_id: string;
             unit_name: string;
             unit_price: string;
@@ -2397,15 +2522,21 @@ export interface components {
             doc_no: string;
             doc_type: string;
             error_message?: string;
+            file_name?: string;
+            file_path?: string;
             id: string;
             ip?: string;
             /** Format: int64 */
             page_count: number | null;
             result: string;
+            sha256?: string;
+            /** Format: int64 */
+            size_bytes?: number;
             template_id: string;
             template_name: string;
             /** Format: int64 */
             template_version: number;
+            trigger_source?: string;
             user_id: string;
             user_name: string;
         };
@@ -2756,7 +2887,11 @@ export interface components {
             copies?: number;
             doc_id: string;
             doc_type: string;
+            /** @description bypass the renderer cache */
+            force?: boolean;
             template_id?: string;
+            /** @description DESKTOP, MOBILE, SERVER, API or BATCH */
+            trigger_source?: string;
         };
         ReplaceRequest: {
             permissions: string[] | null;
@@ -2949,6 +3084,8 @@ export interface components {
             orientation: string;
             page_size: string;
             status: string;
+            terms_id: string | null;
+            terms_name: string;
             updated_at: string;
         };
         TemplateInput: {
@@ -2960,6 +3097,7 @@ export interface components {
             model: components["schemas"]["TemplateModel"];
             name: string;
             status?: string;
+            terms_id?: string;
         };
         TemplateModel: {
             blocks: components["schemas"]["Block"][] | null;
@@ -2974,6 +3112,28 @@ export interface components {
             model?: components["schemas"]["TemplateModel"];
             name?: string;
             status?: string;
+            terms_id?: string;
+        };
+        TermsDTO: {
+            code: string;
+            content: string;
+            created_at: string;
+            enabled: boolean;
+            id: string;
+            name: string;
+            updated_at: string;
+        };
+        TermsInput: {
+            code: string;
+            content: string;
+            enabled?: boolean;
+            name: string;
+        };
+        TermsUpdate: {
+            code?: string;
+            content?: string;
+            enabled?: boolean;
+            name?: string;
         };
         TextStyle: {
             align?: string;
@@ -4384,6 +4544,40 @@ export interface operations {
             };
         };
     };
+    "finance.general_ledger.get": {
+        parameters: {
+            query?: {
+                /** @description YYYY-MM-DD inclusive; defaults to the first day of the period */
+                from?: string;
+                /** @description YYYY-MM-DD inclusive; defaults to today */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeGeneralLedgerDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
     "inventory.ledger.list": {
         parameters: {
             query?: {
@@ -5567,6 +5761,37 @@ export interface operations {
             };
         };
     };
+    "print.logs.file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeRenderDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
     "print.render": {
         parameters: {
             query?: never;
@@ -5822,6 +6047,167 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopePreviewDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "print.terms.list": {
+        parameters: {
+            query?: {
+                include_disabled?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListTermsDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "print.terms.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TermsInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeTermsDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "print.terms.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeTermsDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "print.terms.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TermsUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeTermsDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "print.terms.delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEmpty"];
                 };
             };
             /** @description Error */

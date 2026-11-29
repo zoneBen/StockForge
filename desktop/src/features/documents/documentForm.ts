@@ -75,6 +75,14 @@ export interface DocumentFormModel {
   lines: DocumentLineModel[];
 }
 
+/** Drops trailing zeros from a server decimal for display in inputs. */
+export function trimDecimalText(value: string): string {
+  if (!value.includes('.')) {
+    return value;
+  }
+  return value.replace(/0+$/, '').replace(/\.$/, '');
+}
+
 let lineSequence = 0;
 
 export function newLineKey(): string {
@@ -247,8 +255,9 @@ export function mapDocumentLineToForm(
     unit_id: line.unit_id,
     unit_name: line.unit_name,
     ratio_to_base: ratio || '1',
-    quantity: line.quantity,
-    unit_price: priced && !masked ? (line.unit_price ?? '') : '',
+    quantity: trimDecimalText(line.quantity),
+    unit_price:
+      priced && !masked ? trimDecimalText(line.unit_price ?? '') : '',
     batch_no: line.batch_no,
     remark: line.remark,
     track_batch: Boolean(options.trackBatch),
@@ -257,7 +266,9 @@ export function mapDocumentLineToForm(
     warehouse_name: options.warehouseName ?? '',
     target_warehouse_id: line.target_warehouse_id ?? '',
     target_warehouse_name: line.target_warehouse_name ?? '',
-    counted_quantity: line.counted_quantity ?? '',
+    counted_quantity: line.counted_quantity
+      ? trimDecimalText(line.counted_quantity)
+      : '',
     source_line_id: line.source_line_id ?? '',
     source_ordered: source?.base_quantity ?? '',
     source_fulfilled: source?.fulfilled_quantity ?? '',
@@ -506,8 +517,9 @@ export function sourceLinesToFormLines(
       unit_id: sourceLine.unit_id,
       unit_name: sourceLine.unit_name,
       ratio_to_base: ratio,
-      quantity,
-      unit_price: priced && !masked ? (sourceLine.unit_price ?? '') : '',
+      quantity: trimDecimalText(quantity),
+      unit_price:
+        priced && !masked ? trimDecimalText(sourceLine.unit_price ?? '') : '',
       batch_no: sourceLine.batch_no,
       remark: '',
       track_batch: Boolean(product?.track_batch),

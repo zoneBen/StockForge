@@ -251,6 +251,19 @@ describe('document mapping', () => {
     expect(mapped.unit_price).toBe('');
   });
 
+  it('trims trailing decimal zeros when mapping saved lines for editing', () => {
+    const mapped = mapDocumentLineToForm(
+      savedLine({
+        quantity: '6.000000',
+        unit_price: '2.500000',
+        counted_quantity: '2.500000',
+      }),
+    );
+    expect(mapped.quantity).toBe('6');
+    expect(mapped.unit_price).toBe('2.5');
+    expect(mapped.counted_quantity).toBe('2.5');
+  });
+
   it('maps a whole delivery and merges source line information', () => {
     const source = doc({
       id: 'so-1',

@@ -98,6 +98,16 @@ func (s *Service) ResolvePartnerPrice(ctx context.Context, tenantID int64, caps 
 	if !scope.Contains(ids, restricted, partnerID) {
 		return nil, apperr.NotFound("partner not found in data scope")
 	}
+	// When the caller omits the SKU, fall back to the product's default SKU so
+	// prices stored against that SKU still resolve. Product-wide rows (sku_id=0)
+	// keep matching as a wildcard.
+	if skuID <= 0 {
+		if product, err := s.store.GetProduct(ctx, tenantID, productID); err == nil {
+			if id, parseErr := parseID(product.DefaultSKUID); parseErr == nil {
+				skuID = id
+			}
+		}
+	}
 	item, err := s.store.ResolvePartnerPrice(ctx, tenantID, partnerID, productID, skuID, quantity, date)
 	if errors.Is(err, ErrNotFound) {
 		return &PriceResolution{Found: false, Source: "NONE"}, nil

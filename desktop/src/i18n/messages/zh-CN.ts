@@ -47,6 +47,7 @@ const messages = {
   'nav.accounts': '资金账户',
   'nav.payments': '收付款',
   'nav.arap': '应收应付',
+  'nav.general_ledger': '总账',
   'nav.config': '配置',
   'nav.printing': '打印模板',
   'nav.company': '公司信息',

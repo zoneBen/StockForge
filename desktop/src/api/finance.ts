@@ -19,6 +19,8 @@ import type {
   ArApResult,
   FinanceAccount,
   FinanceAccountInput,
+  GeneralLedgerParams,
+  GeneralLedgerResult,
   PaginatedResult,
   PaymentDetail,
   PaymentInput,
@@ -180,6 +182,20 @@ export async function getArApAging(params: AgingParams): Promise<AgingResult> {
   return requestData<AgingResult>({
     method: 'GET',
     path: `${API_PREFIX}/ar-ap/aging`,
+    query,
+  });
+}
+
+/** Finance general ledger: enabled account balances, open AR/AP and movements. */
+export async function getGeneralLedger(
+  params: GeneralLedgerParams = {},
+): Promise<GeneralLedgerResult> {
+  const query: Record<string, string> = {};
+  addQuery(query, 'from', params.from);
+  addQuery(query, 'to', params.to);
+  return requestData<GeneralLedgerResult>({
+    method: 'GET',
+    path: `${API_PREFIX}/finance/general-ledger`,
     query,
   });
 }

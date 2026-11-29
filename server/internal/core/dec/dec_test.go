@@ -25,6 +25,22 @@ func TestParseAndFormat(t *testing.T) {
 	}
 }
 
+func TestFormatQtyDecimals(t *testing.T) {
+	d := decimal.RequireFromString("6.500000")
+	if got := FormatQtyDecimals(d, 0); got != "7" {
+		t.Fatalf("0 decimals = %q, want 7", got)
+	}
+	if got := FormatQtyDecimals(decimal.RequireFromString("6.000000"), 0); got != "6" {
+		t.Fatalf("whole number = %q, want 6", got)
+	}
+	if got := FormatQtyDecimals(decimal.RequireFromString("6.000000"), 2); got != "6.00" {
+		t.Fatalf("2 decimals = %q, want 6.00", got)
+	}
+	if got := FormatQtyDecimals(d, -1); got != "6.500000" {
+		t.Fatalf("invalid scale falls back to storage scale: %q", got)
+	}
+}
+
 func TestDivRounded(t *testing.T) {
 	got := DivRounded(decimal.NewFromInt(1), decimal.NewFromInt(3), ScaleCost)
 	if got.StringFixed(ScaleCost) != "0.333333" {

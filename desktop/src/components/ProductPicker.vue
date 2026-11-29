@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
 import { searchProducts } from '@/api/client';
 import type { Product } from '@/api/types';
 
@@ -26,8 +26,53 @@ const open = ref(false);
 const activeIndex = ref(0);
 const remote = ref<Product[]>([]);
 const searching = ref(false);
+const inputEl = ref<HTMLInputElement | null>(null);
+const menuStyle = ref<Record<string, string>>({});
 let remoteTimer: ReturnType<typeof setTimeout> | null = null;
 let blurTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * The line table scrolls horizontally, so an absolutely positioned menu gets
+ * clipped by its overflow. The menu is teleported to <body> and placed with
+ * fixed coordinates, flipping above the input when little room is left below.
+ */
+function positionMenu(): void {
+  const el = inputEl.value;
+  if (!el) {
+    return;
+  }
+  const rect = el.getBoundingClientRect();
+  const gap = 4;
+  const below = window.innerHeight - rect.bottom - gap - 8;
+  const above = rect.top - gap - 8;
+  const width = Math.max(rect.width, 360);
+  const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+  const placeBelow = below >= 220 || below >= above;
+  menuStyle.value = placeBelow
+    ? {
+        top: `${rect.bottom + gap}px`,
+        left: `${left}px`,
+        width: `${width}px`,
+        maxHeight: `${Math.min(280, Math.max(120, below))}px`,
+      }
+    : {
+        bottom: `${window.innerHeight - rect.top + gap}px`,
+        left: `${left}px`,
+        width: `${width}px`,
+        maxHeight: `${Math.min(280, Math.max(120, above))}px`,
+      };
+}
+
+watch(open, (isOpen) => {
+  if (isOpen) {
+    positionMenu();
+    window.addEventListener('scroll', positionMenu, true);
+    window.addEventListener('resize', positionMenu);
+  } else {
+    window.removeEventListener('scroll', positionMenu, true);
+    window.removeEventListener('resize', positionMenu);
+  }
+});
 
 const localMatches = computed<Product[]>(() => {
   const keyword = query.value.trim().toLowerCase();
@@ -64,6 +109,7 @@ function onFocus(): void {
   open.value = true;
   query.value = '';
   activeIndex.value = 0;
+  positionMenu();
 }
 
 function onInput(event: Event): void {
@@ -71,6 +117,7 @@ function onInput(event: Event): void {
   query.value = target.value;
   activeIndex.value = 0;
   open.value = true;
+  positionMenu();
   scheduleRemote(target.value);
 }
 
@@ -155,6 +202,8 @@ onUnmounted(() => {
   if (blurTimer) {
     clearTimeout(blurTimer);
   }
+  window.removeEventListener('scroll', positionMenu, true);
+  window.removeEventListener('resize', positionMenu);
 });
 </script>
 
@@ -162,6 +211,7 @@ onUnmounted(() => {
   <div class="product-picker" :class="{ 'is-disabled': disabled }">
     <div class="picker-input">
       <input
+        ref="inputEl"
         :value="inputValue"
         type="text"
         :placeholder="placeholder"
@@ -185,26 +235,33 @@ onUnmounted(() => {
       </button>
     </div>
 
-    <ul v-if="open && (options.length || searching)" class="picker-menu" role="listbox">
-      <li v-if="searching && !options.length" class="picker-empty">搜索中…</li>
-      <li v-else-if="!options.length" class="picker-empty">没有匹配的商品</li>
-      <li
-        v-for="(product, index) in options"
-        :key="product.id"
-        class="picker-option"
-        :class="{ 'is-active': index === activeIndex }"
-        role="option"
-        :aria-selected="index === activeIndex"
-        @mousedown.prevent="choose(product)"
-        @mouseenter="activeIndex = index"
+    <Teleport to="body">
+      <ul
+        v-if="open && (options.length || searching)"
+        class="picker-menu"
+        role="listbox"
+        :style="menuStyle"
       >
-        <span class="picker-option__code">{{ product.code }}</span>
-        <span class="picker-option__name">{{ product.name }}</span>
-        <span class="picker-option__meta">
-          {{ product.spec || '—' }} · {{ product.base_unit_name }}
-        </span>
-      </li>
-    </ul>
+        <li v-if="searching && !options.length" class="picker-empty">搜索中…</li>
+        <li v-else-if="!options.length" class="picker-empty">没有匹配的商品</li>
+        <li
+          v-for="(product, index) in options"
+          :key="product.id"
+          class="picker-option"
+          :class="{ 'is-active': index === activeIndex }"
+          role="option"
+          :aria-selected="index === activeIndex"
+          @mousedown.prevent="choose(product)"
+          @mouseenter="activeIndex = index"
+        >
+          <span class="picker-option__code">{{ product.code }}</span>
+          <span class="picker-option__name">{{ product.name }}</span>
+          <span class="picker-option__meta">
+            {{ product.spec || '—' }} · {{ product.base_unit_name }}
+          </span>
+        </li>
+      </ul>
+    </Teleport>
   </div>
 </template>
 
@@ -253,12 +310,8 @@ onUnmounted(() => {
 }
 
 .picker-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  z-index: 60;
-  max-height: 280px;
-  width: max(100%, 360px);
+  position: fixed;
+  z-index: 2000;
   margin: 0;
   padding: 4px;
   overflow-y: auto;

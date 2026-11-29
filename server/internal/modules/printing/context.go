@@ -31,7 +31,7 @@ type PageInfo struct {
 
 // buildPrintData assembles the only context templates can see. Everything is
 // copied out of DTOs; the caller applies field masking before rendering.
-func buildPrintData(company CompanyProfile, partner *masterdata.PartnerDTO, doc *purchasing.DocumentDTO, userDisplay string, page PageInfo, now time.Time) map[string]any {
+func buildPrintData(company CompanyProfile, terms *Terms, partner *masterdata.PartnerDTO, doc *purchasing.DocumentDTO, userDisplay string, page PageInfo, now time.Time) map[string]any {
 	companyMap := map[string]any{
 		"name":         company.Name,
 		"short_name":   company.ShortName,
@@ -42,9 +42,10 @@ func buildPrintData(company CompanyProfile, partner *masterdata.PartnerDTO, doc 
 		"bank_name":    company.BankName,
 		"bank_account": company.BankAccount,
 		"website":      company.Website,
-		// Logo/seal file storage is not part of M2-C. The variables exist so a
-		// future file service can inject data URIs without a model change.
-		"logo": "",
+		// File storage for sys_company_profile.logo_file_id is not implemented
+		// yet, so built-in templates get a bundled mark rather than a broken
+		// image. Seal remains empty until a signature/seal service exists.
+		"logo": defaultLogo(),
 		"seal": "",
 	}
 
@@ -150,10 +151,27 @@ func buildPrintData(company CompanyProfile, partner *masterdata.PartnerDTO, doc 
 		"total":   strconv.Itoa(page.Total),
 	}
 
+	termsMap := map[string]any{
+		"name":    "",
+		"code":    "",
+		"content": "",
+	}
+	if terms != nil {
+		partnerName, _ := partnerMap["name"].(string)
+		docNo, _ := docMap["no"].(string)
+		docDate, _ := docMap["doc_date"].(string)
+		termsMap["name"] = terms.Name
+		termsMap["code"] = terms.Code
+		termsMap["content"] = expandTermsContent(
+			terms.Content, docDate, docNo, partnerName, company.Name, now,
+		)
+	}
+
 	return map[string]any{
 		"company":  companyMap,
 		"partner":  partnerMap,
 		"document": docMap,
+		"terms":    termsMap,
 		"page":     pageMap,
 		"user": map[string]any{
 			"display_name": userDisplay,
@@ -167,7 +185,7 @@ func buildPrintData(company CompanyProfile, partner *masterdata.PartnerDTO, doc 
 
 // SampleData returns a deterministic demo context for template previews that
 // have no document id. It goes through the same masking path as real data.
-func SampleData(company CompanyProfile, userDisplay, docType string, now time.Time) map[string]any {
+func SampleData(company CompanyProfile, terms *Terms, userDisplay, docType string, now time.Time) map[string]any {
 	if strings.TrimSpace(company.Name) == "" {
 		company.Name = "示例公司"
 		company.ShortName = "示例公司"
@@ -204,7 +222,7 @@ func SampleData(company CompanyProfile, userDisplay, docType string, now time.Ti
 			{LineNo: 2, ProductCode: "RAW-BOX-001", ProductName: "包装盒", Spec: strPtr("牛皮纸"), UnitName: "个", Quantity: "2.000000", UnitPrice: "15.500000", Amount: "31.0000", FulfilledQuantity: "0.000000", ReturnedQuantity: "0.000000"},
 		},
 	}
-	return buildPrintData(company, partner, doc, userDisplay, PageInfo{Current: 1, Total: 1}, now)
+	return buildPrintData(company, terms, partner, doc, userDisplay, PageInfo{Current: 1, Total: 1}, now)
 }
 
 func docTypeName(docType string) string {

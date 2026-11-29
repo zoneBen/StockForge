@@ -1,19 +1,29 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
+import { message } from 'ant-design-vue';
 import PageHeader from '@/components/PageHeader.vue';
 import TemplateDrawer from './TemplateDrawer.vue';
 import BindingDrawer from './BindingDrawer.vue';
 import { errorMessage, listPartners } from '@/api/client';
 import {
+  createPrintTerms,
+  deletePrintTerms,
+  getPrintLogFile,
   listPrintBindings,
   listPrintLogs,
   listPrintTemplates,
+  listPrintTerms,
+  updatePrintTerms,
 } from '@/api/printing';
+import { openPdf, savePdf } from '@/api/printLocal';
+import { isTauriRuntime } from '@/api/transport';
 import { useCapabilitiesStore } from '@/stores/capabilities';
 import { formatDate } from '@/utils/date';
 import {
   PRINT_DOC_TYPE_OPTIONS,
   bindingTargetLabel,
+  downloadBlob,
+  pdfBlobFromBase64,
   printDocTypeLabel,
   printResultLabel,
   printResultTone,
@@ -26,16 +36,20 @@ import type {
   Partner,
   PrintBinding,
   PrintLog,
+  PrintRenderResult,
   PrintTemplate,
+  PrintTerms,
+  PrintTermsInput,
 } from '@/api/types';
 
-type TabKey = 'templates' | 'bindings' | 'logs';
+type TabKey = 'templates' | 'bindings' | 'terms' | 'logs';
 
 const LOG_PAGE_SIZE = 20;
 
 const TABS: readonly { key: TabKey; label: string; hint: string }[] = [
   { key: 'templates', label: '模板', hint: '版本化的 TemplateModel 与内置版式' },
   { key: 'bindings', label: '绑定', hint: '按客户、往来类型或默认规则匹配模板' },
+  { key: 'terms', label: '条款', hint: '可复用的约定/格式条款，支持日期占位符' },
   { key: 'logs', label: '打印日志', hint: '成功与失败的打印尝试都会记录' },
 ];
 
@@ -64,6 +78,25 @@ const logTotal = ref(0);
 const logPage = ref(1);
 const logDocType = ref('');
 const logDocId = ref('');
+const logFileBusy = ref<string | null>(null);
+
+const terms = ref<PrintTerms[]>([]);
+const termsLoading = ref(false);
+const termsError = ref<string | null>(null);
+const termsEditorOpen = ref(false);
+const editingTerms = ref<PrintTerms | null>(null);
+const termsSaving = ref(false);
+const termsForm = ref<PrintTermsInput>({
+  code: '',
+  name: '',
+  content: '',
+  enabled: true,
+});
+const TERMS_PLACEHOLDER_HINT =
+  '支持占位符：{{today}}、{{doc.date+1m}}、{{doc.no}}、{{partner.name}}、{{company.name}}';
+const TERMS_CONTENT_VAR = '{{terms.content}}';
+const TERMS_DATE_EXAMPLE_HINT =
+  '日期占位符支持 +N 天/月/年，例如 {{doc.date+30d}}、{{today+1m}}。';
 
 const templateDrawerOpen = ref(false);
 const editingTemplate = ref<PrintTemplate | null>(null);
@@ -113,6 +146,8 @@ watch(
 watch(activeTab, (tab) => {
   if (tab === 'bindings') {
     void ensureBindings();
+  } else if (tab === 'terms') {
+    void loadTerms();
   } else if (tab === 'logs') {
     void loadLogs();
   }
@@ -194,6 +229,84 @@ async function loadLogs(): Promise<void> {
   }
 }
 
+function triggerSourceLabel(source: string | undefined): string {
+  switch ((source ?? '').toUpperCase()) {
+    case 'DESKTOP':
+      return '桌面端';
+    case 'MOBILE':
+      return '移动端';
+    case 'BATCH':
+      return '批量';
+    case 'API':
+      return '接口';
+    case 'SERVER':
+      return '服务端';
+    default:
+      return '—';
+  }
+}
+
+function hasArchive(log: PrintLog): boolean {
+  return Boolean(log.file_name || log.file_path);
+}
+
+async function fetchLogArchive(log: PrintLog): Promise<PrintRenderResult | null> {
+  if (!hasArchive(log)) {
+    message.warning('该打印记录没有存档 PDF');
+    return null;
+  }
+  logFileBusy.value = log.id;
+  try {
+    return await getPrintLogFile(log.id);
+  } catch (error: unknown) {
+    message.error(errorMessage(error));
+    return null;
+  } finally {
+    logFileBusy.value = null;
+  }
+}
+
+async function openLogArchive(log: PrintLog): Promise<void> {
+  const file = await fetchLogArchive(log);
+  if (!file) {
+    return;
+  }
+  if (!isTauriRuntime()) {
+    downloadBlob(
+      pdfBlobFromBase64(file.pdf_base64),
+      file.file_name || 'stockforge-print.pdf',
+    );
+    return;
+  }
+  try {
+    await openPdf(file.pdf_base64, file.file_name);
+  } catch (error: unknown) {
+    message.error(errorMessage(error));
+  }
+}
+
+async function saveLogArchive(log: PrintLog): Promise<void> {
+  const file = await fetchLogArchive(log);
+  if (!file) {
+    return;
+  }
+  if (!isTauriRuntime()) {
+    downloadBlob(
+      pdfBlobFromBase64(file.pdf_base64),
+      file.file_name || 'stockforge-print.pdf',
+    );
+    return;
+  }
+  try {
+    const path = await savePdf(file.pdf_base64, file.file_name);
+    if (path) {
+      message.success(`已保存到 ${path}`);
+    }
+  } catch (error: unknown) {
+    message.error(errorMessage(error));
+  }
+}
+
 async function applyLogFilters(): Promise<void> {
   logPage.value = 1;
   await loadLogs();
@@ -212,6 +325,87 @@ async function goToLogPage(next: number): Promise<void> {
   }
   logPage.value = next;
   await loadLogs();
+}
+
+async function loadTerms(): Promise<void> {
+  if (!canView.value) {
+    return;
+  }
+  termsLoading.value = true;
+  termsError.value = null;
+  try {
+    terms.value = await listPrintTerms();
+  } catch (error: unknown) {
+    terms.value = [];
+    termsError.value = errorMessage(error);
+  } finally {
+    termsLoading.value = false;
+  }
+}
+
+function openCreateTerms(): void {
+  editingTerms.value = null;
+  termsForm.value = { code: '', name: '', content: '', enabled: true };
+  termsEditorOpen.value = true;
+}
+
+function openEditTerms(entry: PrintTerms): void {
+  editingTerms.value = entry;
+  termsForm.value = {
+    code: entry.code,
+    name: entry.name,
+    content: entry.content,
+    enabled: entry.enabled,
+  };
+  termsEditorOpen.value = true;
+}
+
+async function saveTerms(): Promise<void> {
+  if (termsSaving.value) {
+    return;
+  }
+  if (!termsForm.value.name.trim()) {
+    message.warning('请填写条款名称');
+    return;
+  }
+  if (!editingTerms.value && !termsForm.value.code.trim()) {
+    message.warning('请填写条款代码');
+    return;
+  }
+  termsSaving.value = true;
+  try {
+    const input: PrintTermsInput = {
+      code: termsForm.value.code.trim(),
+      name: termsForm.value.name.trim(),
+      content: termsForm.value.content,
+      enabled: termsForm.value.enabled,
+    };
+    if (editingTerms.value) {
+      await updatePrintTerms(editingTerms.value.id, input);
+      message.success('条款已更新');
+    } else {
+      await createPrintTerms(input);
+      message.success('条款已创建');
+    }
+    termsEditorOpen.value = false;
+    await loadTerms();
+    await loadTemplates();
+  } catch (error: unknown) {
+    message.error(errorMessage(error));
+  } finally {
+    termsSaving.value = false;
+  }
+}
+
+async function removeTerms(entry: PrintTerms): Promise<void> {
+  try {
+    await deletePrintTerms(entry.id);
+    message.success('条款已删除');
+    await loadTerms();
+    await loadTemplates();
+  } catch (error: unknown) {
+    message.error(errorMessage(error));
+  }
 }
 
 function openCreateTemplate(): void {
@@ -298,6 +492,14 @@ function templateName(templateId: string): string {
             @click="openCreateBinding"
           >
             + 新建绑定
+          </button>
+          <button
+            v-else-if="canEdit && activeTab === 'terms'"
+            type="button"
+            class="primary-button"
+            @click="openCreateTerms"
+          >
+            + 新建条款
           </button>
         </template>
       </template>
@@ -528,6 +730,83 @@ function templateName(templateId: string): string {
         </section>
       </template>
 
+      <!-- Terms / clauses -->
+      <template v-else-if="activeTab === 'terms'">
+        <div v-if="termsError" class="notice-banner notice-banner--error">
+          <span>{{ termsError }}</span>
+          <button type="button" @click="loadTerms">重新加载</button>
+        </div>
+
+        <section v-else class="data-panel">
+          <div class="data-head">
+            <div>
+              <p class="eyebrow">TERMS</p>
+              <h2>约定与格式条款</h2>
+            </div>
+            <span class="data-count">共 {{ terms.length }} 条</span>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>代码</th>
+                  <th>名称</th>
+                  <th>内容摘要</th>
+                  <th>状态</th>
+                  <th>更新时间</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-if="termsLoading">
+                  <td colspan="6" class="table-empty">
+                    <span class="table-loading"><span class="spinner" />正在读取条款…</span>
+                  </td>
+                </tr>
+                <tr v-else-if="terms.length === 0">
+                  <td colspan="6" class="table-empty">
+                    <div class="empty-copy">
+                      <span class="empty-copy__mark">§</span>
+                      <strong>还没有条款模板</strong>
+                      <p>新建条款后可在打印模板中绑定，模板 JSON 用 {{ TERMS_CONTENT_VAR }} 输出。</p>
+                    </div>
+                  </td>
+                </tr>
+                <template v-else>
+                  <tr v-for="entry in terms" :key="entry.id">
+                    <td class="mono-cell">{{ entry.code }}</td>
+                    <td>{{ entry.name }}</td>
+                    <td class="muted-cell terms-preview">
+                      {{ entry.content.slice(0, 80) }}{{ entry.content.length > 80 ? '…' : '' }}
+                    </td>
+                    <td>
+                      <span
+                        class="status-pill"
+                        :class="entry.enabled ? 'status-pill--ok' : 'status-pill--warn'"
+                      >
+                        {{ entry.enabled ? '启用' : '停用' }}
+                      </span>
+                    </td>
+                    <td class="muted-cell">{{ formatDate(entry.updated_at) }}</td>
+                    <td>
+                      <span v-if="canEdit" class="terms-actions">
+                        <button type="button" class="row-link" @click="openEditTerms(entry)">
+                          编辑
+                        </button>
+                        <button type="button" class="row-link row-link--danger" @click="removeTerms(entry)">
+                          删除
+                        </button>
+                      </span>
+                      <span v-else class="muted-cell">—</span>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </template>
+
       <!-- Logs -->
       <template v-else>
         <form class="filter-bar" @submit.prevent="applyLogFilters">
@@ -567,7 +846,7 @@ function templateName(templateId: string): string {
               <p class="eyebrow">PRINT LOG</p>
               <h2>打印日志</h2>
             </div>
-            <span class="data-count">{{ logTotal }} records</span>
+            <span class="data-count">共 {{ logTotal }} 条</span>
           </div>
           <div class="table-scroll">
             <table class="data-table">
@@ -579,17 +858,19 @@ function templateName(templateId: string): string {
                   <th>模板</th>
                   <th class="align-right">份数</th>
                   <th>结果</th>
+                  <th>来源</th>
                   <th>设备</th>
+                  <th>存档</th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-if="logsLoading">
-                  <td colspan="7" class="table-empty">
+                  <td colspan="9" class="table-empty">
                     <span class="table-loading"><span class="spinner" />正在读取日志…</span>
                   </td>
                 </tr>
                 <tr v-else-if="logs.length === 0">
-                  <td colspan="7" class="table-empty">
+                  <td colspan="9" class="table-empty">
                     <div class="empty-copy">
                       <span class="empty-copy__mark">◷</span>
                       <strong>还没有打印记录</strong>
@@ -619,7 +900,29 @@ function templateName(templateId: string): string {
                         {{ printResultLabel(log.result) }}
                       </span>
                     </td>
+                    <td class="muted-cell">{{ triggerSourceLabel(log.trigger_source) }}</td>
                     <td class="muted-cell">{{ log.device || '—' }}</td>
+                    <td>
+                      <span v-if="hasArchive(log)" class="log-archive-actions">
+                        <button
+                          type="button"
+                          class="row-link"
+                          :disabled="logFileBusy === log.id"
+                          @click="openLogArchive(log)"
+                        >
+                          打开
+                        </button>
+                        <button
+                          type="button"
+                          class="row-link"
+                          :disabled="logFileBusy === log.id"
+                          @click="saveLogArchive(log)"
+                        >
+                          另存
+                        </button>
+                      </span>
+                      <span v-else class="muted-cell">—</span>
+                    </td>
                   </tr>
                 </template>
               </tbody>
@@ -648,6 +951,55 @@ function templateName(templateId: string): string {
           </div>
         </section>
       </template>
+
+      <div v-if="termsEditorOpen" class="modal-mask" @click.self="termsEditorOpen = false">
+        <div class="modal-card terms-modal" role="dialog" aria-modal="true">
+          <h3>{{ editingTerms ? '编辑条款' : '新建条款' }}</h3>
+          <div class="form-grid">
+            <label class="form-field">
+              <span>条款代码 <em>*</em></span>
+              <input
+                v-model="termsForm.code"
+                :disabled="Boolean(editingTerms)"
+                maxlength="64"
+                placeholder="如 SALES_STANDARD"
+              />
+            </label>
+            <label class="form-field">
+              <span>条款名称</span>
+              <input v-model="termsForm.name" maxlength="128" placeholder="如 销售合同标准条款" />
+            </label>
+          </div>
+          <label class="form-field">
+            <span>条款内容</span>
+            <textarea
+              v-model="termsForm.content"
+              class="terms-content"
+              :placeholder="TERMS_PLACEHOLDER_HINT"
+            />
+            <small class="form-hint">
+              {{ TERMS_DATE_EXAMPLE_HINT }}
+            </small>
+          </label>
+          <label class="form-check">
+            <input v-model="termsForm.enabled" type="checkbox" />
+            启用
+          </label>
+          <div class="modal-actions">
+            <button type="button" class="ghost-button" @click="termsEditorOpen = false">
+              取消
+            </button>
+            <button
+              type="button"
+              class="primary-button"
+              :disabled="termsSaving"
+              @click="saveTerms"
+            >
+              {{ termsSaving ? '保存中…' : '保存条款' }}
+            </button>
+          </div>
+        </div>
+      </div>
 
       <TemplateDrawer
         :open="templateDrawerOpen"
@@ -697,5 +1049,73 @@ function templateName(templateId: string): string {
 .row-link:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.row-link:disabled {
+  color: var(--ink-faint);
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
+.log-archive-actions {
+  display: inline-flex;
+  gap: 10px;
+}
+
+.terms-preview {
+  max-width: 360px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.terms-actions {
+  display: inline-flex;
+  gap: 12px;
+}
+
+.row-link--danger {
+  color: var(--danger);
+}
+
+.modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.38);
+}
+
+.modal-card,
+.terms-modal {
+  width: min(720px, 96vw);
+  max-height: 90vh;
+  padding: 24px;
+  overflow-y: auto;
+  border-radius: 10px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-md);
+}
+
+.modal-card h3 {
+  margin: 0 0 18px;
+  color: var(--ink-strong);
+  font-size: 1rem;
+}
+
+.terms-content {
+  min-height: 180px;
+  font-family: var(--font-sans);
+  line-height: 1.6;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
 }
 </style>

@@ -48,6 +48,23 @@ type previewTemplateRequest struct {
 	}
 }
 
+type termsListRequest struct {
+	IncludeDisabled bool `query:"include_disabled"`
+}
+
+type termsIDRequest struct {
+	ID string `path:"id" required:"true"`
+}
+
+type createTermsRequest struct {
+	Body TermsInput
+}
+
+type updateTermsRequest struct {
+	ID   string `path:"id" required:"true"`
+	Body TermsUpdate
+}
+
 type bindingListRequest struct {
 	DocType string `query:"doc_type"`
 }
@@ -67,10 +84,12 @@ type updateBindingRequest struct {
 
 type renderRequest struct {
 	Body struct {
-		DocType    string `json:"doc_type" required:"true"`
-		DocID      string `json:"doc_id" required:"true"`
-		TemplateID string `json:"template_id,omitempty"`
-		Copies     int    `json:"copies,omitempty" doc:"1-99, default 1"`
+		DocType       string `json:"doc_type" required:"true"`
+		DocID         string `json:"doc_id" required:"true"`
+		TemplateID    string `json:"template_id,omitempty"`
+		Copies        int    `json:"copies,omitempty" doc:"1-99, default 1"`
+		Force         bool   `json:"force,omitempty" doc:"bypass the renderer cache"`
+		TriggerSource string `json:"trigger_source,omitempty" doc:"DESKTOP, MOBILE, SERVER, API or BATCH"`
 	}
 	UserAgent string `header:"User-Agent"`
 	DeviceID  string `header:"X-Device-Id"`
@@ -81,6 +100,10 @@ type printLogsRequest struct {
 	DocID    string `query:"doc_id"`
 	Page     string `query:"page"`
 	PageSize string `query:"page_size"`
+}
+
+type printLogIDRequest struct {
+	ID string `path:"id" required:"true"`
 }
 
 // Register mounts the printing endpoints. Handlers tolerate a nil service so
@@ -265,6 +288,147 @@ func Register(api huma.API, svc *Service) {
 	})
 
 	huma.Register(api, huma.Operation{
+		OperationID: "print.terms.list",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/print/terms",
+		Summary:     "List clause library entries",
+		Tags:        []string{"printing"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
+	}, func(ctx context.Context, in *termsListRequest) (*httpx.List[TermsDTO], error) {
+		if err := ensureService(svc); err != nil {
+			return nil, err
+		}
+		caps, tenantID, err := callerIdentity(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := requirePerm(caps, PermTemplateView); err != nil {
+			return nil, err
+		}
+		out, err := svc.ListTerms(ctx, tenantID, in.IncludeDisabled)
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewList(httpx.TraceFrom(ctx), out, httpx.DefaultPagination(), int64(len(out))), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "print.terms.create",
+		Method:      http.MethodPost,
+		Path:        "/api/v1/print/terms",
+		Summary:     "Create a clause library entry",
+		Tags:        []string{"printing"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
+	}, func(ctx context.Context, in *createTermsRequest) (*httpx.Item[TermsDTO], error) {
+		if err := ensureService(svc); err != nil {
+			return nil, err
+		}
+		caps, tenantID, err := callerIdentity(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := requirePerm(caps, PermTemplateEdit); err != nil {
+			return nil, err
+		}
+		out, err := svc.CreateTerms(ctx, actor(ctx, tenantID, "", ""), in.Body)
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewItem(httpx.TraceFrom(ctx), *out), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "print.terms.get",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/print/terms/{id}",
+		Summary:     "Get a clause library entry",
+		Tags:        []string{"printing"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
+	}, func(ctx context.Context, in *termsIDRequest) (*httpx.Item[TermsDTO], error) {
+		if err := ensureService(svc); err != nil {
+			return nil, err
+		}
+		caps, tenantID, err := callerIdentity(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := requirePerm(caps, PermTemplateView); err != nil {
+			return nil, err
+		}
+		id, err := parseID(in.ID, "id")
+		if err != nil {
+			return nil, err
+		}
+		out, err := svc.GetTerms(ctx, tenantID, id)
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewItem(httpx.TraceFrom(ctx), *out), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "print.terms.update",
+		Method:      http.MethodPut,
+		Path:        "/api/v1/print/terms/{id}",
+		Summary:     "Update a clause library entry",
+		Tags:        []string{"printing"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
+	}, func(ctx context.Context, in *updateTermsRequest) (*httpx.Item[TermsDTO], error) {
+		if err := ensureService(svc); err != nil {
+			return nil, err
+		}
+		caps, tenantID, err := callerIdentity(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := requirePerm(caps, PermTemplateEdit); err != nil {
+			return nil, err
+		}
+		id, err := parseID(in.ID, "id")
+		if err != nil {
+			return nil, err
+		}
+		out, err := svc.UpdateTerms(ctx, actor(ctx, tenantID, "", ""), id, in.Body)
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewItem(httpx.TraceFrom(ctx), *out), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "print.terms.delete",
+		Method:      http.MethodDelete,
+		Path:        "/api/v1/print/terms/{id}",
+		Summary:     "Soft-delete a clause library entry",
+		Tags:        []string{"printing"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
+	}, func(ctx context.Context, in *termsIDRequest) (*httpx.Item[httpx.Empty], error) {
+		if err := ensureService(svc); err != nil {
+			return nil, err
+		}
+		caps, tenantID, err := callerIdentity(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := requirePerm(caps, PermTemplateEdit); err != nil {
+			return nil, err
+		}
+		id, err := parseID(in.ID, "id")
+		if err != nil {
+			return nil, err
+		}
+		if err := svc.DeleteTerms(ctx, actor(ctx, tenantID, "", ""), tenantID, id); err != nil {
+			return nil, err
+		}
+		return httpx.NewItem(httpx.TraceFrom(ctx), httpx.Empty{OK: true}), nil
+	})
+
+	huma.Register(api, huma.Operation{
 		OperationID: "print.bindings.list",
 		Method:      http.MethodGet,
 		Path:        "/api/v1/print/bindings",
@@ -401,6 +565,7 @@ func Register(api huma.API, svc *Service) {
 		out, err := svc.Render(ctx, tenantID, caps, actor(ctx, tenantID, "", device), RenderInput{
 			DocType: in.Body.DocType, DocID: in.Body.DocID,
 			TemplateID: in.Body.TemplateID, Copies: in.Body.Copies, Device: device,
+			Force: in.Body.Force, TriggerSource: in.Body.TriggerSource,
 		})
 		if err != nil {
 			return nil, err
@@ -440,6 +605,33 @@ func Register(api huma.API, svc *Service) {
 			return nil, err
 		}
 		return httpx.NewList(httpx.TraceFrom(ctx), out, page, total), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "print.logs.file",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/print/logs/{id}/file",
+		Summary:     "Download an archived print PDF",
+		Tags:        []string{"printing"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
+	}, func(ctx context.Context, in *printLogIDRequest) (*httpx.Item[RenderDTO], error) {
+		if err := ensureService(svc); err != nil {
+			return nil, err
+		}
+		caps, tenantID, err := callerIdentity(ctx)
+		if err != nil {
+			return nil, err
+		}
+		id, err := parseID(in.ID, "id")
+		if err != nil {
+			return nil, err
+		}
+		out, err := svc.LogFile(ctx, tenantID, caps, id)
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewItem(httpx.TraceFrom(ctx), *out), nil
 	})
 
 	registerBatchRender(api, svc)
@@ -484,10 +676,12 @@ func actor(ctx context.Context, tenantID int64, ip, device string) audit.Actor {
 
 type batchRenderRequest struct {
 	Body struct {
-		DocType    string   `json:"doc_type" required:"true"`
-		DocIDs     []string `json:"doc_ids" required:"true" doc:"1-50 document ids, merged in order"`
-		TemplateID string   `json:"template_id,omitempty" doc:"Optional template applied to every document"`
-		Copies     int      `json:"copies,omitempty" doc:"1-99 copies of each document, default 1"`
+		DocType       string   `json:"doc_type" required:"true"`
+		DocIDs        []string `json:"doc_ids" required:"true" doc:"1-50 document ids, merged in order"`
+		TemplateID    string   `json:"template_id,omitempty" doc:"Optional template applied to every document"`
+		Copies        int      `json:"copies,omitempty" doc:"1-99 copies of each document, default 1"`
+		Force         bool     `json:"force,omitempty" doc:"bypass the renderer cache for every document"`
+		TriggerSource string   `json:"trigger_source,omitempty" doc:"DESKTOP, MOBILE, SERVER, API or BATCH"`
 	}
 	UserAgent string `header:"User-Agent"`
 	DeviceID  string `header:"X-Device-Id"`
@@ -520,6 +714,7 @@ func registerBatchRender(api huma.API, svc *Service) {
 		out, err := svc.RenderBatch(ctx, tenantID, caps, actor(ctx, tenantID, "", device), BatchRenderInput{
 			DocType: in.Body.DocType, DocIDs: in.Body.DocIDs,
 			TemplateID: in.Body.TemplateID, Copies: in.Body.Copies, Device: device,
+			Force: in.Body.Force, TriggerSource: in.Body.TriggerSource,
 		})
 		if err != nil {
 			return nil, err

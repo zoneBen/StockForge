@@ -35,6 +35,9 @@ type BatchRenderInput struct {
 	TemplateID string
 	Copies     int
 	Device     string
+	Force      bool
+	// TriggerSource is recorded on every render and the merged batch log.
+	TriggerSource string
 }
 
 // BatchRenderDTO is the merged PDF response.
@@ -75,6 +78,10 @@ func (s *Service) RenderBatch(ctx context.Context, tenantID int64, caps *authx.C
 		return nil, apperr.Validation(fmt.Sprintf("documents × copies must not exceed %d", MaxBatchPrintUnits))
 	}
 
+	trigger := normalizeTriggerSource(in.TriggerSource)
+	if strings.TrimSpace(in.TriggerSource) == "" {
+		trigger = "BATCH"
+	}
 	seen := make(map[string]struct{}, len(in.DocIDs))
 	readers := make([]io.ReadSeeker, 0, totalCopies)
 	totalInputBytes := 0
@@ -90,7 +97,8 @@ func (s *Service) RenderBatch(ctx context.Context, tenantID int64, caps *authx.C
 
 		rendered, err := s.Render(ctx, tenantID, caps, actor, RenderInput{
 			DocType: docType, DocID: docID, TemplateID: in.TemplateID,
-			Copies: copies, Device: in.Device,
+			Copies: copies, Device: in.Device, Force: in.Force,
+			TriggerSource: trigger,
 		})
 		if err != nil {
 			return nil, err
@@ -135,10 +143,31 @@ func (s *Service) RenderBatch(ctx context.Context, tenantID int64, caps *authx.C
 		return nil, apperr.Internal("cannot read the merged PDF").WithCause(err)
 	}
 	sum := sha256.Sum256(data)
+	sha := hex.EncodeToString(sum[:])
 	fileName := fmt.Sprintf("%s_%d份_%s.pdf", docTypeName(docType), totalCopies, time.Now().Format("20060102"))
+	archivedPath, err := s.archivePDF(data, fileName)
+	if err != nil {
+		return nil, apperr.Internal("cannot archive the merged PDF").WithCause(err)
+	}
+	templateID := int64(0)
+	if strings.TrimSpace(in.TemplateID) != "" {
+		if parsed, parseErr := parseID(in.TemplateID, "template_id"); parseErr == nil {
+			templateID = parsed
+		}
+	}
+	if err := s.store.InsertPrintLog(ctx, PrintLog{
+		TenantID: tenantID, UserID: actor.UserID, TemplateID: templateID,
+		TemplateVersion: 0, DocType: docType, DocID: 0, DocNo: fileName,
+		Copies: totalCopies, PageCount: &pageCount, Result: "SUCCESS",
+		IP: actor.IP, Device: actor.UserAgent, FileName: fileName,
+		FilePath: archivedPath, TriggerSource: trigger, SHA256: sha,
+		SizeBytes: int64(len(data)),
+	}); err != nil {
+		return nil, internal(err)
+	}
 	return &BatchRenderDTO{
 		FileName: fileName, ContentType: "application/pdf",
-		SHA256: hex.EncodeToString(sum[:]), SizeBytes: int64(len(data)),
+		SHA256: sha, SizeBytes: int64(len(data)),
 		PDFBase64: base64.StdEncoding.EncodeToString(data), DocCount: len(in.DocIDs),
 		Copies: copies, PageCount: &pageCount,
 	}, nil

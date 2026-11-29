@@ -890,8 +890,16 @@
           "doc_type": {
             "type": "string"
           },
+          "force": {
+            "description": "bypass the renderer cache for every document",
+            "type": "boolean"
+          },
           "template_id": {
             "description": "Optional template applied to every document",
+            "type": "string"
+          },
+          "trigger_source": {
+            "description": "DESKTOP, MOBILE, SERVER, API or BATCH",
             "type": "string"
           }
         },
@@ -2372,6 +2380,22 @@
         ],
         "type": "object"
       },
+      "EnvelopeGeneralLedgerDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/GeneralLedgerDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "EnvelopeInfo": {
         "additionalProperties": false,
         "properties": {
@@ -2822,6 +2846,28 @@
         ],
         "type": "object"
       },
+      "EnvelopeListTermsDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/TermsDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "EnvelopeListUnitDTO": {
         "additionalProperties": false,
         "properties": {
@@ -3201,6 +3247,22 @@
         ],
         "type": "object"
       },
+      "EnvelopeTermsDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TermsDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "EnvelopeTodosDTO": {
         "additionalProperties": false,
         "properties": {
@@ -3439,6 +3501,151 @@
         "required": [
           "id",
           "name"
+        ],
+        "type": "object"
+      },
+      "GeneralLedgerAccountDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "balance": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type",
+          "balance"
+        ],
+        "type": "object"
+      },
+      "GeneralLedgerDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/GeneralLedgerAccountDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "as_of": {
+            "type": "string"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/GeneralLedgerEntryDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "net_balance": {
+            "type": "string"
+          },
+          "payable": {
+            "type": "string"
+          },
+          "period": {
+            "$ref": "#/components/schemas/GeneralLedgerPeriodDTO"
+          },
+          "receivable": {
+            "type": "string"
+          },
+          "total_balance": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "as_of",
+          "period",
+          "total_balance",
+          "receivable",
+          "payable",
+          "net_balance",
+          "accounts",
+          "entries"
+        ],
+        "type": "object"
+      },
+      "GeneralLedgerEntryDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "account_name": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "direction": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "doc_date": {
+            "type": "string"
+          },
+          "doc_no": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "partner_name": {
+            "type": "string"
+          },
+          "payment_type": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "doc_no",
+          "doc_date",
+          "payment_type",
+          "account_id",
+          "account_name",
+          "partner_name",
+          "amount",
+          "direction",
+          "remark",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "GeneralLedgerPeriodDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
         ],
         "type": "object"
       },
@@ -3690,6 +3897,10 @@
           "base_quantity": {
             "type": "string"
           },
+          "base_unit_decimals": {
+            "format": "int64",
+            "type": "integer"
+          },
           "batch_no": {
             "type": "string"
           },
@@ -3742,6 +3953,10 @@
           "target_warehouse_name": {
             "type": "string"
           },
+          "unit_decimals": {
+            "format": "int64",
+            "type": "integer"
+          },
           "unit_id": {
             "type": "string"
           },
@@ -3765,6 +3980,8 @@
           "sku_id",
           "unit_id",
           "unit_name",
+          "unit_decimals",
+          "base_unit_decimals",
           "quantity",
           "base_quantity",
           "unit_price",
@@ -3802,6 +4019,12 @@
           "error_message": {
             "type": "string"
           },
+          "file_name": {
+            "type": "string"
+          },
+          "file_path": {
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -3818,6 +4041,13 @@
           "result": {
             "type": "string"
           },
+          "sha256": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
           "template_id": {
             "type": "string"
           },
@@ -3827,6 +4057,9 @@
           "template_version": {
             "format": "int64",
             "type": "integer"
+          },
+          "trigger_source": {
+            "type": "string"
           },
           "user_id": {
             "type": "string"
@@ -5111,7 +5344,15 @@
           "doc_type": {
             "type": "string"
           },
+          "force": {
+            "description": "bypass the renderer cache",
+            "type": "boolean"
+          },
           "template_id": {
+            "type": "string"
+          },
+          "trigger_source": {
+            "description": "DESKTOP, MOBILE, SERVER, API or BATCH",
             "type": "string"
           }
         },
@@ -5882,6 +6123,15 @@
           "status": {
             "type": "string"
           },
+          "terms_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "terms_name": {
+            "type": "string"
+          },
           "updated_at": {
             "type": "string"
           }
@@ -5898,6 +6148,8 @@
           "page_size",
           "orientation",
           "model",
+          "terms_id",
+          "terms_name",
           "created_by",
           "created_at",
           "updated_at"
@@ -5929,6 +6181,9 @@
             "type": "string"
           },
           "status": {
+            "type": "string"
+          },
+          "terms_id": {
             "type": "string"
           }
         },
@@ -5987,6 +6242,86 @@
             "type": "string"
           },
           "status": {
+            "type": "string"
+          },
+          "terms_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "TermsDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "content",
+          "enabled",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "TermsInput": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "content"
+        ],
+        "type": "object"
+      },
+      "TermsUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "name": {
             "type": "string"
           }
         },
@@ -8875,6 +9210,64 @@
         ]
       }
     },
+    "/api/v1/finance/general-ledger": {
+      "get": {
+        "operationId": "finance.general_ledger.get",
+        "parameters": [
+          {
+            "description": "YYYY-MM-DD inclusive; defaults to the first day of the period",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "YYYY-MM-DD inclusive; defaults to the first day of the period",
+              "type": "string"
+            }
+          },
+          {
+            "description": "YYYY-MM-DD inclusive; defaults to today",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "YYYY-MM-DD inclusive; defaults to today",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeGeneralLedgerDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "General ledger: enabled account balances, open AR/AP and period cash movements",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
     "/api/v1/inventory/ledger": {
       "get": {
         "operationId": "inventory.ledger.list",
@@ -10858,6 +11251,52 @@
         ]
       }
     },
+    "/api/v1/print/logs/{id}/file": {
+      "get": {
+        "operationId": "print.logs.file",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeRenderDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Download an archived print PDF",
+        "tags": [
+          "printing"
+        ]
+      }
+    },
     "/api/v1/print/render": {
       "post": {
         "operationId": "print.render",
@@ -11267,6 +11706,240 @@
           }
         ],
         "summary": "Preview a template with sample or current document data",
+        "tags": [
+          "printing"
+        ]
+      }
+    },
+    "/api/v1/print/terms": {
+      "get": {
+        "operationId": "print.terms.list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "include_disabled",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeListTermsDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List clause library entries",
+        "tags": [
+          "printing"
+        ]
+      },
+      "post": {
+        "operationId": "print.terms.create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TermsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeTermsDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Create a clause library entry",
+        "tags": [
+          "printing"
+        ]
+      }
+    },
+    "/api/v1/print/terms/{id}": {
+      "delete": {
+        "operationId": "print.terms.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeEmpty"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Soft-delete a clause library entry",
+        "tags": [
+          "printing"
+        ]
+      },
+      "get": {
+        "operationId": "print.terms.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeTermsDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get a clause library entry",
+        "tags": [
+          "printing"
+        ]
+      },
+      "put": {
+        "operationId": "print.terms.update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TermsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeTermsDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Update a clause library entry",
         "tags": [
           "printing"
         ]

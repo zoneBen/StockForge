@@ -125,6 +125,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '应收应付', permission: 'finance.ar_ap.view' },
       },
       {
+        path: 'finance/general-ledger',
+        name: 'finance-general-ledger',
+        component: () => import('@/features/finance/GeneralLedgerPage.vue'),
+        meta: { title: '总账', permission: 'finance.account.view' },
+      },
+      {
         path: 'printing',
         name: 'printing',
         component: () => import('@/features/printing/PrintingPage.vue'),

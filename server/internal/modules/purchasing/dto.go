@@ -65,16 +65,18 @@ func toDocumentDTO(doc *Document, lines []Line) DocumentDTO {
 			SKUID:               idString(line.SKUID),
 			UnitID:              idString(line.UnitID),
 			UnitName:            line.UnitName,
-			Quantity:            dec.FormatQty(line.Quantity),
-			BaseQuantity:        dec.FormatQty(line.BaseQuantity),
+			UnitDecimals:        line.UnitDecimals,
+			BaseUnitDecimals:    line.BaseUnitDecimals,
+			Quantity:            dec.FormatQtyDecimals(line.Quantity, line.UnitDecimals),
+			BaseQuantity:        dec.FormatQtyDecimals(line.BaseQuantity, line.BaseUnitDecimals),
 			UnitPrice:           dec.FormatCost(line.UnitPrice),
 			Amount:              dec.FormatAmount(line.Amount),
 			WarehouseID:         idString(line.WarehouseID),
 			TargetWarehouseName: line.TargetWarehouseName,
 			BatchNo:             line.BatchNo,
 			Remark:              line.Remark,
-			FulfilledQuantity:   dec.FormatQty(line.FulfilledQuantity),
-			ReturnedQuantity:    dec.FormatQty(line.ReturnedQuantity),
+			FulfilledQuantity:   dec.FormatQtyDecimals(line.FulfilledQuantity, line.UnitDecimals),
+			ReturnedQuantity:    dec.FormatQtyDecimals(line.ReturnedQuantity, line.UnitDecimals),
 		}
 		if strings.TrimSpace(line.Spec) != "" {
 			spec := line.Spec
@@ -89,7 +91,7 @@ func toDocumentDTO(doc *Document, lines []Line) DocumentDTO {
 			dto.SourceLineID = &id
 		}
 		if line.CountedQuantity != nil {
-			v := dec.FormatQty(*line.CountedQuantity)
+			v := dec.FormatQtyDecimals(*line.CountedQuantity, line.UnitDecimals)
 			dto.CountedQuantity = &v
 		}
 		out.Lines = append(out.Lines, dto)

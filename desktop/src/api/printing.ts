@@ -17,6 +17,8 @@ import type {
   PrintTemplate,
   PrintTemplateInput,
   PrintTemplateUpdate,
+  PrintTerms,
+  PrintTermsInput,
 } from './types';
 
 const API_PREFIX = '/api/v1';
@@ -62,6 +64,45 @@ export async function updatePrintTemplate(
     method: 'PUT',
     path: `${API_PREFIX}/print/templates/${encodeURIComponent(id)}`,
     body: input,
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Terms / clauses                                                    */
+/* ------------------------------------------------------------------ */
+
+export async function listPrintTerms(): Promise<PrintTerms[]> {
+  return requestData<PrintTerms[]>({
+    method: 'GET',
+    path: `${API_PREFIX}/print/terms`,
+  });
+}
+
+export async function createPrintTerms(
+  input: PrintTermsInput,
+): Promise<PrintTerms> {
+  return requestData<PrintTerms>({
+    method: 'POST',
+    path: `${API_PREFIX}/print/terms`,
+    body: input,
+  });
+}
+
+export async function updatePrintTerms(
+  id: string,
+  input: Partial<PrintTermsInput>,
+): Promise<PrintTerms> {
+  return requestData<PrintTerms>({
+    method: 'PUT',
+    path: `${API_PREFIX}/print/terms/${encodeURIComponent(id)}`,
+    body: input,
+  });
+}
+
+export async function deletePrintTerms(id: string): Promise<void> {
+  await requestData<unknown>({
+    method: 'DELETE',
+    path: `${API_PREFIX}/print/terms/${encodeURIComponent(id)}`,
   });
 }
 
@@ -164,4 +205,14 @@ export async function listPrintLogs(
   addQuery(query, 'doc_type', params.docType);
   addQuery(query, 'doc_id', params.docId);
   return requestPage<PrintLog>(`${API_PREFIX}/print/logs`, query);
+}
+
+/** Loads the archived PDF copy recorded by a print log row. */
+export async function getPrintLogFile(
+  id: string,
+): Promise<PrintRenderResult> {
+  return requestData<PrintRenderResult>({
+    method: 'GET',
+    path: `${API_PREFIX}/print/logs/${encodeURIComponent(id)}/file`,
+  });
 }

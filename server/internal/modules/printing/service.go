@@ -66,13 +66,14 @@ func policyResourceFor(docType string) string {
 
 // Service implements template CRUD, bindings, preview, render and logs.
 type Service struct {
-	store    *Store
-	docs     *purchasing.Service
-	prodDocs ProductionDocuments
-	catalog  *masterdata.Service
-	renderer PDFRenderer
-	now      clock.Clock
-	logger   *slog.Logger
+	store      *Store
+	docs       *purchasing.Service
+	prodDocs   ProductionDocuments
+	catalog    *masterdata.Service
+	renderer   PDFRenderer
+	now        clock.Clock
+	logger     *slog.Logger
+	archiveDir string
 }
 
 // NewService wires the printing use cases.
@@ -91,6 +92,15 @@ func (s *Service) SetProductionDocuments(prodDocs ProductionDocuments) {
 	}
 }
 
+// SetArchiveDir configures the permanent print-archive directory. When empty,
+// archiving is skipped (useful for unit tests that construct the service
+// directly); the server always sets this from print.archive_dir.
+func (s *Service) SetArchiveDir(dir string) {
+	if s != nil {
+		s.archiveDir = strings.TrimSpace(dir)
+	}
+}
+
 // TemplateDTO is the client-facing template.
 type TemplateDTO struct {
 	ID             string        `json:"id"`
@@ -104,6 +114,8 @@ type TemplateDTO struct {
 	PageSize       string        `json:"page_size"`
 	Orientation    string        `json:"orientation"`
 	Model          TemplateModel `json:"model"`
+	TermsID        *string       `json:"terms_id"`
+	TermsName      string        `json:"terms_name"`
 	CreatedBy      string        `json:"created_by"`
 	CreatedAt      string        `json:"created_at"`
 	UpdatedAt      string        `json:"updated_at"`
@@ -118,15 +130,18 @@ type TemplateInput struct {
 	Status     string         `json:"status,omitempty"`
 	IsDefault  bool           `json:"is_default,omitempty"`
 	Model      *TemplateModel `json:"model"`
+	TermsID    string         `json:"terms_id,omitempty"`
 	ChangeNote string         `json:"change_note,omitempty"`
 }
 
 // TemplateUpdate updates a template. A model change always creates a version.
+// TermsID is a pointer so nil keeps the current link and "" clears it.
 type TemplateUpdate struct {
 	Name       string         `json:"name,omitempty"`
 	Status     string         `json:"status,omitempty"`
 	IsDefault  *bool          `json:"is_default,omitempty"`
 	Model      *TemplateModel `json:"model,omitempty"`
+	TermsID    *string        `json:"terms_id,omitempty"`
 	ChangeNote string         `json:"change_note,omitempty"`
 }
 
@@ -161,6 +176,12 @@ type RenderInput struct {
 	Copies     int
 	IP         string
 	Device     string
+	// Force bypasses the renderer cache so changed company/partner/terms data
+	// is reflected without waiting for a template version bump.
+	Force bool
+	// TriggerSource records where the render came from (DESKTOP, MOBILE,
+	// SERVER, API, BATCH). It is stored on the print log.
+	TriggerSource string
 }
 
 // RenderDTO is the M2 render response (base64 PDF is acceptable for M2).
@@ -206,6 +227,11 @@ type LogDTO struct {
 	ErrorMessage    string `json:"error_message,omitempty"`
 	IP              string `json:"ip,omitempty"`
 	Device          string `json:"device,omitempty"`
+	FileName        string `json:"file_name,omitempty"`
+	FilePath        string `json:"file_path,omitempty"`
+	TriggerSource   string `json:"trigger_source,omitempty"`
+	SHA256          string `json:"sha256,omitempty"`
+	SizeBytes       int64  `json:"size_bytes,omitempty"`
 	CreatedAt       string `json:"created_at"`
 }
 
@@ -269,6 +295,10 @@ func (s *Service) CreateTemplate(ctx context.Context, actor audit.Actor, in Temp
 	if err := in.Model.Validate(); err != nil {
 		return nil, apperr.Validation(err.Error())
 	}
+	termsID, err := s.resolveTermsID(ctx, actor.TenantID, in.TermsID)
+	if err != nil {
+		return nil, err
+	}
 	t := &Template{
 		ID:             s.store.ids.Next(),
 		TenantID:       actor.TenantID,
@@ -282,6 +312,7 @@ func (s *Service) CreateTemplate(ctx context.Context, actor audit.Actor, in Temp
 		Status:         status,
 		CurrentVersion: 1,
 		IsDefault:      in.IsDefault,
+		TermsID:        termsID,
 		CreatedBy:      actor.UserID,
 	}
 	if status != StatusActive {
@@ -324,6 +355,13 @@ func (s *Service) UpdateTemplate(ctx context.Context, actor audit.Actor, id int6
 	}
 	if in.IsDefault != nil {
 		current.IsDefault = *in.IsDefault
+	}
+	if in.TermsID != nil {
+		termsID, err := s.resolveTermsID(ctx, actor.TenantID, *in.TermsID)
+		if err != nil {
+			return nil, err
+		}
+		current.TermsID = termsID
 	}
 	if current.Status != StatusActive {
 		current.IsDefault = false
@@ -496,6 +534,10 @@ func (s *Service) Preview(ctx context.Context, tenantID int64, caps *authx.Capab
 	if err != nil {
 		return nil, internal(err)
 	}
+	terms, err := s.loadTermsForTemplate(ctx, tenantID, t)
+	if err != nil {
+		return nil, internal(err)
+	}
 	docType := t.DocType
 	docVersion := "sample"
 	var data map[string]any
@@ -506,9 +548,9 @@ func (s *Service) Preview(ctx context.Context, tenantID int64, caps *authx.Capab
 		}
 		docVersion = doc.UpdatedAt
 		partner, _, _ := s.loadPartner(ctx, tenantID, caps, doc)
-		data = buildPrintData(company, partner, doc, displayName(caps), PageInfo{Current: 1, Total: 1}, s.now.Now())
+		data = buildPrintData(company, terms, partner, doc, displayName(caps), PageInfo{Current: 1, Total: 1}, s.now.Now())
 	} else {
-		data = SampleData(company, displayName(caps), docType, s.now.Now())
+		data = SampleData(company, terms, displayName(caps), docType, s.now.Now())
 	}
 	resource := policyResourceFor(docType)
 	ApplyMasking(data, caps, resource)
@@ -533,6 +575,9 @@ func (s *Service) Preview(ctx context.Context, tenantID int64, caps *authx.Capab
 		return nil, rendererUnavailable()
 	}
 	key := cacheKey(tenantID, t, idString(docID), docVersion, MaskingFingerprint(caps, resource))
+	if terms != nil {
+		key += "|" + termsFingerprint(terms)
+	}
 	result, err := s.renderer.Render(ctx, key, htmlDoc)
 	if err != nil {
 		return nil, mapRendererError(err)
@@ -598,12 +643,17 @@ func (s *Service) Render(ctx context.Context, tenantID int64, caps *authx.Capabi
 		}
 	}
 
+	terms, err := s.loadTermsForTemplate(ctx, tenantID, t)
+	if err != nil {
+		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", err.Error())
+		return nil, internal(err)
+	}
 	company, err := s.store.CompanyProfile(ctx, tenantID)
 	if err != nil {
 		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", err.Error())
 		return nil, internal(err)
 	}
-	data := buildPrintData(company, partner, doc, displayName(caps), PageInfo{Current: 1, Total: 1}, s.now.Now())
+	data := buildPrintData(company, terms, partner, doc, displayName(caps), PageInfo{Current: 1, Total: 1}, s.now.Now())
 	resource := policyResourceFor(docType)
 	ApplyMasking(data, caps, resource)
 	htmlDoc, err := RenderHTML(&t.Model, data)
@@ -616,6 +666,13 @@ func (s *Service) Render(ctx context.Context, tenantID int64, caps *authx.Capabi
 		return nil, rendererUnavailable()
 	}
 	key := cacheKey(tenantID, t, doc.ID, doc.UpdatedAt, MaskingFingerprint(caps, resource))
+	if terms != nil {
+		key += "|" + termsFingerprint(terms)
+	}
+	if in.Force {
+		// A fresh key misses the cache even when every input hash is unchanged.
+		key += "|force-" + forceNonce()
+	}
 	result, err := s.renderer.Render(ctx, key, htmlDoc)
 	if err != nil {
 		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", err.Error())
@@ -630,11 +687,18 @@ func (s *Service) Render(ctx context.Context, tenantID int64, caps *authx.Capabi
 		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", "cannot read PDF page count: "+err.Error())
 		return nil, apperr.Internal("cannot read the rendered PDF").WithCause(err)
 	}
+	fileName := pdfFileName(doc)
+	archivedPath, err := s.archivePDF(result.Data, fileName)
+	if err != nil {
+		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", "archive pdf: "+err.Error())
+		return nil, apperr.Internal("cannot archive the rendered PDF").WithCause(err)
+	}
 	sum := sha256.Sum256(result.Data)
+	sha := hex.EncodeToString(sum[:])
 	dto := &RenderDTO{
-		FileName:        pdfFileName(doc),
+		FileName:        fileName,
 		ContentType:     "application/pdf",
-		SHA256:          hex.EncodeToString(sum[:]),
+		SHA256:          sha,
 		SizeBytes:       int64(len(result.Data)),
 		PDFBase64:       base64.StdEncoding.EncodeToString(result.Data),
 		PageCount:       &pageCount,
@@ -646,7 +710,9 @@ func (s *Service) Render(ctx context.Context, tenantID int64, caps *authx.Capabi
 		TenantID: tenantID, UserID: actor.UserID, TemplateID: t.ID,
 		TemplateVersion: t.CurrentVersion, DocType: doc.DocType, DocID: documentNumericID(doc),
 		DocNo: doc.DocNo, Copies: copies, PageCount: &pageCount, Result: "SUCCESS",
-		IP: in.IP, Device: in.Device,
+		IP: in.IP, Device: in.Device, FileName: fileName, FilePath: archivedPath,
+		TriggerSource: normalizeTriggerSource(in.TriggerSource), SHA256: sha,
+		SizeBytes: int64(len(result.Data)),
 	}); err != nil {
 		return nil, internal(err)
 	}
@@ -781,6 +847,7 @@ func (s *Service) logFailure(ctx context.Context, tenantID int64, actor audit.Ac
 		TemplateVersion: t.CurrentVersion, DocType: doc.DocType, DocID: documentNumericID(doc),
 		DocNo: doc.DocNo, Copies: copies, Result: result,
 		ErrorMessage: truncate(message, 500), IP: in.IP, Device: in.Device,
+		TriggerSource: normalizeTriggerSource(in.TriggerSource),
 	}
 	if err := s.store.InsertPrintLog(ctx, entry); err != nil && s.logger != nil {
 		s.logger.Error("could not write failed print log", slog.Any("error", err))
@@ -830,14 +897,19 @@ func sanitizeFileName(name string) string {
 }
 
 func toTemplateDTO(t Template) TemplateDTO {
-	return TemplateDTO{
+	out := TemplateDTO{
 		ID: idString(t.ID), Code: t.Code, Name: t.Name, DocType: t.DocType,
 		Engine: t.Engine, Status: t.Status, CurrentVersion: t.CurrentVersion,
 		IsDefault: t.IsDefault, PageSize: t.PageSize, Orientation: t.Orientation,
-		Model: t.Model, CreatedBy: idString(t.CreatedBy),
+		Model: t.Model, TermsName: t.TermsName, CreatedBy: idString(t.CreatedBy),
 		CreatedAt: t.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt: t.UpdatedAt.UTC().Format(time.RFC3339),
 	}
+	if t.TermsID != nil {
+		id := idString(*t.TermsID)
+		out.TermsID = &id
+	}
+	return out
 }
 
 func toBindingDTO(b Binding) BindingDTO {
@@ -864,7 +936,9 @@ func toLogDTO(l PrintLog) LogDTO {
 		TemplateVersion: l.TemplateVersion, DocType: l.DocType,
 		DocID: idString(l.DocID), DocNo: l.DocNo, Copies: l.Copies,
 		PageCount: l.PageCount, Result: l.Result, ErrorMessage: l.ErrorMessage,
-		IP: l.IP, Device: l.Device, CreatedAt: l.CreatedAt.UTC().Format(time.RFC3339),
+		IP: l.IP, Device: l.Device, FileName: l.FileName, FilePath: l.FilePath,
+		TriggerSource: l.TriggerSource, SHA256: l.SHA256, SizeBytes: l.SizeBytes,
+		CreatedAt: l.CreatedAt.UTC().Format(time.RFC3339),
 	}
 }
 

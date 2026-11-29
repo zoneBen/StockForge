@@ -76,6 +76,15 @@ func Format(d decimal.Decimal, scale int32) string {
 // FormatQty renders a quantity with 6 decimals.
 func FormatQty(d decimal.Decimal) string { return Format(d, ScaleQty) }
 
+// FormatQtyDecimals renders a quantity with the unit's configured decimal
+// places. Values outside 0..ScaleQty fall back to the storage scale.
+func FormatQtyDecimals(d decimal.Decimal, decimals int) string {
+	if decimals < 0 || decimals > ScaleQty {
+		decimals = ScaleQty
+	}
+	return Format(d, int32(decimals))
+}
+
 // FormatCost renders a unit price/cost with 6 decimals.
 func FormatCost(d decimal.Decimal) string { return Format(d, ScaleCost) }
 

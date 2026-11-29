@@ -33,4 +33,5 @@ print:
   # 中文打印字体；若为空可自动发现本机 Chrome/Edge
   font_dir: ../deploy/fonts
   cache_dir: ./data/pdf-cache
+  archive_dir: ./data/print-archive
   timeout_seconds: 15

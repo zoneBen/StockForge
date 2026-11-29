@@ -106,6 +106,11 @@ type agingRequest struct {
 	PartnerID string `query:"partner_id"`
 }
 
+type generalLedgerRequest struct {
+	From string `query:"from" doc:"YYYY-MM-DD inclusive; defaults to the first day of the period"`
+	To   string `query:"to" doc:"YYYY-MM-DD inclusive; defaults to today"`
+}
+
 // Register mounts the finance endpoints.
 func Register(api huma.API, svc *Service) {
 	proj := policy.New()
@@ -499,6 +504,34 @@ func Register(api huma.API, svc *Service) {
 		}
 		return httpx.NewItem(httpx.TraceFrom(ctx),
 			httpx.NewProjected[AgingResultDTO](proj.Project(PolicyARAP, *out, caps))), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "finance.general_ledger.get",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/finance/general-ledger",
+		Summary:     "General ledger: enabled account balances, open AR/AP and period cash movements",
+		Tags:        []string{"finance"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAnyPerm(PermAccountView, PermARAPView)},
+	}, func(ctx context.Context, in *generalLedgerRequest) (*httpx.Item[GeneralLedgerDTO], error) {
+		if svc == nil {
+			return nil, apperr.Internal("finance service is not configured")
+		}
+		from, to, err := parseDateRange(in.From, in.To)
+		if err != nil {
+			return nil, err
+		}
+		tenantID, err := tenantFrom(ctx)
+		if err != nil {
+			return nil, err
+		}
+		caps := authx.CapabilitiesFrom(ctx)
+		out, err := svc.GeneralLedger(ctx, tenantID, caps, LedgerFilter{From: from, To: to})
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewItem(httpx.TraceFrom(ctx), *out), nil
 	})
 }
 

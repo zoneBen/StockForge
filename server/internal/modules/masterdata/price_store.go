@@ -185,12 +185,13 @@ func (s *Store) ResolvePartnerPrice(ctx context.Context, tenantID, partnerID, pr
 		SELECT pp.id, pp.partner_id, p.name, pp.product_id, pr.code, pr.name, COALESCE(pr.spec, ''),
 		       pp.sku_id, COALESCE(s.barcode, ''), pp.min_qty, pp.price,
 		       pp.valid_from, pp.valid_to, pp.enabled, pp.updated_at`+partnerPriceFrom+`
-		WHERE pp.tenant_id = ? AND pp.partner_id = ? AND pp.product_id = ? AND pp.sku_id = ?
+		WHERE pp.tenant_id = ? AND pp.partner_id = ? AND pp.product_id = ?
+		  AND (pp.sku_id = ? OR pp.sku_id = 0)
 		  AND pp.enabled = 1 AND pp.deleted_at IS NULL AND pp.min_qty <= ?
 		  AND (pp.valid_from IS NULL OR pp.valid_from <= ?)
 		  AND (pp.valid_to IS NULL OR pp.valid_to >= ?)
-		ORDER BY pp.min_qty DESC
-		LIMIT 1`, tenantID, partnerID, productID, skuID, quantity.String(), date, date)
+		ORDER BY (pp.sku_id = ?) DESC, pp.min_qty DESC
+		LIMIT 1`, tenantID, partnerID, productID, skuID, quantity.String(), date, date, skuID)
 	item, err := scanPartnerPrice(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound

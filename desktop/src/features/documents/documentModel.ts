@@ -200,15 +200,15 @@ export function documentTypeLabel(docType: string | null | undefined): string {
 
 export function documentTypeGroupLabel(docType: string | null | undefined): string {
   if (isProductionDocType(docType)) {
-    return 'MANUFACTURING';
+    return '生产';
   }
   switch (documentBehavior(docType)?.group) {
     case 'purchase':
-      return 'PURCHASING';
+      return '采购';
     case 'sales':
-      return 'SALES';
+      return '销售';
     case 'inventory':
-      return 'INVENTORY';
+      return '库存';
     default:
       return 'DOCUMENTS';
   }

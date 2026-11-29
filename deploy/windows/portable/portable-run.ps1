@@ -217,6 +217,7 @@ print:
   browser_path: ""
   cache_dir: ./data/pdf-cache
   spool_dir: ./data/print-spool
+  archive_dir: ./data/print-archive
   dispatch_enabled: false
   dispatch_command: []
   poll_seconds: 5

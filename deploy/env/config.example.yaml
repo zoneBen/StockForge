@@ -45,10 +45,10 @@ idgen:
   node: 1
 
 app:
-  server_version: "1.4.1"
+  server_version: "1.5.0"
   min_client_versions:
-    desktop: "1.4.1"
-    mobile: "1.4.1"
+    desktop: "1.5.0"
+    mobile: "1.5.0"
 
 approval:
   # 0 表示关闭；大于 0 时，单据金额达到该值需要 approval.high_value.approve。
@@ -58,6 +58,9 @@ print:
   # 留空时自动发现本机 Chrome/Edge。
   browser_path: ""
   cache_dir: ./data/pdf-cache
+  # 成功打印的 PDF 永久归档目录（不会自动删除），请与数据库一起备份。
+  # 可用 STOCKFORGE_PRINT_ARCHIVE_DIR 覆盖。
+  archive_dir: ./data/print-archive
   spool_dir: ./data/print-spool
   timeout_seconds: 15
   enabled: true

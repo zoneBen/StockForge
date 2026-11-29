@@ -481,6 +481,34 @@ func TestFinanceLifecycle(t *testing.T) {
 		t.Fatalf("bank ledger directions = %v", directions)
 	}
 
+	// General ledger: enabled account balances (900 + 570), open AR 100 and
+	// open AP 80, with the approved payment and both transfer sides as entries.
+	ledger, err := finSvc.GeneralLedger(ctx, 1, caps, LedgerFilter{})
+	if err != nil {
+		t.Fatalf("general ledger: %v", err)
+	}
+	if len(ledger.Accounts) != 2 {
+		t.Fatalf("general ledger accounts = %#v", ledger.Accounts)
+	}
+	if ledger.TotalBalance != "1470.0000" {
+		t.Fatalf("general ledger total balance = %s, want 1470.0000", ledger.TotalBalance)
+	}
+	if ledger.Receivable != "100.0000" || ledger.Payable != "80.0000" {
+		t.Fatalf("general ledger AR/AP = %s/%s, want 100.0000/80.0000", ledger.Receivable, ledger.Payable)
+	}
+	if ledger.NetBalance != "1490.0000" {
+		t.Fatalf("general ledger net balance = %s, want 1490.0000", ledger.NetBalance)
+	}
+	var ledgerRows int
+	for _, entry := range ledger.Entries {
+		if entry.ID == idString(paymentID) || entry.ID == idString(transferID) {
+			ledgerRows++
+		}
+	}
+	if ledgerRows != 3 {
+		t.Fatalf("general ledger entry rows = %d, want 3 (payment + transfer sides)", ledgerRows)
+	}
+
 	// Audit rows exist for finance writes.
 	var auditCount int
 	if err := db.QueryRowContext(ctx, `

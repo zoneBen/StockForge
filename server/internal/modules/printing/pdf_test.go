@@ -74,7 +74,7 @@ func TestRetailReceiptPDFIsNarrowerThanA4(t *testing.T) {
 
 	company := CompanyProfile{Name: "测试零售有限公司", Phone: "010-00000000"}
 	now := time.Date(2026, 11, 28, 10, 30, 0, 0, time.UTC)
-	data := SampleData(company, "收银员", DocTypeRetailSale, now)
+	data := SampleData(company, nil, "收银员", DocTypeRetailSale, now)
 
 	var receiptModel *TemplateModel
 	builtins := builtinTemplates()

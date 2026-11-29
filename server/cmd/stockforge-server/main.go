@@ -203,6 +203,10 @@ func run(args []string) error {
 		logger,
 	)
 	printingService.SetProductionDocuments(manufacturingService)
+	printingService.SetArchiveDir(cfg.Print.ArchiveDir)
+	if cfg.Print.ArchiveDir != "" {
+		logger.Info("print archive enabled", "archive_dir", cfg.Print.ArchiveDir)
+	}
 
 	var printDispatcher printjobs.Dispatcher
 	if cfg.Print.DispatchEnabled {

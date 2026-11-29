@@ -188,7 +188,8 @@ func (s *Store) GetDocument(ctx context.Context, q queryer, tenantID, id int64, 
 
 const lineSelect = `
 	SELECT l.id, l.line_no, l.product_id, p.code, p.name, p.spec,
-	       l.sku_id, l.unit_id, u.name, l.quantity, l.base_quantity,
+	       l.sku_id, l.unit_id, u.name, u.decimals, COALESCE(bu.decimals, u.decimals),
+	       l.quantity, l.base_quantity,
 	       l.unit_price, l.amount, l.warehouse_id,
 	       l.target_warehouse_id, COALESCE(tw.name, ''),
 	       l.batch_no, l.remark, l.source_line_id,
@@ -196,6 +197,7 @@ const lineSelect = `
 	FROM biz_document_line l
 	JOIN md_product p ON p.tenant_id = l.tenant_id AND p.id = l.product_id
 	JOIN md_unit u ON u.tenant_id = l.tenant_id AND u.id = l.unit_id
+	LEFT JOIN md_unit bu ON bu.tenant_id = l.tenant_id AND bu.id = p.base_unit_id
 	LEFT JOIN md_warehouse tw ON tw.tenant_id = l.tenant_id AND tw.id = l.target_warehouse_id`
 
 // LoadLines returns the document lines in line order.
@@ -223,30 +225,35 @@ func (s *Store) loadLines(ctx context.Context, q queryer, tenantID, documentID i
 	out := make([]Line, 0)
 	for rows.Next() {
 		var (
-			line       Line
-			spec       sql.NullString
-			skuID      sql.NullInt64
-			quantity   string
-			baseQty    string
-			unitPrice  string
-			amount     string
-			targetWH   sql.NullInt64
-			targetName sql.NullString
-			batchNo    sql.NullString
-			remark     sql.NullString
-			sourceLine sql.NullInt64
-			fulfilled  string
-			returned   string
-			counted    sql.NullString
+			line        Line
+			spec        sql.NullString
+			skuID       sql.NullInt64
+			quantity    string
+			unitDec     int
+			baseUnitDec int
+			baseQty     string
+			unitPrice   string
+			amount      string
+			targetWH    sql.NullInt64
+			targetName  sql.NullString
+			batchNo     sql.NullString
+			remark      sql.NullString
+			sourceLine  sql.NullInt64
+			fulfilled   string
+			returned    string
+			counted     sql.NullString
 		)
 		if err := rows.Scan(&line.ID, &line.LineNo, &line.ProductID, &line.ProductCode,
 			&line.ProductName, &spec, &skuID, &line.UnitID, &line.UnitName,
+			&unitDec, &baseUnitDec,
 			&quantity, &baseQty, &unitPrice, &amount, &line.WarehouseID,
 			&targetWH, &targetName, &batchNo, &remark, &sourceLine,
 			&fulfilled, &returned, &counted); err != nil {
 			return nil, fmt.Errorf("scan document line: %w", err)
 		}
 		line.Spec = spec.String
+		line.UnitDecimals = unitDec
+		line.BaseUnitDecimals = baseUnitDec
 		if skuID.Valid {
 			line.SKUID = skuID.Int64
 		}

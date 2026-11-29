@@ -221,6 +221,12 @@ const navSections: NavSection[] = [
         code: '17',
         permission: 'finance.ar_ap.view',
       },
+      {
+        labelKey: 'nav.general_ledger',
+        path: '/finance/general-ledger',
+        code: '18',
+        permission: 'finance.account.view',
+      },
     ],
   },
   {
@@ -391,7 +397,7 @@ function isActive(item: NavItem): boolean {
           <dd>{{ capabilities.permissionCount }} / {{ capabilityLabel }}</dd>
         </div>
       </dl>
-      <span class="version">v1.4.1</span>
+      <span class="version">v1.5.0</span>
     </footer>
   </aside>
 </template>

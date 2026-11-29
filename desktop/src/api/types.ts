@@ -190,6 +190,10 @@ export interface DocumentLine {
   sku_id: string;
   unit_id: string;
   unit_name: string;
+  /** Decimal places configured on the entry unit. */
+  unit_decimals?: number;
+  /** Decimal places configured on the product's base unit. */
+  base_unit_decimals?: number;
   quantity: string;
   base_quantity: string;
   /** Null when the server masks the unit price. */
@@ -694,6 +698,53 @@ export interface AgingParams {
   partnerId?: string;
 }
 
+/** One enabled account row of the finance general ledger. */
+export interface GeneralLedgerAccountRow {
+  id: string;
+  name: string;
+  type: AccountType;
+  balance: string | null;
+}
+
+/**
+ * One approved cash movement. Transfers produce two rows (source and target)
+ * sharing the same payment id; direction is +1 inflow and -1 outflow.
+ */
+export interface GeneralLedgerEntry {
+  id: string;
+  doc_no: string;
+  doc_date: string;
+  payment_type: FinancePaymentType;
+  account_id: string;
+  account_name: string;
+  partner_name: string;
+  amount: string | null;
+  direction: number;
+  remark: string;
+  created_at: string;
+}
+
+export interface GeneralLedgerPeriod {
+  from: string;
+  to: string;
+}
+
+export interface GeneralLedgerResult {
+  as_of: string;
+  period: GeneralLedgerPeriod;
+  total_balance: string | null;
+  receivable: string | null;
+  payable: string | null;
+  net_balance: string | null;
+  accounts: GeneralLedgerAccountRow[] | null;
+  entries: GeneralLedgerEntry[] | null;
+}
+
+export interface GeneralLedgerParams {
+  from?: string;
+  to?: string;
+}
+
 /* ------------------------------------------------------------------ */
 /* Printing (M2-C)                                                     */
 /* ------------------------------------------------------------------ */
@@ -719,6 +770,9 @@ export interface PrintTemplate {
   page_size: string;
   orientation: string;
   model: PrintTemplateModel;
+  /** Bound clause-library entry, or null when none is attached. */
+  terms_id: string | null;
+  terms_name?: string;
   created_by: string;
   created_at: string;
   updated_at: string;
@@ -732,6 +786,7 @@ export interface PrintTemplateInput {
   status?: string;
   is_default?: boolean;
   model: PrintTemplateModel;
+  terms_id?: string;
   change_note?: string;
 }
 
@@ -740,7 +795,27 @@ export interface PrintTemplateUpdate {
   status?: string;
   is_default?: boolean;
   model?: PrintTemplateModel;
+  /** An empty string clears the bound clause entry. */
+  terms_id?: string;
   change_note?: string;
+}
+
+/** Reusable plain-text clause library entry for print templates. */
+export interface PrintTerms {
+  id: string;
+  code: string;
+  name: string;
+  content: string;
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PrintTermsInput {
+  code: string;
+  name: string;
+  content: string;
+  enabled?: boolean;
 }
 
 export interface PrintBinding {
@@ -769,6 +844,10 @@ export interface PrintRenderPayload {
   doc_id: string;
   template_id?: string;
   copies?: number;
+  /** Bypass the render cache; used by an explicit "regenerate" action. */
+  force?: boolean;
+  /** Records where the render came from (DESKTOP, MOBILE, SERVER, API). */
+  trigger_source?: string;
 }
 
 export interface PrintRenderResult {
@@ -819,6 +898,13 @@ export interface PrintLog {
   error_message?: string;
   ip?: string;
   device?: string;
+  /** Permanent archived PDF copy, when archiving is enabled. */
+  file_name?: string;
+  file_path?: string;
+  /** DESKTOP / MOBILE / SERVER / API / BATCH. */
+  trigger_source?: string;
+  sha256?: string;
+  size_bytes?: number;
   created_at: string;
 }
 
