@@ -7,11 +7,13 @@ import {
 } from '../src/features/documents/documentModel';
 import {
   addProductToCart,
+  aggregateStockByProduct,
   cartLineAmount,
   cartLineFromProduct,
   cartToDocumentLines,
   cartTotals,
   cartValidationError,
+  findStockShortages,
   removeCartLine,
   updateCartLine,
 } from '../src/features/retail/retailModel';
@@ -190,5 +192,79 @@ describe('cashier cart', () => {
       '零售单价必须大于 0',
     );
     expect(cartValidationError([line()])).toBeNull();
+  });
+});
+
+describe('warehouse stock availability', () => {
+  it('aggregates multiple SKU rows into one product quantity', () => {
+    const available = aggregateStockByProduct([
+      { product_id: 'p1', quantity: '100.5' },
+      { product_id: 'p1', quantity: '17.2' },
+      { product_id: 'p2', quantity: '0' },
+    ]);
+    expect(available.get('p1')).toBe('117.7');
+    expect(available.get('p2')).toBe('0');
+    expect(available.has('p3')).toBe(false);
+  });
+
+  it('flags only cart products that exceed warehouse stock', () => {
+    const available = new Map([
+      ['p1', '2'],
+      ['p2', '10'],
+    ]);
+    const shortages = findStockShortages(
+      [
+        { product_id: 'p1', product_name: '矿泉水', quantity: '3' },
+        { product_id: 'p2', product_name: '面包', quantity: '1' },
+      ],
+      available,
+    );
+    expect(shortages).toEqual([
+      {
+        product_id: 'p1',
+        product_name: '矿泉水',
+        required: '3',
+        available: '2',
+      },
+    ]);
+  });
+
+  it('treats a product missing from stock as unavailable', () => {
+    const shortages = findStockShortages(
+      [{ product_id: 'p1', product_name: '矿泉水', quantity: '1' }],
+      new Map(),
+    );
+    expect(shortages).toEqual([
+      {
+        product_id: 'p1',
+        product_name: '矿泉水',
+        required: '1',
+        available: '0',
+      },
+    ]);
+  });
+
+  it('does not flag a cart that exactly matches available stock', () => {
+    const shortages = findStockShortages(
+      [{ product_id: 'p1', product_name: '矿泉水', quantity: '2' }],
+      new Map([['p1', '2']]),
+    );
+    expect(shortages).toEqual([]);
+  });
+
+  it('aggregates duplicate cart lines per product without float drift', () => {
+    const lines = [
+      { product_id: 'p1', product_name: '矿泉水', quantity: '0.1' },
+      { product_id: 'p1', product_name: '矿泉水', quantity: '0.2' },
+    ];
+    expect(findStockShortages(lines, new Map([['p1', '0.3']]))).toEqual([]);
+    expect(findStockShortages(lines, new Map([['p1', '0.29']]))).toEqual([
+      {
+        product_id: 'p1',
+        product_name: '矿泉水',
+        required: '0.3',
+        available: '0.29',
+      },
+    ]);
   });
 });

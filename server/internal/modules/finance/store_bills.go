@@ -80,7 +80,7 @@ func (s *Store) ListBills(ctx context.Context, tenantID int64, partnerIDs []stri
 		FROM biz_document d
 		LEFT JOIN md_partner mp ON mp.tenant_id = d.tenant_id AND mp.id = d.partner_id`+
 		whereSQL+`
-		ORDER BY d.doc_date, d.id
+		ORDER BY d.doc_date DESC, d.id DESC
 		LIMIT ? OFFSET ?`, queryArgs...)
 	if err != nil {
 		return nil, 0, BillTotals{}, fmt.Errorf("list ar/ap bills: %w", err)
@@ -266,7 +266,7 @@ func (s *Store) AccountLedger(ctx context.Context, tenantID, accountID int64, pa
 		FROM fin_payment p
 		LEFT JOIN md_partner mp ON mp.tenant_id = p.tenant_id AND mp.id = p.partner_id`+
 		whereSQL+`
-		ORDER BY p.doc_date, p.id
+		ORDER BY p.doc_date DESC, p.id DESC
 		LIMIT ? OFFSET ?`, queryArgs...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list account ledger: %w", err)

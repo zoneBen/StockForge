@@ -3,6 +3,7 @@ package finance
 import (
 	"context"
 	"encoding/json"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -111,6 +112,10 @@ func (s *Service) PartnerLedger(ctx context.Context, tenantID int64, caps *authx
 	}
 
 	opening, rows, closing, increase, decrease := partnerLedgerSequence(moves, f.From, f.To)
+	// Newest first; each row already carries the balance after that movement.
+	for i, j := 0, len(rows)-1; i < j; i, j = i+1, j-1 {
+		rows[i], rows[j] = rows[j], rows[i]
+	}
 	total := int64(len(rows))
 	out := &PartnerLedgerDTO{
 		Partner:        partnerInfoDTO(*partner),
@@ -485,5 +490,13 @@ func toPartnerStatementDetail(st PartnerStatement) (*PartnerStatementDetailDTO, 
 			return nil, err
 		}
 	}
+	// The stored snapshot stays chronological for audit; the detail view shows
+	// the latest line first like every other ledger screen.
+	sort.SliceStable(out.Lines, func(i, j int) bool {
+		if out.Lines[i].Date != out.Lines[j].Date {
+			return out.Lines[i].Date > out.Lines[j].Date
+		}
+		return out.Lines[i].DocNo > out.Lines[j].DocNo
+	})
 	return out, nil
 }

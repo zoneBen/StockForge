@@ -166,6 +166,11 @@ func (s *Service) LedgerChain(ctx context.Context, tenantID int64, caps *authx.C
 
 	opening, inRange := splitLedgerChainOpening(movements, start, openingStart)
 	rows, closing := buildLedgerChainRows(inRange, opening)
+	// Newest first. Running balances were computed chronologically, so the
+	// before/after values stay correct per row after reversing.
+	for i, j := 0, len(rows)-1; i < j; i, j = i+1, j-1 {
+		rows[i], rows[j] = rows[j], rows[i]
+	}
 
 	total := int64(len(rows))
 	fromIndex := page.Offset()

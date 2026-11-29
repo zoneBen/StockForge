@@ -438,6 +438,11 @@ class DocumentEditorController extends Notifier<DocumentEditorState> {
     );
   }
 
+  /// Only version/state conflicts show the reload panel; inventory shortages
+  /// and downstream blockers share HTTP 409 but are ordinary business errors.
+  bool _isDocumentConflict(String? code) =>
+      code == 'VERSION_CONFLICT' || code == 'INVALID_STATE';
+
   EditorActionOutcome _failure(ApiException error) {
     state = state.copyWith(
       busy: false,
@@ -446,7 +451,7 @@ class DocumentEditorController extends Notifier<DocumentEditorState> {
     );
     return EditorActionOutcome.failure(
       error.message,
-      conflict: error.statusCode == 409,
+      conflict: _isDocumentConflict(error.code),
       traceId: error.traceId,
     );
   }

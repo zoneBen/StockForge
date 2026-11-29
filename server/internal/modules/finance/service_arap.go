@@ -97,6 +97,12 @@ func (s *Service) AccountLedger(ctx context.Context, tenantID int64, caps *authx
 		}
 		rows[index].BalanceAfter = balance
 	}
+	// Users expect the latest movement first. Balances are already assigned in
+	// chronological order, so reversing the slice preserves each row's
+	// before/after pair while newest-first pagination stays stable.
+	for i, j := 0, len(rows)-1; i < j; i, j = i+1, j-1 {
+		rows[i], rows[j] = rows[j], rows[i]
+	}
 	total := int64(len(rows))
 	start := (page.Page - 1) * page.PageSize
 	if start > len(rows) {

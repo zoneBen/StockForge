@@ -561,7 +561,8 @@ func TestFinanceLifecycle(t *testing.T) {
 		t.Fatalf("chain bank balances/rows = %s/%s/%d", chainBank.OpeningBalance,
 			chainBank.ClosingBalance, len(chainBank.Rows))
 	}
-	if chainBank.Rows[0].Amount != "-30.0000" || chainBank.Rows[1].Amount != "+100.0000" {
+	// Newest movement first: transfer +100 today, payment -30 earlier.
+	if chainBank.Rows[0].Amount != "+100.0000" || chainBank.Rows[1].Amount != "-30.0000" {
 		t.Fatalf("chain bank amounts = %s/%s", chainBank.Rows[0].Amount, chainBank.Rows[1].Amount)
 	}
 
@@ -590,10 +591,11 @@ func TestFinanceLifecycle(t *testing.T) {
 	if chainAdjusted.ClosingBalance != "550.0000" || len(chainAdjusted.Rows) != 3 {
 		t.Fatalf("adjusted chain = %s/%d", chainAdjusted.ClosingBalance, len(chainAdjusted.Rows))
 	}
-	last := chainAdjusted.Rows[2]
-	if last.SourceKind != LedgerSourceAdjustment || last.Amount != "-20.0000" ||
-		last.Reason != "银行手续费" || last.BalanceAfter != "550.0000" {
-		t.Fatalf("adjusted chain last row = %#v", last)
+	// Newest first: the just-created adjustment is the first row.
+	first := chainAdjusted.Rows[0]
+	if first.SourceKind != LedgerSourceAdjustment || first.Amount != "-20.0000" ||
+		first.Reason != "银行手续费" || first.BalanceAfter != "550.0000" {
+		t.Fatalf("adjusted chain first row = %#v", first)
 	}
 
 	// Audit rows exist for finance writes.

@@ -6,6 +6,7 @@ import 'package:stockforge_mobile/features/printing/print_document_sheet.dart';
 import '../../core/auth/capabilities_provider.dart';
 import '../../core/network/api_error.dart';
 import '../../core/permissions/permissions.dart';
+import '../../core/utils/decimal_math.dart';
 import '../../core/utils/money.dart';
 import '../../data/models/document_spec.dart';
 import '../../data/models/master_data.dart';
@@ -302,6 +303,10 @@ class _RetailCashierPageState extends ConsumerState<RetailCashierPage> {
                     final line = state.lines[index];
                     return _CartLineCard(
                       line: line,
+                      availableQuantity:
+                          state.availableByProduct[line.productId],
+                      stockLoaded: state.stockLoaded,
+                      stockLoading: state.stockLoading,
                       onTap: () => _editLine(line),
                       onIncrement: () => controller.incrementQuantity(line.key),
                       onDecrement: () => controller.decrementQuantity(line.key),
@@ -350,6 +355,9 @@ class _RetailPermissionState extends StatelessWidget {
 class _CartLineCard extends StatelessWidget {
   const _CartLineCard({
     required this.line,
+    required this.availableQuantity,
+    required this.stockLoaded,
+    required this.stockLoading,
     required this.onTap,
     required this.onIncrement,
     required this.onDecrement,
@@ -357,6 +365,9 @@ class _CartLineCard extends StatelessWidget {
   });
 
   final RetailCartLine line;
+  final String? availableQuantity;
+  final bool stockLoaded;
+  final bool stockLoading;
   final VoidCallback onTap;
   final VoidCallback onIncrement;
   final VoidCallback onDecrement;
@@ -367,6 +378,24 @@ class _CartLineCard extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final amount = line.amount;
+    final available = availableQuantity;
+    final unitSuffix = line.unitName.isEmpty ? '' : line.unitName;
+    String? stockLabel;
+    Color? stockColor;
+    if (stockLoading && available == null) {
+      stockLabel = '库存检查中…';
+    } else if (stockLoaded) {
+      final quantity = available ?? '0';
+      if (DecimalMath.isZero(quantity)) {
+        stockLabel = '当前仓库无库存';
+        stockColor = scheme.error;
+      } else {
+        final comparison = DecimalMath.compare(line.quantity, quantity);
+        final exceeds = comparison != null && comparison > 0;
+        stockLabel = '可用 $quantity$unitSuffix${exceeds ? '，购物车超出' : ''}';
+        if (exceeds) stockColor = scheme.error;
+      }
+    }
     return Card(
       key: ValueKey('retail_cart_${line.productId}'),
       child: InkWell(
@@ -460,6 +489,22 @@ class _CartLineCard extends StatelessWidget {
                   ),
                 ],
               ),
+              if (stockLabel != null) ...[
+                const SizedBox(height: 4),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    stockLabel,
+                    key: ValueKey('retail_stock_${line.productId}'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: stockColor ?? scheme.onSurfaceVariant,
+                      fontWeight: stockColor == null
+                          ? FontWeight.w400
+                          : FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -555,6 +600,47 @@ class _CheckoutPanel extends StatelessWidget {
                 ),
               ],
             ),
+            if (state.stockLoading) ...[
+              const SizedBox(height: 4),
+              Text(
+                '正在检查库存…',
+                key: const ValueKey('retail_stock_loading'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+            if (state.stockError != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                state.stockError!,
+                key: const ValueKey('retail_stock_error'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+            for (final hint in state.alternateHints.values) ...[
+              const SizedBox(height: 4),
+              Text(
+                hint.message,
+                key: ValueKey('retail_stock_hint_${hint.productId}'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.tertiary,
+                ),
+              ),
+            ],
+            for (final shortage in state.stockShortages) ...[
+              const SizedBox(height: 4),
+              Text(
+                shortage.message,
+                key: ValueKey('retail_shortage_${shortage.line.productId}'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.error,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
             if (state.error != null) ...[
               const SizedBox(height: 4),
               Text(

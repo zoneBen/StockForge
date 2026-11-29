@@ -43,8 +43,12 @@ type PostingDocument struct {
 // SourceDocumentID/SourceLineID restrict a purchase return to the lots created
 // by the original receipt. They are zero for every other document type.
 type PostingLine struct {
-	DocumentLineID   int64
-	ProductID        int64
+	DocumentLineID int64
+	ProductID      int64
+	// ProductCode/ProductName/WarehouseName make stock errors readable.
+	ProductCode      string
+	ProductName      string
+	WarehouseName    string
 	SKUID            int64
 	WarehouseID      int64
 	BaseQuantity     decimal.Decimal

@@ -25,11 +25,14 @@ export interface Envelope<T> {
 export interface FieldError {
   field: string;
   message: string;
+  message_zh?: string;
 }
 
 export interface ApiErrorPayload {
   code: string;
   message: string;
+  message_zh?: string;
+  message_key?: string;
   details?: FieldError[];
   trace_id?: string;
 }

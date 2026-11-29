@@ -8,6 +8,7 @@ import PrintPreviewDrawer from '@/features/printing/PrintPreviewDrawer.vue';
 import {
   createDocument,
   errorMessage,
+  listStock,
   listWarehouses,
   transitionDocument,
   updateDocument,
@@ -16,13 +17,16 @@ import { listFinanceAccounts } from '@/api/finance';
 import { PAYMENT_METHOD_OPTIONS } from '@/features/documents/documentModel';
 import { useCapabilitiesStore } from '@/stores/capabilities';
 import { todayIso } from '@/utils/date';
+import { decimalCompare, decimalSum, decimalToTrimmed } from '@/utils/decimal';
 import { formatMoney } from '@/utils/money';
 import {
   addProductToCart,
+  aggregateStockByProduct,
   cartLineAmount,
   cartToDocumentLines,
   cartTotals,
   cartValidationError,
+  findStockShortages,
   removeCartLine,
   updateCartLine,
 } from './retailModel';
@@ -63,6 +67,98 @@ const printOpen = ref(false);
 const printDoc = ref<DocumentDetail | null>(null);
 
 const totals = computed(() => cartTotals(cart.value));
+
+/* ------------------------------------------------------------------ */
+/* Warehouse stock availability                                      */
+/* ------------------------------------------------------------------ */
+
+interface AlternativeStock {
+  warehouseName: string;
+  quantity: string;
+  unit: string;
+}
+
+const stockByProduct = ref<Map<string, string>>(new Map());
+const stockLoading = ref(false);
+const stockReady = ref(false);
+const stockError = ref<string | null>(null);
+const alternativeStock = ref<Map<string, AlternativeStock>>(new Map());
+let stockRequestSequence = 0;
+let alternativeRequestSequence = 0;
+let stockTimer: ReturnType<typeof setTimeout> | null = null;
+let alternativeTimer: ReturnType<typeof setTimeout> | null = null;
+
+const cartProductIds = computed(() => {
+  const ids = new Set<string>();
+  for (const line of cart.value) {
+    if (line.product_id) {
+      ids.add(line.product_id);
+    }
+  }
+  return [...ids].sort();
+});
+/** Only changes when cart products change, not when quantities are edited. */
+const cartProductKey = computed(() => cartProductIds.value.join('|'));
+
+const shortages = computed(() =>
+  stockReady.value && !stockError.value
+    ? findStockShortages(cart.value, stockByProduct.value)
+    : [],
+);
+const shortProductIds = computed(
+  () => new Set(shortages.value.map((shortage) => shortage.product_id)),
+);
+/** A submitted document must stay retryable even if stock changed meanwhile. */
+const stockBlocked = computed(
+  () =>
+    shortages.value.length > 0 &&
+    pending.value?.status !== 'SUBMITTED',
+);
+const shortageMessage = computed(() => {
+  const first = shortages.value[0];
+  if (!first) {
+    return null;
+  }
+  const warehouse = warehouses.value.find(
+    (item) => item.id === warehouseId.value,
+  );
+  const warehouseLabel = warehouse?.name || warehouseId.value;
+  return `商品 ${first.product_name} 在仓库 ${warehouseLabel} 可用 ${first.available}，购物车 ${first.required}，请调整数量或切换仓库`;
+});
+
+function lineStockLabel(line: CartLine): string {
+  if (!warehouseId.value) {
+    return '请选择仓库';
+  }
+  if (stockError.value) {
+    return '库存未知，结算以服务端为准';
+  }
+  const available = stockByProduct.value.get(line.product_id);
+  if (available === undefined) {
+    return stockReady.value ? '当前仓库无库存' : '库存校验中…';
+  }
+  if (decimalCompare(available, '0') <= 0) {
+    return '当前仓库无库存';
+  }
+  return `可用 ${available}${line.unit_name ? ` ${line.unit_name}` : ''}`;
+}
+
+function lineIsShort(line: CartLine): boolean {
+  return shortProductIds.value.has(line.product_id);
+}
+
+function alternativeHint(productId: string): string | null {
+  if (!shortProductIds.value.has(productId)) {
+    return null;
+  }
+  const alternative = alternativeStock.value.get(productId);
+  if (!alternative) {
+    return null;
+  }
+  const unit = alternative.unit ? ` ${alternative.unit}` : '';
+  return `该商品在 ${alternative.warehouseName} 有库存 ${alternative.quantity}${unit}，可切换仓库`;
+}
+
 const warehouseOptions = computed(() =>
   [...warehouses.value]
     .filter((warehouse) => warehouse.enabled)
@@ -85,7 +181,8 @@ const canSettle = computed(
     !busy.value &&
     cart.value.length > 0 &&
     Boolean(warehouseId.value) &&
-    Boolean(paymentMethod.value),
+    Boolean(paymentMethod.value) &&
+    !stockBlocked.value,
 );
 const settleLabel = computed(() => {
   if (busy.value) {
@@ -130,6 +227,182 @@ watch(paymentMethod, (method) => {
     applyAccountDefault(method);
   }
 });
+
+watch(warehouseId, () => {
+  // Drop the previous warehouse immediately so stale availability never shows.
+  stockRequestSequence += 1;
+  alternativeRequestSequence += 1;
+  stockByProduct.value = new Map();
+  alternativeStock.value = new Map();
+  stockReady.value = false;
+  stockError.value = null;
+  stockLoading.value = false;
+  scheduleStockLoad(true);
+});
+
+watch(cartProductKey, () => {
+  scheduleStockLoad(false);
+});
+
+// Surface blocked checkout reasons inline without waiting for a click.
+let stockFormMessage: string | null = null;
+watch(
+  [shortageMessage, () => pending.value?.status],
+  ([message, status]) => {
+    if (message && status !== 'SUBMITTED') {
+      stockFormMessage = message;
+      formError.value = message;
+      notice.value = null;
+      return;
+    }
+    if (stockFormMessage && formError.value === stockFormMessage) {
+      formError.value = null;
+    }
+    stockFormMessage = null;
+  },
+);
+
+watch(
+  () => shortages.value.map((shortage) => shortage.product_id).join('|'),
+  () => {
+    scheduleAlternativeHints();
+  },
+);
+
+function scheduleStockLoad(immediate: boolean): void {
+  if (stockTimer !== null) {
+    clearTimeout(stockTimer);
+    stockTimer = null;
+  }
+  if (immediate) {
+    void loadStock();
+    return;
+  }
+  stockTimer = setTimeout(() => {
+    stockTimer = null;
+    void loadStock();
+  }, 250);
+}
+
+async function loadStock(): Promise<void> {
+  const warehouse = warehouseId.value;
+  const productIds = new Set(cartProductIds.value);
+  stockRequestSequence += 1;
+  const sequence = stockRequestSequence;
+  if (!warehouse || productIds.size === 0) {
+    stockByProduct.value = new Map();
+    alternativeStock.value = new Map();
+    stockReady.value = false;
+    stockLoading.value = false;
+    stockError.value = null;
+    return;
+  }
+  stockLoading.value = true;
+  stockError.value = null;
+  stockReady.value = false;
+  try {
+    const result = await listStock({ warehouseId: warehouse, pageSize: 200 });
+    if (sequence !== stockRequestSequence) {
+      return;
+    }
+    const rows = result.items.filter((row) =>
+      productIds.has(row.product_id),
+    );
+    stockByProduct.value = aggregateStockByProduct(rows);
+    stockReady.value = true;
+  } catch (error: unknown) {
+    if (sequence !== stockRequestSequence) {
+      return;
+    }
+    stockByProduct.value = new Map();
+    stockReady.value = false;
+    stockError.value = errorMessage(error);
+  } finally {
+    if (sequence === stockRequestSequence) {
+      stockLoading.value = false;
+    }
+  }
+}
+
+function scheduleAlternativeHints(): void {
+  if (alternativeTimer !== null) {
+    clearTimeout(alternativeTimer);
+  }
+  alternativeTimer = setTimeout(() => {
+    alternativeTimer = null;
+    void loadAlternativeHints();
+  }, 250);
+}
+
+/**
+ * For short products, find one enabled warehouse (other than the selected one)
+ * that has stock. Runs at most one listStock query per short product.
+ */
+async function loadAlternativeHints(): Promise<void> {
+  const warehouse = warehouseId.value;
+  const enabled = new Map<string, Warehouse>(
+    warehouses.value
+      .filter((item) => item.enabled)
+      .map((item) => [item.id, item] as const),
+  );
+  const targets = shortages.value
+    .map((shortage) => shortage.product_id)
+    .filter((productId) => !alternativeStock.value.has(productId));
+  if (!warehouse || enabled.size === 0 || targets.length === 0) {
+    return;
+  }
+  alternativeRequestSequence += 1;
+  const sequence = alternativeRequestSequence;
+  const next = new Map(alternativeStock.value);
+  for (const productId of targets) {
+    try {
+      const result = await listStock({ productId, pageSize: 200 });
+      if (sequence !== alternativeRequestSequence || warehouse !== warehouseId.value) {
+        return;
+      }
+      const buckets = new Map<string, { quantities: string[]; unit: string }>();
+      for (const row of result.items) {
+        if (row.warehouse_id === warehouse || !enabled.has(row.warehouse_id)) {
+          continue;
+        }
+        const bucket = buckets.get(row.warehouse_id);
+        if (bucket) {
+          bucket.quantities.push(row.quantity);
+        } else {
+          buckets.set(row.warehouse_id, {
+            quantities: [row.quantity],
+            unit: row.unit_name,
+          });
+        }
+      }
+      let best: { warehouseId: string; quantity: string; unit: string } | null =
+        null;
+      for (const [warehouseKey, bucket] of buckets) {
+        const quantity =
+          decimalToTrimmed(decimalSum(bucket.quantities, 6), 6) || '0';
+        if (decimalCompare(quantity, '0') <= 0) {
+          continue;
+        }
+        if (!best || decimalCompare(quantity, best.quantity) > 0) {
+          best = { warehouseId: warehouseKey, quantity, unit: bucket.unit };
+        }
+      }
+      if (best) {
+        const target = enabled.get(best.warehouseId);
+        next.set(productId, {
+          warehouseName: target?.name || target?.code || best.warehouseId,
+          quantity: best.quantity,
+          unit: best.unit,
+        });
+      }
+    } catch {
+      // Hints are optional; lookup failures must not affect checkout.
+    }
+  }
+  if (sequence === alternativeRequestSequence) {
+    alternativeStock.value = next;
+  }
+}
 
 async function loadWarehouses(): Promise<void> {
   optionsLoading.value = true;
@@ -250,6 +523,12 @@ function buildInput() {
 }
 
 async function settle(): Promise<void> {
+  if (stockBlocked.value) {
+    formError.value =
+      shortageMessage.value ?? '当前仓库库存不足，请调整数量或切换仓库';
+    notice.value = null;
+    return;
+  }
   if (!canSettle.value) {
     return;
   }
@@ -426,7 +705,7 @@ async function settle(): Promise<void> {
                         </span>
                       </div>
                     </td>
-                    <td class="align-right">
+                    <td class="align-right qty-cell">
                       <input
                         class="pos-input pos-input--qty"
                         type="text"
@@ -437,6 +716,18 @@ async function settle(): Promise<void> {
                         autocomplete="off"
                         @input="onLineInput(line.key, 'quantity', $event)"
                       />
+                      <span
+                        class="cart-stock"
+                        :class="{ 'cart-stock--short': lineIsShort(line) }"
+                      >
+                        {{ lineStockLabel(line) }}
+                      </span>
+                      <span
+                        v-if="alternativeHint(line.product_id)"
+                        class="cart-stock cart-stock--hint"
+                      >
+                        {{ alternativeHint(line.product_id) }}
+                      </span>
                     </td>
                     <td class="align-right">
                       <input
@@ -563,6 +854,13 @@ async function settle(): Promise<void> {
 
           <p v-if="!canApprove" class="settle-hint">
             当前账号无审核权限，结算后单据停留在待审核。
+          </p>
+
+          <p v-if="stockError" class="settle-hint stock-hint--warn">
+            库存校验暂不可用（{{ stockError }}），结算仍以服务端校验为准。
+          </p>
+          <p v-else-if="stockLoading" class="settle-hint">
+            正在校验当前仓库库存…
           </p>
 
           <button
@@ -742,6 +1040,33 @@ async function settle(): Promise<void> {
 .pos-input:disabled {
   background: var(--surface-muted);
   color: var(--ink-faint);
+}
+
+.qty-cell {
+  white-space: normal;
+}
+
+.cart-stock {
+  display: block;
+  margin-top: 3px;
+  color: var(--ink-faint);
+  font-size: 0.6rem;
+  line-height: 1.35;
+  text-align: right;
+  white-space: normal;
+}
+
+.cart-stock--short {
+  color: var(--danger);
+  font-weight: 650;
+}
+
+.cart-stock--hint {
+  color: var(--flow-blue);
+}
+
+.stock-hint--warn {
+  color: var(--danger);
 }
 
 .remove-line {

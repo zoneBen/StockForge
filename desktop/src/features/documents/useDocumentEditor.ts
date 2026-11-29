@@ -1,4 +1,13 @@
 import { computed, ref } from 'vue';
+
+/**
+ * Only real version/state conflicts should replace the editor with the
+ * "reload / keep local" panel. Inventory shortages and downstream blockers are
+ * ordinary business errors even though they share HTTP 409.
+ */
+function isDocumentConflict(code: string): boolean {
+  return code === 'VERSION_CONFLICT' || code === 'INVALID_STATE';
+}
 import { useRoute, useRouter } from 'vue-router';
 import {
   createDocument,
@@ -448,7 +457,7 @@ export function useDocumentEditor() {
       const described = describeError(error);
       formError.value = described.message;
       fieldErrors.value = described.fields;
-      conflict.value = described.status === 409;
+      conflict.value = isDocumentConflict(described.code);
       return false;
     } finally {
       saving.value = false;
@@ -474,7 +483,7 @@ export function useDocumentEditor() {
       const described = describeError(error);
       formError.value = described.message;
       fieldErrors.value = described.fields;
-      conflict.value = described.status === 409;
+      conflict.value = isDocumentConflict(described.code);
       return false;
     } finally {
       busyAction.value = null;

@@ -222,15 +222,26 @@ func (p *PostingService) allocateLots(ctx context.Context, tx *sql.Tx, tenantID 
 // insufficientLotError returns the stock conflict used when the requested batch
 // or source document cannot cover the outbound quantity.
 func insufficientLotError(line PostingLine) error {
-	msg := fmt.Sprintf("insufficient stock (库存不足): product %d in warehouse %d", line.ProductID, line.WarehouseID)
+	label := line.ProductName
+	if line.ProductCode != "" {
+		label = line.ProductCode + " " + line.ProductName
+	}
+	if label == "" {
+		label = fmt.Sprintf("product %d", line.ProductID)
+	}
+	warehouse := line.WarehouseName
+	if warehouse == "" {
+		warehouse = fmt.Sprintf("warehouse %d", line.WarehouseID)
+	}
+	msg := fmt.Sprintf("库存不足：商品 %s 在仓库 %s 的可用批次数量不足，需要 %s",
+		label, warehouse, dec.FormatQty(line.BaseQuantity))
 	if line.BatchNo != "" {
-		msg += fmt.Sprintf(", batch %q (批次)", line.BatchNo)
+		msg += fmt.Sprintf("（指定批次 %s）", line.BatchNo)
 	}
 	if line.SourceDocumentID > 0 {
-		msg += " from the source document (指定来源单据的可用数量不足)"
+		msg += "（指定来源单据的批次数量不足）"
 	}
-	return apperr.New(apperr.CodeInsufficientStock, msg).
-		WithField("product_id", fmt.Sprintf("product %d does not have enough stock", line.ProductID))
+	return apperr.New(apperr.CodeInsufficientStock, msg).WithField("product_id", msg)
 }
 
 // insertLot creates one inbound lot and returns its id.

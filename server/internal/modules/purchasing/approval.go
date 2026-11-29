@@ -316,6 +316,9 @@ func (s *Service) postPlans(ctx context.Context, tx *sql.Tx, doc *Document, plan
 		postingLine := inventory.PostingLine{
 			DocumentLineID: plan.line.ID,
 			ProductID:      plan.line.ProductID,
+			ProductCode:    plan.line.ProductCode,
+			ProductName:    plan.line.ProductName,
+			WarehouseName:  doc.WarehouseName,
 			SKUID:          plan.line.SKUID,
 			WarehouseID:    doc.WarehouseID,
 			BaseQuantity:   plan.line.BaseQuantity,

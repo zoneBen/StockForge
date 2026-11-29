@@ -2,10 +2,12 @@ package inventory
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/shopspring/decimal"
 
+	"stockforge/server/internal/core/apperr"
 	"stockforge/server/internal/core/dec"
 )
 
@@ -210,5 +212,20 @@ func TestSourceAmountUsesLotCost(t *testing.T) {
 	a := lotAllocation{Quantity: d("3"), UnitCost: d("2.5")}
 	if got := sourceAmount(a); !got.Equal(d("7.5")) {
 		t.Fatalf("source amount = %s, want 7.5", got)
+	}
+}
+
+func TestInsufficientStockMessageNamesProductAndWarehouse(t *testing.T) {
+	err := mapMovementError(ErrInsufficientStock, PostingLine{
+		ProductID: 1, ProductCode: "P-1", ProductName: "测试商品",
+		WarehouseID: 2, WarehouseName: "主仓", BaseQuantity: decimal.NewFromInt(3),
+	}, decimal.NewFromInt(1))
+	domain, ok := apperr.As(err)
+	if !ok || domain.Code != apperr.CodeInsufficientStock {
+		t.Fatalf("error = %v, want INSUFFICIENT_STOCK", err)
+	}
+	if !strings.Contains(domain.MessageZh, "测试商品") || !strings.Contains(domain.MessageZh, "主仓") ||
+		!strings.Contains(domain.MessageZh, "可用 1") || !strings.Contains(domain.MessageZh, "需要 3") {
+		t.Fatalf("message_zh = %q", domain.MessageZh)
 	}
 }

@@ -1,4 +1,4 @@
-import type { DocumentLineInput, Product } from '@/api/types';
+import type { DocumentLineInput, Product, StockRow } from '@/api/types';
 import {
   decimalCompare,
   decimalMultiply,
@@ -132,6 +132,94 @@ export function cartToDocumentLines(
       quantity: line.quantity.trim() || '0',
       unit_price: line.unit_price.trim() || '0',
     }));
+}
+
+/** A cart product requirement distilled for stock checks. */
+export interface CartStockRequirement {
+  product_id: string;
+  product_name: string;
+  quantity: string;
+}
+
+export interface StockShortage {
+  product_id: string;
+  product_name: string;
+  /** Aggregate cart quantity for this product. */
+  required: string;
+  /** Aggregate quantity available in the selected warehouse. */
+  available: string;
+}
+
+/**
+ * Aggregates stock rows into `productId -> available quantity`.
+ * The stock API can return one row per SKU, so quantities are summed per product.
+ */
+export function aggregateStockByProduct(
+  rows: readonly Pick<StockRow, 'product_id' | 'quantity'>[],
+): Map<string, string> {
+  const buckets = new Map<string, string[]>();
+  for (const row of rows) {
+    const quantities = buckets.get(row.product_id);
+    if (quantities) {
+      quantities.push(row.quantity);
+    } else {
+      buckets.set(row.product_id, [row.quantity]);
+    }
+  }
+  const result = new Map<string, string>();
+  for (const [productId, quantities] of buckets) {
+    result.set(
+      productId,
+      decimalToTrimmed(decimalSum(quantities, 6), 6) || '0',
+    );
+  }
+  return result;
+}
+
+/**
+ * Returns every cart product whose aggregate quantity exceeds warehouse stock.
+ * A product missing from the availability map counts as zero stock.
+ */
+export function findStockShortages(
+  lines: readonly CartStockRequirement[],
+  availableByProduct: ReadonlyMap<string, string>,
+): StockShortage[] {
+  const requiredByProduct = new Map<
+    string,
+    { product_name: string; quantities: string[] }
+  >();
+  for (const line of lines) {
+    if (!line.product_id) {
+      continue;
+    }
+    const entry = requiredByProduct.get(line.product_id);
+    if (entry) {
+      entry.quantities.push(line.quantity);
+    } else {
+      requiredByProduct.set(line.product_id, {
+        product_name: line.product_name,
+        quantities: [line.quantity],
+      });
+    }
+  }
+
+  const shortages: StockShortage[] = [];
+  for (const [productId, entry] of requiredByProduct) {
+    const required = decimalToTrimmed(decimalSum(entry.quantities, 6), 6) || '0';
+    const available = decimalToTrimmed(
+      availableByProduct.get(productId) ?? '0',
+      6,
+    ) || '0';
+    if (decimalCompare(required, available) > 0) {
+      shortages.push({
+        product_id: productId,
+        product_name: entry.product_name,
+        required,
+        available,
+      });
+    }
+  }
+  return shortages;
 }
 
 /** Returns the first cart problem, or null when the cart is checkout-ready. */

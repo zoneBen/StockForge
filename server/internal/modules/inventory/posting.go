@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -126,7 +127,7 @@ func (p *PostingService) PostTx(ctx context.Context, tx *sql.Tx, in PostingInput
 		for _, line := range lines {
 			movement, err := ApplyMovement(balance, line.BaseQuantity, line.UnitCost, in.Direction, line.ExplicitCost)
 			if err != nil {
-				return mapMovementError(err, line)
+				return mapMovementError(err, line, balance.Quantity)
 			}
 			balance = Balance{Quantity: movement.Quantity, AvgCost: movement.AvgCost}
 			ledgerID, err := p.insertLedger(ctx, tx, in, bizType, line, movement, occurredAt)
@@ -915,10 +916,27 @@ func (p *PostingService) insertReversalLedger(ctx context.Context, tx *sql.Tx, t
 	return id, nil
 }
 
-func mapMovementError(err error, line PostingLine) error {
+func mapMovementError(err error, line PostingLine, available ...decimal.Decimal) error {
 	if errors.Is(err, ErrInsufficientStock) {
-		return apperr.New(apperr.CodeInsufficientStock, "insufficient stock").
-			WithField("product_id", fmt.Sprintf("product %d does not have enough stock", line.ProductID))
+		label := line.ProductName
+		if line.ProductCode != "" {
+			label = strings.TrimSpace(line.ProductCode + " " + line.ProductName)
+		}
+		if label == "" {
+			label = fmt.Sprintf("product %d", line.ProductID)
+		}
+		warehouse := line.WarehouseName
+		if warehouse == "" {
+			warehouse = fmt.Sprintf("warehouse %d", line.WarehouseID)
+		}
+		msg := fmt.Sprintf("库存不足：商品 %s 在仓库 %s 可用数量不足，需要 %s",
+			label, warehouse, dec.FormatQty(line.BaseQuantity))
+		if len(available) > 0 {
+			msg = fmt.Sprintf("库存不足：商品 %s 在仓库 %s 可用 %s，需要 %s",
+				label, warehouse, dec.FormatQty(available[0]), dec.FormatQty(line.BaseQuantity))
+		}
+		return apperr.New(apperr.CodeInsufficientStock, msg).
+			WithField("product_id", msg)
 	}
 	return apperr.Validation(err.Error())
 }

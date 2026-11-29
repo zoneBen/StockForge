@@ -32,18 +32,21 @@ const (
 
 // Detail is a single field-level error.
 type Detail struct {
-	Field   string `json:"field,omitempty"`
-	Message string `json:"message"`
+	Field     string `json:"field,omitempty"`
+	Message   string `json:"message"`
+	MessageZh string `json:"message_zh,omitempty"`
 }
 
 // Error is a domain error that can be rendered as the unified error envelope.
 // It implements huma.StatusError so huma uses GetStatus for the response and
 // marshals the envelope below.
 type Error struct {
-	Code    Code     `json:"code"`
-	Message string   `json:"message"`
-	Details []Detail `json:"details,omitempty"`
-	TraceID string   `json:"trace_id,omitempty"`
+	Code       Code     `json:"code"`
+	Message    string   `json:"message"`
+	MessageZh  string   `json:"message_zh,omitempty"`
+	MessageKey string   `json:"message_key,omitempty"`
+	Details    []Detail `json:"details,omitempty"`
+	TraceID    string   `json:"trace_id,omitempty"`
 
 	status int
 	cause  error
@@ -71,18 +74,22 @@ func (e *Error) GetStatus() int {
 // MarshalJSON renders the {error:{...}} envelope.
 func (e *Error) MarshalJSON() ([]byte, error) {
 	type body struct {
-		Code    Code     `json:"code"`
-		Message string   `json:"message"`
-		Details []Detail `json:"details,omitempty"`
-		TraceID string   `json:"trace_id,omitempty"`
+		Code       Code     `json:"code"`
+		Message    string   `json:"message"`
+		MessageZh  string   `json:"message_zh,omitempty"`
+		MessageKey string   `json:"message_key,omitempty"`
+		Details    []Detail `json:"details,omitempty"`
+		TraceID    string   `json:"trace_id,omitempty"`
 	}
 	return json.Marshal(struct {
 		Error body `json:"error"`
 	}{Error: body{
-		Code:    e.Code,
-		Message: e.Message,
-		Details: e.Details,
-		TraceID: e.TraceID,
+		Code:       e.Code,
+		Message:    e.Message,
+		MessageZh:  e.MessageZh,
+		MessageKey: e.MessageKey,
+		Details:    e.Details,
+		TraceID:    e.TraceID,
 	}})
 }
 
@@ -112,7 +119,13 @@ func StatusFor(code Code) int {
 
 // New builds an error with the status implied by code.
 func New(code Code, message string) *Error {
-	return &Error{Code: code, Message: message, status: StatusFor(code)}
+	return &Error{
+		Code:       code,
+		Message:    message,
+		MessageZh:  Chinese(code, message),
+		MessageKey: MessageKey(code),
+		status:     StatusFor(code),
+	}
 }
 
 // Newf builds a formatted error with the status implied by code.
@@ -154,12 +167,17 @@ func Internal(message string) *Error { return New(CodeInternal, message) }
 
 // WithField appends a field-level detail.
 func (e *Error) WithField(field, message string) *Error {
-	e.Details = append(e.Details, Detail{Field: field, Message: message})
+	e.Details = append(e.Details, Detail{
+		Field: field, Message: message, MessageZh: Chinese(e.Code, message),
+	})
 	return e
 }
 
 // WithDetail appends a pre-built detail.
 func (e *Error) WithDetail(d Detail) *Error {
+	if d.MessageZh == "" {
+		d.MessageZh = Chinese(e.Code, d.Message)
+	}
 	e.Details = append(e.Details, d)
 	return e
 }

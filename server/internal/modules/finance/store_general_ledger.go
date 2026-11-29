@@ -87,7 +87,7 @@ func (s *Store) GeneralLedgerPayments(ctx context.Context, tenantID int64, accou
 
 	rows, err := s.db.QueryContext(ctx,
 		paymentSelect+" WHERE "+strings.Join(where, " AND ")+`
-		ORDER BY p.doc_date, p.id`, args...)
+		ORDER BY p.doc_date DESC, p.id DESC`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list general ledger payments: %w", err)
 	}

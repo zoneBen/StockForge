@@ -165,7 +165,7 @@ func (s *Store) ListLedger(ctx context.Context, tenantID int64, warehouseIDs []s
 		SELECT l.id, l.occurred_at, l.document_id, COALESCE(d.doc_no, ''), COALESCE(d.doc_type, ''),
 		       l.product_id, p.code, p.name, l.sku_id, l.warehouse_id, w.name,
 		       l.biz_type, l.direction, l.quantity, l.unit_cost, l.amount, l.batch_no`+from+whereSQL+`
-		ORDER BY l.id DESC
+		ORDER BY l.occurred_at DESC, l.id DESC
 		LIMIT ? OFFSET ?`, queryArgs...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list ledger: %w", err)

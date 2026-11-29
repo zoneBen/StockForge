@@ -7,10 +7,52 @@ import '../../core/utils/decimal_math.dart';
 import '../../data/models/document.dart';
 import '../../data/models/document_spec.dart';
 import '../../data/models/master_data.dart';
+import '../../data/models/paged_result.dart';
 import '../../data/models/retail.dart';
+import '../../data/models/stock.dart';
 import '../../data/repositories/documents_repository.dart';
+import '../../data/repositories/inventory_repository.dart';
 import '../../data/repositories/masterdata_repository.dart';
 import 'retail_cart.dart';
+
+/// One cart line whose quantity exceeds the selected warehouse availability.
+@immutable
+class RetailStockShortage {
+  const RetailStockShortage({
+    required this.line,
+    required this.available,
+    required this.warehouseName,
+  });
+
+  final RetailCartLine line;
+  final String available;
+  final String warehouseName;
+
+  String get unitSuffix => line.unitName.isEmpty ? '' : line.unitName;
+
+  /// Inline error naming product, warehouse, availability and cart quantity.
+  String get message =>
+      '${line.productName} 库存不足：$warehouseName 可用 $available$unitSuffix，'
+      '购物车数量 ${line.quantity}$unitSuffix';
+}
+
+/// Non-blocking suggestion that another warehouse holds the product.
+@immutable
+class RetailStockHint {
+  const RetailStockHint({
+    required this.productId,
+    required this.productName,
+    required this.warehouseName,
+    required this.quantity,
+  });
+
+  final String productId;
+  final String productName;
+  final String warehouseName;
+  final String quantity;
+
+  String get message => '$productName：该商品在 $warehouseName 有库存 $quantity，可切换仓库';
+}
 
 @immutable
 class RetailCashierState {
@@ -20,6 +62,11 @@ class RetailCashierState {
     this.warehouse,
     this.warehouseLoading = false,
     this.warehouseError,
+    this.availableByProduct = const <String, String>{},
+    this.alternateHints = const <String, RetailStockHint>{},
+    this.stockLoaded = false,
+    this.stockLoading = false,
+    this.stockError,
     this.busy = false,
     this.error,
     this.traceId,
@@ -30,6 +77,22 @@ class RetailCashierState {
   final NameRef? warehouse;
   final bool warehouseLoading;
   final String? warehouseError;
+
+  /// Aggregated available quantity per product id for [warehouse].
+  final Map<String, String> availableByProduct;
+
+  /// Alternate warehouse suggestions keyed by product id.
+  final Map<String, RetailStockHint> alternateHints;
+
+  /// True when [availableByProduct] reflects a successful stock load.
+  final bool stockLoaded;
+
+  /// True while availability is being refreshed. Checkout waits for it.
+  final bool stockLoading;
+
+  /// Non-blocking stock load failure; the server stays authoritative.
+  final String? stockError;
+
   final bool busy;
   final String? error;
   final String? traceId;
@@ -40,8 +103,36 @@ class RetailCashierState {
 
   bool get hasValidPrices => lines.every((line) => line.hasValidPrice);
 
+  /// Cart lines exceeding the known warehouse availability.
+  List<RetailStockShortage> get stockShortages {
+    final selected = warehouse;
+    if (!stockLoaded || selected == null) return const <RetailStockShortage>[];
+    final shortages = <RetailStockShortage>[];
+    for (final line in lines) {
+      final available = availableByProduct[line.productId] ?? '0';
+      final comparison = DecimalMath.compare(line.quantity, available);
+      if (comparison != null && comparison > 0) {
+        shortages.add(
+          RetailStockShortage(
+            line: line,
+            available: available,
+            warehouseName: selected.name,
+          ),
+        );
+      }
+    }
+    return List<RetailStockShortage>.unmodifiable(shortages);
+  }
+
+  bool get hasStockShortage => stockShortages.isNotEmpty;
+
   bool get canCheckout =>
-      !busy && lines.isNotEmpty && warehouse != null && hasValidPrices;
+      !busy &&
+      !stockLoading &&
+      lines.isNotEmpty &&
+      warehouse != null &&
+      hasValidPrices &&
+      !hasStockShortage;
 
   RetailCashierState copyWith({
     List<RetailCartLine>? lines,
@@ -51,6 +142,13 @@ class RetailCashierState {
     bool? warehouseLoading,
     String? warehouseError,
     bool clearWarehouseError = false,
+    Map<String, String>? availableByProduct,
+    Map<String, RetailStockHint>? alternateHints,
+    bool clearStock = false,
+    bool? stockLoaded,
+    bool? stockLoading,
+    String? stockError,
+    bool clearStockError = false,
     bool? busy,
     String? error,
     String? traceId,
@@ -64,6 +162,15 @@ class RetailCashierState {
       warehouseError: clearWarehouseError
           ? null
           : warehouseError ?? this.warehouseError,
+      availableByProduct: clearStock
+          ? const <String, String>{}
+          : availableByProduct ?? this.availableByProduct,
+      alternateHints: clearStock
+          ? const <String, RetailStockHint>{}
+          : alternateHints ?? this.alternateHints,
+      stockLoaded: clearStock ? false : stockLoaded ?? this.stockLoaded,
+      stockLoading: stockLoading ?? this.stockLoading,
+      stockError: clearStockError ? null : stockError ?? this.stockError,
       busy: busy ?? this.busy,
       error: clearError ? null : error ?? this.error,
       traceId: traceId ?? this.traceId,
@@ -105,6 +212,9 @@ class RetailCheckoutOutcome {
 class RetailCashierController extends Notifier<RetailCashierState> {
   bool _disposed = false;
   int _lineSeq = 0;
+  int _stockRequestId = 0;
+  String _stockSignature = '';
+  bool _stockRefreshScheduled = false;
 
   @override
   RetailCashierState build() {
@@ -116,6 +226,160 @@ class RetailCashierController extends Notifier<RetailCashierState> {
   MasterDataRepository get _masterData =>
       ref.read(masterDataRepositoryProvider);
   DocumentsRepository get _documents => ref.read(documentsRepositoryProvider);
+  InventoryRepository get _inventory => ref.read(inventoryRepositoryProvider);
+
+  /// Coalesces line/warehouse mutations into a single availability refresh.
+  void _scheduleStockRefresh() {
+    // Invalidate any in-flight response for the previous cart/warehouse.
+    _stockRequestId += 1;
+    if (_stockRefreshScheduled) return;
+    _stockRefreshScheduled = true;
+    Future<void>.microtask(() {
+      _stockRefreshScheduled = false;
+      if (_disposed) return;
+      _loadStock();
+    });
+  }
+
+  /// Reloads warehouse availability for every distinct cart product.
+  ///
+  /// One request per distinct product (not per cart row); SKU rows are summed
+  /// per product. When the selected warehouse is empty for a product, one extra
+  /// product-wide query looks for another warehouse that can serve it.
+  Future<void> refreshAvailability() => _loadStock(force: true);
+
+  Future<void> _loadStock({bool force = false}) async {
+    if (_disposed) return;
+    final selected = state.warehouse;
+    final productIds =
+        state.lines
+            .map((line) => line.productId)
+            .where((id) => id.isNotEmpty)
+            .toSet()
+            .toList(growable: false)
+          ..sort();
+    if (selected == null || productIds.isEmpty) {
+      _stockSignature = '';
+      state = state.copyWith(
+        clearStock: true,
+        stockLoading: false,
+        clearStockError: true,
+      );
+      return;
+    }
+
+    final signature = '${selected.id}|${productIds.join(',')}';
+    if (!force && signature == _stockSignature) return;
+    _stockSignature = signature;
+    final requestId = ++_stockRequestId;
+    state = state.copyWith(stockLoading: true, clearStockError: true);
+    try {
+      final pages = await Future.wait(
+        productIds.map(
+          (productId) => _inventory.listStock(
+            warehouseId: selected.id,
+            productId: productId,
+            pageSize: 200,
+          ),
+        ),
+      );
+      if (_disposed || requestId != _stockRequestId) return;
+
+      final available = <String, String>{};
+      final zeroProducts = <String>[];
+      for (var index = 0; index < productIds.length; index++) {
+        final quantity = _sumQuantity(pages[index]);
+        available[productIds[index]] = quantity;
+        if (DecimalMath.isZero(quantity)) zeroProducts.add(productIds[index]);
+      }
+
+      final hints = <String, RetailStockHint>{};
+      if (zeroProducts.isNotEmpty) {
+        final alternates = await Future.wait(
+          zeroProducts.map(
+            (productId) =>
+                _inventory.listStock(productId: productId, pageSize: 200),
+          ),
+        );
+        if (_disposed || requestId != _stockRequestId) return;
+        for (var index = 0; index < zeroProducts.length; index++) {
+          final hint = _bestAlternate(alternates[index], selected.id);
+          if (hint != null) hints[zeroProducts[index]] = hint;
+        }
+      }
+
+      final names = <String, String>{
+        for (final line in state.lines) line.productId: line.productName,
+      };
+      state = state.copyWith(
+        availableByProduct: Map<String, String>.unmodifiable(available),
+        alternateHints:
+            Map<String, RetailStockHint>.unmodifiable(<String, RetailStockHint>{
+              for (final entry in hints.entries)
+                entry.key: RetailStockHint(
+                  productId: entry.key,
+                  productName: names[entry.key] ?? entry.value.productName,
+                  warehouseName: entry.value.warehouseName,
+                  quantity: entry.value.quantity,
+                ),
+            }),
+        stockLoaded: true,
+        stockLoading: false,
+        clearStockError: true,
+      );
+    } on ApiException catch (error) {
+      if (_disposed || requestId != _stockRequestId) return;
+      _stockSignature = '';
+      state = state.copyWith(
+        clearStock: true,
+        stockLoading: false,
+        stockError: '库存可用量加载失败：${error.message}',
+      );
+    } on Exception catch (error) {
+      if (_disposed || requestId != _stockRequestId) return;
+      _stockSignature = '';
+      state = state.copyWith(
+        clearStock: true,
+        stockLoading: false,
+        stockError: '库存可用量加载失败：$error',
+      );
+    }
+  }
+
+  String _sumQuantity(PageResult<StockItem> page) {
+    return DecimalMath.sum(page.items.map((item) => item.quantity));
+  }
+
+  /// Picks the warehouse (other than [excludeWarehouseId]) with the most stock.
+  RetailStockHint? _bestAlternate(
+    PageResult<StockItem> page,
+    String excludeWarehouseId,
+  ) {
+    final byWarehouse = <String, ({String name, String quantity})>{};
+    for (final item in page.items) {
+      if (item.warehouseId == excludeWarehouseId) continue;
+      final previous = byWarehouse[item.warehouseId];
+      byWarehouse[item.warehouseId] = (
+        name: item.warehouseName,
+        quantity: DecimalMath.add(previous?.quantity, item.quantity),
+      );
+    }
+    ({String name, String quantity})? best;
+    for (final entry in byWarehouse.values) {
+      if (!DecimalMath.isPositive(entry.quantity)) continue;
+      final comparison = best == null
+          ? 1
+          : DecimalMath.compare(entry.quantity, best.quantity) ?? 0;
+      if (comparison > 0) best = entry;
+    }
+    if (best == null) return null;
+    return RetailStockHint(
+      productId: page.items.first.productId,
+      productName: page.items.first.productName,
+      warehouseName: best.name.isEmpty ? '其他仓库' : best.name,
+      quantity: best.quantity,
+    );
+  }
 
   Future<void> loadDefaultWarehouse() async {
     if (_disposed) return;
@@ -151,7 +415,9 @@ class RetailCashierController extends Notifier<RetailCashierState> {
         warehouse: NameRef(id: selected.id, name: selected.name),
         warehouseLoading: false,
         clearWarehouseError: true,
+        clearStock: true,
       );
+      _scheduleStockRefresh();
     } on ApiException catch (error) {
       if (_disposed) return;
       state = state.copyWith(
@@ -168,10 +434,15 @@ class RetailCashierController extends Notifier<RetailCashierState> {
   }
 
   void setWarehouse(Warehouse warehouse) {
+    if (state.warehouse?.id == warehouse.id) return;
     state = state.copyWith(
       warehouse: NameRef(id: warehouse.id, name: warehouse.name),
       clearWarehouseError: true,
+      // Availability belongs to the previous warehouse; never reuse it.
+      clearStock: true,
+      clearStockError: true,
     );
+    _scheduleStockRefresh();
   }
 
   void setPaymentMethod(String method) {
@@ -194,6 +465,7 @@ class RetailCashierController extends Notifier<RetailCashierState> {
       final lines = <RetailCartLine>[...state.lines];
       lines[existingIndex] = updated;
       state = state.copyWith(lines: lines, clearError: true);
+      _scheduleStockRefresh();
       return;
     }
     final line = RetailCartLine.fromProduct(
@@ -204,6 +476,7 @@ class RetailCashierController extends Notifier<RetailCashierState> {
       lines: <RetailCartLine>[...state.lines, line],
       clearError: true,
     );
+    _scheduleStockRefresh();
   }
 
   void incrementQuantity(String key) {
@@ -250,10 +523,12 @@ class RetailCashierController extends Notifier<RetailCashierState> {
           .toList(growable: false),
       clearError: true,
     );
+    _scheduleStockRefresh();
   }
 
   void clearCart() {
     state = state.copyWith(lines: const <RetailCartLine>[], clearError: true);
+    _scheduleStockRefresh();
   }
 
   /// Creates a `RETAIL_SALE`, submits it, and approves it when the account has
@@ -303,6 +578,7 @@ class RetailCashierController extends Notifier<RetailCashierState> {
         lines: const <RetailCartLine>[],
         busy: false,
         clearError: true,
+        clearStock: true,
       );
       return RetailCheckoutOutcome.success(
         document: submitted,
@@ -325,6 +601,7 @@ class RetailCashierController extends Notifier<RetailCashierState> {
       lines: const <RetailCartLine>[],
       busy: false,
       clearError: true,
+      clearStock: true,
     );
     return RetailCheckoutOutcome.success(
       document: approved,
@@ -345,6 +622,9 @@ class RetailCashierController extends Notifier<RetailCashierState> {
         return '第 ${index + 1} 行单价必须大于 0';
       }
     }
+    if (state.stockLoading) return '正在检查库存，请稍候';
+    final shortages = state.stockShortages;
+    if (shortages.isNotEmpty) return shortages.first.message;
     return null;
   }
 

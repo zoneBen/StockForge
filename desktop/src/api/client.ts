@@ -995,8 +995,12 @@ export function toApiError(error: unknown): ApiError {
 
   if (isRecord(error)) {
     const code = stringValue(error.code) ?? 'CLIENT_ERROR';
-    const message =
-      stringValue(error.message) ?? '客户端请求失败，请稍后重试';
+    const message = localizedMessage(
+      stringValue(error.message_zh),
+      stringValue(error.message),
+      numberValue(error.status) ?? 0,
+      code,
+    );
     return new ApiError(message, {
       code,
       status: numberValue(error.status) ?? undefined,
@@ -1017,6 +1021,31 @@ export function errorMessage(error: unknown): string {
   return toApiError(error).message;
 }
 
+function hasChinese(value: string): boolean {
+  return /[㐀-鿿]/.test(value);
+}
+
+/** Last-resort Chinese text for framework/network errors without message_zh. */
+function fallbackErrorMessage(status: number, code: string): string {
+  if (status === 0) return '无法连接服务器，请检查地址与网络';
+  if (status === 400) return '请求参数有误，请检查填写内容';
+  if (status === 401 || code === 'UNAUTHORIZED') return '登录已过期，请重新登录';
+  if (status === 403) return '没有执行该操作的权限';
+  if (status === 404) return '未找到相关数据';
+  if (status === 409) return '操作冲突，请刷新后重试';
+  if (status === 422) return '当前单据状态不允许此操作，请刷新后重试';
+  if (status === 429) return '操作过于频繁，请稍后再试';
+  if (status >= 500) return '服务器处理失败，请稍后重试';
+  if (code === 'NETWORK_ERROR') return '无法连接服务器，请检查地址与网络';
+  return '操作失败，请稍后重试';
+}
+
+function localizedMessage(zh: string | undefined, raw: string | undefined, status: number, code: string): string {
+  if (zh?.trim()) return zh.trim();
+  if (raw?.trim() && hasChinese(raw)) return raw;
+  return fallbackErrorMessage(status, code);
+}
+
 function fromTransportError(error: TransportError): ApiError {
   const payload = isRecord(error.payload) ? error.payload : null;
   const errorRecord = isRecord(payload?.error) ? payload.error : payload;
@@ -1025,11 +1054,12 @@ function fromTransportError(error: TransportError): ApiError {
   const code =
     stringValue(apiPayload?.code) ??
     (error.status === 401 ? 'UNAUTHORIZED' : 'NETWORK_ERROR');
-  const message =
-    stringValue(apiPayload?.message) ??
-    (error.status === 0
-      ? '无法连接服务器，请检查地址与网络'
-      : `请求失败（HTTP ${error.status}）`);
+  const message = localizedMessage(
+    stringValue(apiPayload?.message_zh),
+    stringValue(apiPayload?.message),
+    error.status,
+    code,
+  );
 
   return new ApiError(message, {
     code,
@@ -1072,12 +1102,17 @@ function parseDetails(value: unknown): FieldError[] {
   if (!Array.isArray(value)) {
     return [];
   }
-  return value.filter(
-    (item): item is FieldError =>
-      isRecord(item) &&
-      typeof item.field === 'string' &&
-      typeof item.message === 'string',
-  );
+  return value
+    .filter(
+      (item): item is FieldError =>
+        isRecord(item) &&
+        typeof item.field === 'string' &&
+        typeof item.message === 'string',
+    )
+    .map((item) => ({
+      ...item,
+      message: item.message_zh?.trim() || item.message,
+    }));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
