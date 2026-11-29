@@ -3,6 +3,7 @@ package masterdata
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 
 	"github.com/shopspring/decimal"
@@ -15,13 +16,23 @@ import (
 	"stockforge/server/internal/core/scope"
 )
 
+// maxDetailNoteChars caps the long-form product detail note.
+const maxDetailNoteChars = 20000
+
+// FileURLSigner turns a tenant file id into a signed, server-relative URL.
+type FileURLSigner func(tenantID, fileID int64) (url string, expiresAt string)
+
 // Service implements master-data use cases.
 type Service struct {
-	store *Store
+	store  *Store
+	signer FileURLSigner
 }
 
 // NewService builds the service.
 func NewService(store *Store) *Service { return &Service{store: store} }
+
+// SetFileURLSigner wires signed file URLs used for product primary images.
+func (s *Service) SetFileURLSigner(signer FileURLSigner) { s.signer = signer }
 
 // ListUnits returns a page of units.
 func (s *Service) ListUnits(ctx context.Context, tenantID int64, page httpx.Pagination) ([]UnitDTO, int64, error) {
@@ -218,6 +229,9 @@ func (s *Service) ListProducts(ctx context.Context, tenantID int64, f ProductLis
 	if err != nil {
 		return nil, 0, internal(err)
 	}
+	if err := s.attachPrimaryImages(ctx, tenantID, out); err != nil {
+		return nil, 0, err
+	}
 	return out, total, nil
 }
 
@@ -227,7 +241,84 @@ func (s *Service) GetProduct(ctx context.Context, tenantID, id int64) (*ProductD
 	if err != nil {
 		return nil, mapStoreError(err, "", "product not found")
 	}
-	return out, nil
+	items := []ProductDTO{*out}
+	if err := s.attachPrimaryImages(ctx, tenantID, items); err != nil {
+		return nil, err
+	}
+	return &items[0], nil
+}
+
+// ProductDetail loads a product plus its active-BOM components and recent
+// approved sales, gated by the caller's permissions.
+func (s *Service) ProductDetail(ctx context.Context, tenantID int64, caps *authx.Capabilities, id int64) (*ProductDetailDTO, error) {
+	product, err := s.GetProduct(ctx, tenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	detail := &ProductDetailDTO{
+		Product:     *product,
+		Components:  make([]ProductComponentDTO, 0),
+		RecentSales: make([]ProductRecentSaleDTO, 0),
+	}
+	if caps.Has("manufacturing.bom.view") {
+		components, err := s.store.ProductComponents(ctx, tenantID, id)
+		if err != nil {
+			return nil, internal(err)
+		}
+		detail.Components = components
+	}
+	if caps.Has("reporting.sales.view") {
+		deliveryIDs, deliveryRestricted := scope.PartnerIDs(caps, "sales.sales_delivery")
+		retailIDs, retailRestricted := scope.PartnerIDs(caps, "sales.retail_sale")
+		sales, err := s.store.RecentSales(ctx, tenantID, id,
+			deliveryIDs, deliveryRestricted, retailIDs, retailRestricted)
+		if err != nil {
+			return nil, internal(err)
+		}
+		detail.RecentSales = sales
+	}
+	mediaCount, attachmentCount, err := s.store.ProductAssetCounts(ctx, tenantID, id)
+	if err != nil {
+		return nil, internal(err)
+	}
+	detail.MediaCount = mediaCount
+	detail.AttachmentCount = attachmentCount
+	return detail, nil
+}
+
+// attachPrimaryImages signs the first live image of each product in place.
+func (s *Service) attachPrimaryImages(ctx context.Context, tenantID int64, items []ProductDTO) error {
+	if s.signer == nil || len(items) == 0 {
+		return nil
+	}
+	ids := make([]int64, 0, len(items))
+	index := make(map[int64][]int, len(items))
+	for i := range items {
+		id, err := strconv.ParseInt(items[i].ID, 10, 64)
+		if err != nil {
+			continue
+		}
+		ids = append(ids, id)
+		index[id] = append(index[id], i)
+	}
+	files, err := s.store.primaryImageFiles(ctx, tenantID, ids)
+	if err != nil {
+		return internal(err)
+	}
+	for productID, fileID := range files {
+		if fileID <= 0 {
+			continue
+		}
+		url, _ := s.signer(tenantID, fileID)
+		if url == "" {
+			continue
+		}
+		for _, i := range index[productID] {
+			imageURL := url
+			items[i].PrimaryImageURL = &imageURL
+		}
+	}
+	return nil
 }
 
 // SearchProducts returns up to 20 matching products.
@@ -240,6 +331,9 @@ func (s *Service) SearchProducts(ctx context.Context, tenantID int64, f ProductS
 	out, err := s.store.SearchProducts(ctx, tenantID, f, 20)
 	if err != nil {
 		return nil, internal(err)
+	}
+	if err := s.attachPrimaryImages(ctx, tenantID, out); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
@@ -277,6 +371,9 @@ func (s *Service) UpdateProduct(ctx context.Context, actor audit.Actor, id int64
 func (s *Service) validateProduct(ctx context.Context, tenantID int64, in ProductInput, excludeID int64) error {
 	if in.Code == "" || in.Name == "" {
 		return apperr.Validation("code and name are required")
+	}
+	if len([]rune(in.DetailNote)) > maxDetailNoteChars {
+		return apperr.Validation("detail_note must be at most 20000 characters")
 	}
 	if !ValidProductType(in.ProductType) {
 		return apperr.Validation("product_type must be RAW, SEMI, FINISHED or SERVICE")
@@ -357,6 +454,7 @@ func normalizeProduct(in ProductInput) ProductInput {
 	in.Brand = strings.TrimSpace(in.Brand)
 	in.Model = strings.TrimSpace(in.Model)
 	in.Spec = strings.TrimSpace(in.Spec)
+	in.DetailNote = strings.TrimSpace(in.DetailNote)
 	in.BarcodeDefault = strings.TrimSpace(in.BarcodeDefault)
 	in.PurchasePrice = dec.Round(in.PurchasePrice, dec.ScaleCost)
 	in.RetailPrice = dec.Round(in.RetailPrice, dec.ScaleCost)

@@ -32,6 +32,7 @@ interface ProductForm {
   brand: string;
   model: string;
   spec: string;
+  detail_note: string;
   barcode_default: string;
   track_batch: boolean;
   track_serial: boolean;
@@ -73,6 +74,7 @@ function blankForm(): ProductForm {
     brand: '',
     model: '',
     spec: '',
+    detail_note: '',
     barcode_default: '',
     track_batch: false,
     track_serial: false,
@@ -97,6 +99,7 @@ function fromProduct(product: Product): ProductForm {
     brand: product.brand ?? '',
     model: product.model ?? '',
     spec: product.spec ?? '',
+    detail_note: product.detail_note ?? '',
     barcode_default: product.barcode_default ?? '',
     track_batch: product.track_batch,
     track_serial: product.track_serial,
@@ -124,6 +127,7 @@ function toInput(): ProductInput {
     brand: form.brand.trim() || undefined,
     model: form.model.trim() || undefined,
     spec: form.spec.trim() || undefined,
+    detail_note: form.detail_note.trim() || undefined,
     barcode_default: form.barcode_default.trim() || undefined,
     track_batch: form.track_batch,
     track_serial: form.track_serial,
@@ -250,6 +254,18 @@ function errorFor(field: string): string | undefined {
       <label class="form-field form-field--full">
         <span>规格</span>
         <input v-model="form.spec" type="text" autocomplete="off" />
+      </label>
+      <label class="form-field form-field--full">
+        <span>详情说明</span>
+        <textarea
+          v-model="form.detail_note"
+          maxlength="20000"
+          rows="5"
+          placeholder="商品卖点、使用说明、注意事项等（最多 20000 字）"
+        />
+        <span v-if="errorFor('detail_note')" class="form-error">
+          {{ errorFor('detail_note') }}
+        </span>
       </label>
     </div>
 

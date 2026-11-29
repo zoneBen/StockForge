@@ -42,6 +42,28 @@ const (
 	BlockPageNumber = "page_number"
 	BlockWatermark  = "watermark"
 	BlockPageBreak  = "page_break"
+	BlockBarcode    = "barcode"
+	BlockQRCode     = "qrcode"
+)
+
+// Barcode symbologies accepted by the barcode block.
+const (
+	BarcodeCode128 = "CODE128"
+	BarcodeCode39  = "CODE39"
+	BarcodeEAN13   = "EAN13"
+)
+
+var allowedBarcodeTypes = map[string]struct{}{
+	BarcodeCode128: {}, BarcodeCode39: {}, BarcodeEAN13: {},
+}
+
+const (
+	minBarcodeSizeMM = 5.0
+	maxBarcodeSizeMM = 120.0
+	// Content ceilings keep barcode PNG generation bounded. Rendered variable
+	// values are checked again at render time.
+	maxLinearBarcodeContent = 256
+	maxQRCodeContent        = 1024
 )
 
 // Page sizes and orientations accepted by the model. 58MM and 80MM are the
@@ -196,6 +218,11 @@ type Block struct {
 	// watermark
 	Opacity float64 `json:"opacity,omitempty"`
 	Angle   float64 `json:"angle,omitempty"`
+
+	// barcode / qrcode. Width and height are millimetres; content is evaluated
+	// with the same {{variable}} syntax as text blocks.
+	BarcodeType string `json:"barcode_type,omitempty"`
+	ShowText    bool   `json:"show_text,omitempty"`
 }
 
 // MarshalJSON emits the column CSS width under the public "width" key so the
@@ -273,6 +300,9 @@ var (
 	cssFontRE    = regexp.MustCompile(`^[\p{L}\p{N} ,"'-]+$`)
 	variableRE   = regexp.MustCompile(`^[a-z_]+(\.[a-z_]+)*$`)
 	filterNameRE = regexp.MustCompile(`^[a-z_]+$`)
+	// companyAssetRE matches the dynamic image variable company.asset.<code>.
+	// Codes are normalized to lowercase by the company API; digits are allowed.
+	companyAssetRE = regexp.MustCompile(`^company\.asset\.[a-z0-9_]{1,32}$`)
 )
 
 const (
@@ -576,11 +606,63 @@ func validateBlock(b *Block, depth int, count *int) error {
 			return fmt.Errorf("watermark angle must be between -360 and 360")
 		}
 		return validateTextExpr(b.Text)
+	case BlockBarcode:
+		return validateBarcodeBlock(b, false)
+	case BlockQRCode:
+		return validateBarcodeBlock(b, true)
 	case BlockPageBreak:
 		return nil
 	default:
 		return fmt.Errorf("unsupported block type %q", b.Type)
 	}
+}
+
+// validateBarcodeBlock applies the shared barcode/QR rules. QR ignores the
+// symbology and human-readable text fields.
+func validateBarcodeBlock(b *Block, qr bool) error {
+	if strings.TrimSpace(b.Content) == "" {
+		return fmt.Errorf("%s block requires content", b.Type)
+	}
+	if qr {
+		if len(b.Content) > maxQRCodeContent {
+			return fmt.Errorf("qrcode content is longer than %d characters", maxQRCodeContent)
+		}
+	} else {
+		if len(b.Content) > maxLinearBarcodeContent {
+			return fmt.Errorf("barcode content is longer than %d characters", maxLinearBarcodeContent)
+		}
+		b.BarcodeType = strings.ToUpper(strings.TrimSpace(b.BarcodeType))
+		if b.BarcodeType == "" {
+			b.BarcodeType = BarcodeCode128
+		}
+		if _, ok := allowedBarcodeTypes[b.BarcodeType]; !ok {
+			return fmt.Errorf("barcode_type must be CODE128, CODE39 or EAN13")
+		}
+	}
+	if err := validateTextExpr(b.Content); err != nil {
+		return err
+	}
+	if b.Width == 0 {
+		if qr {
+			b.Width = 25
+		} else {
+			b.Width = 50
+		}
+	}
+	if b.Height == 0 {
+		if qr {
+			b.Height = b.Width
+		} else {
+			b.Height = 15
+		}
+	}
+	if b.Width < minBarcodeSizeMM || b.Width > maxBarcodeSizeMM {
+		return fmt.Errorf("%s width must be between 5 and 120 mm", b.Type)
+	}
+	if b.Height < minBarcodeSizeMM || b.Height > maxBarcodeSizeMM {
+		return fmt.Errorf("%s height must be between 5 and 120 mm", b.Type)
+	}
+	return nil
 }
 
 func validateTextStyle(s *TextStyle) error {
@@ -622,6 +704,9 @@ func validateImageSourceExpr(raw string) error {
 		return nil
 	}
 	path := strings.TrimPrefix(raw, ".")
+	if companyAssetRE.MatchString(path) {
+		return nil
+	}
 	if !variableRE.MatchString(path) {
 		return fmt.Errorf("image source must be a data URI or a registered variable")
 	}

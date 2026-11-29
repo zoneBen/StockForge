@@ -9,6 +9,10 @@ import {
   updatePrintTemplate,
 } from '@/api/printing';
 import {
+  listCompanyAssets,
+  type CompanyAsset,
+} from '@/api/companyAssets';
+import {
   PRINT_DOC_TYPE_OPTIONS,
   TEMPLATE_STATUS_OPTIONS,
   base64ToBytes,
@@ -54,6 +58,28 @@ const sealOpacity = ref(0.9);
 const termsOptions = ref<PrintTerms[]>([]);
 const termsLoading = ref(false);
 const TERMS_CONTENT_VAR = '{{terms.content}}';
+
+const companyAssets = ref<CompanyAsset[]>([]);
+const companyAssetsLoading = ref(false);
+const companyAssetsError = ref<string | null>(null);
+
+const insertBarcodeType = ref<'CODE128' | 'CODE39' | 'EAN13'>('CODE128');
+const insertBarcodeContent = ref('{{document.no}}');
+const insertBarcodeWidth = ref(50);
+const insertBarcodeHeight = ref(15);
+const insertBarcodeShowText = ref(true);
+const insertBarcodePlacement = ref<'top' | 'bottom'>('bottom');
+
+const insertQrContent = ref('{{document.no}}');
+const insertQrWidth = ref(25);
+const insertQrHeight = ref(25);
+const insertQrPlacement = ref<'top' | 'bottom'>('bottom');
+
+const insertAssetId = ref('');
+const insertAssetWidth = ref(120);
+const insertAssetHeight = ref(120);
+const insertAssetPlacement = ref<'top' | 'bottom'>('top');
+const insertError = ref<string | null>(null);
 
 const saving = ref(false);
 const formError = ref<string | null>(null);
@@ -104,7 +130,9 @@ watch(
     previewBytes.value = null;
     saving.value = false;
     previewing.value = false;
+    insertError.value = null;
     void loadTerms();
+    void loadCompanyAssets();
   },
   { immediate: true },
 );
@@ -119,6 +147,98 @@ async function loadTerms(): Promise<void> {
   } finally {
     termsLoading.value = false;
   }
+}
+
+async function loadCompanyAssets(): Promise<void> {
+  companyAssetsLoading.value = true;
+  companyAssetsError.value = null;
+  try {
+    companyAssets.value = await listCompanyAssets();
+  } catch {
+    // Template editing still works without the optional image list; the
+    // section explains why the selector is empty instead of failing the form.
+    companyAssets.value = [];
+    companyAssetsError.value = '无法读取公司打印图片（需要 system.company.view 权限）';
+  } finally {
+    companyAssetsLoading.value = false;
+  }
+}
+
+/** Inserts a block into the top-level blocks array of the current JSON. */
+function insertModelBlock(
+  block: Record<string, unknown>,
+  placement: 'top' | 'bottom',
+): void {
+  const parsed = parseTemplateModelJson(modelText.value);
+  modelError.value = parsed.error;
+  if (!parsed.model) {
+    return;
+  }
+  const current = parsed.model.blocks;
+  const blocks = Array.isArray(current) ? [...current] : [];
+  if (placement === 'top') {
+    blocks.unshift(block);
+  } else {
+    blocks.push(block);
+  }
+  modelText.value = JSON.stringify({ ...parsed.model, blocks }, null, 2);
+}
+
+function insertBarcode(): void {
+  insertError.value = null;
+  const content = insertBarcodeContent.value.trim();
+  if (!content) {
+    insertError.value = '请填写条形码内容（支持模板变量）';
+    return;
+  }
+  insertModelBlock(
+    {
+      type: 'barcode',
+      content,
+      barcode_type: insertBarcodeType.value,
+      width: Number(insertBarcodeWidth.value) || 50,
+      height: Number(insertBarcodeHeight.value) || 15,
+      show_text: insertBarcodeShowText.value,
+    },
+    insertBarcodePlacement.value,
+  );
+}
+
+function insertQRCode(): void {
+  insertError.value = null;
+  const content = insertQrContent.value.trim();
+  if (!content) {
+    insertError.value = '请填写二维码内容（支持模板变量）';
+    return;
+  }
+  const width = Number(insertQrWidth.value) || 25;
+  insertModelBlock(
+    {
+      type: 'qrcode',
+      content,
+      width,
+      height: Number(insertQrHeight.value) || width,
+    },
+    insertQrPlacement.value,
+  );
+}
+
+function insertCompanyImage(): void {
+  insertError.value = null;
+  const asset = companyAssets.value.find((item) => item.id === insertAssetId.value);
+  if (!asset) {
+    insertError.value = '请选择公司打印图片';
+    return;
+  }
+  insertModelBlock(
+    {
+      type: 'image',
+      source: `company.asset.${asset.code}`,
+      width: Number(insertAssetWidth.value) || 120,
+      height: Number(insertAssetHeight.value) || 120,
+    },
+    insertAssetPlacement.value,
+  );
 }
 
 watch(copyFromId, (id) => {
@@ -351,6 +471,135 @@ async function preview(): Promise<void> {
       </small>
     </label>
 
+    <div class="insert-elements">
+      <div class="form-section-title">
+        <span>插入打印元素</span>
+      </div>
+      <p class="form-hint">
+        内容支持模板变量（如 <code v-pre>{{document.no}}</code>），插入后可继续在上方 JSON
+        中微调位置、尺寸与样式；可连续插入多个元素。
+      </p>
+      <p v-if="insertError" class="form-error">{{ insertError }}</p>
+      <div class="insert-grid">
+        <div class="insert-card">
+          <h4>条形码</h4>
+          <label class="form-field">
+            <span>类型</span>
+            <select v-model="insertBarcodeType" :disabled="readonly">
+              <option value="CODE128">CODE128</option>
+              <option value="CODE39">CODE39</option>
+              <option value="EAN13">EAN13（12 或 13 位数字）</option>
+            </select>
+          </label>
+          <label class="form-field">
+            <span>内容</span>
+            <input
+              v-model="insertBarcodeContent"
+              :disabled="readonly"
+              maxlength="256"
+              placeholder="{{document.no}}"
+            />
+          </label>
+          <div class="insert-inline">
+            <label class="form-field">
+              <span>宽（mm）</span>
+              <input v-model.number="insertBarcodeWidth" type="number" min="5" max="120" :disabled="readonly" />
+            </label>
+            <label class="form-field">
+              <span>高（mm）</span>
+              <input v-model.number="insertBarcodeHeight" type="number" min="5" max="120" :disabled="readonly" />
+            </label>
+          </div>
+          <label class="form-check">
+            <input v-model="insertBarcodeShowText" type="checkbox" :disabled="readonly" />
+            显示可读文字
+          </label>
+          <label class="form-field">
+            <span>插入位置</span>
+            <select v-model="insertBarcodePlacement" :disabled="readonly">
+              <option value="top">顶部</option>
+              <option value="bottom">底部</option>
+            </select>
+          </label>
+          <button type="button" class="ghost-button small-button" :disabled="readonly" @click="insertBarcode">
+            插入条形码
+          </button>
+        </div>
+
+        <div class="insert-card">
+          <h4>二维码</h4>
+          <label class="form-field">
+            <span>内容</span>
+            <input
+              v-model="insertQrContent"
+              :disabled="readonly"
+              maxlength="1024"
+              placeholder="{{document.no}}"
+            />
+          </label>
+          <div class="insert-inline">
+            <label class="form-field">
+              <span>宽（mm）</span>
+              <input v-model.number="insertQrWidth" type="number" min="5" max="120" :disabled="readonly" />
+            </label>
+            <label class="form-field">
+              <span>高（mm）</span>
+              <input v-model.number="insertQrHeight" type="number" min="5" max="120" :disabled="readonly" />
+            </label>
+          </div>
+          <label class="form-field">
+            <span>插入位置</span>
+            <select v-model="insertQrPlacement" :disabled="readonly">
+              <option value="top">顶部</option>
+              <option value="bottom">底部</option>
+            </select>
+          </label>
+          <button type="button" class="ghost-button small-button" :disabled="readonly" @click="insertQRCode">
+            插入二维码
+          </button>
+        </div>
+
+        <div class="insert-card">
+          <h4>公司打印图片</h4>
+          <label class="form-field">
+            <span>图片</span>
+            <select v-model="insertAssetId" :disabled="readonly || companyAssetsLoading">
+              <option value="">
+                {{ companyAssetsLoading ? '读取中…' : '请选择' }}
+              </option>
+              <option v-for="asset in companyAssets" :key="asset.id" :value="asset.id">
+                {{ asset.name }}（company.asset.{{ asset.code }}）
+              </option>
+            </select>
+          </label>
+          <small v-if="companyAssetsError" class="form-error">{{ companyAssetsError }}</small>
+          <small v-else-if="companyAssets.length === 0" class="form-hint">
+            请先在“公司信息 → 打印图片”中添加图片。
+          </small>
+          <div class="insert-inline">
+            <label class="form-field">
+              <span>宽（px）</span>
+              <input v-model.number="insertAssetWidth" type="number" min="0" max="500" :disabled="readonly" />
+            </label>
+            <label class="form-field">
+              <span>高（px）</span>
+              <input v-model.number="insertAssetHeight" type="number" min="0" max="500" :disabled="readonly" />
+            </label>
+          </div>
+          <label class="form-field">
+            <span>插入位置</span>
+            <select v-model="insertAssetPlacement" :disabled="readonly">
+              <option value="top">顶部</option>
+              <option value="bottom">底部</option>
+            </select>
+          </label>
+          <button type="button" class="ghost-button small-button" :disabled="readonly" @click="insertCompanyImage">
+            插入图片
+          </button>
+        </div>
+      </div>
+    </div>
+
     <div class="seal-config">
       <div class="form-section-title">
         <span>电子签章</span>
@@ -447,6 +696,56 @@ async function preview(): Promise<void> {
   color: var(--ink-muted);
   font-family: var(--font-sans);
   font-size: 0.68rem;
+}
+
+.insert-elements {
+  margin-top: 8px;
+}
+
+.insert-elements code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--surface-muted);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+}
+
+.insert-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.insert-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-muted);
+}
+
+.insert-card h4 {
+  margin: 0;
+  color: var(--ink-strong);
+  font-size: 0.72rem;
+  font-weight: 650;
+}
+
+.insert-card .small-button {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+
+.insert-inline {
+  display: flex;
+  gap: 8px;
+}
+
+.insert-inline .form-field {
+  flex: 1 1 0;
 }
 
 .template-preview {

@@ -175,6 +175,7 @@ class Product {
     this.brand,
     this.model,
     this.spec,
+    this.detailNote,
     this.barcodeDefault,
     this.trackBatch = false,
     this.trackSerial = false,
@@ -188,6 +189,7 @@ class Product {
     this.wholesalePrice,
     this.minPrice,
     this.unitConversions = const <UnitConversion>[],
+    this.primaryImageUrl,
   });
 
   final String id;
@@ -201,6 +203,7 @@ class Product {
   final String? brand;
   final String? model;
   final String? spec;
+  final String? detailNote;
   final String? barcodeDefault;
   final bool trackBatch;
   final bool trackSerial;
@@ -214,6 +217,9 @@ class Product {
   final String? wholesalePrice;
   final String? minPrice;
   final List<UnitConversion> unitConversions;
+
+  /// Signed, server-relative primary image URL; null when there is no image.
+  final String? primaryImageUrl;
 
   String get typeLabel => switch (productType) {
     'RAW' => '原材料',
@@ -239,6 +245,7 @@ class Product {
       brand: asJsonStringOrNull(map['brand']),
       model: asJsonStringOrNull(map['model']),
       spec: asJsonStringOrNull(map['spec']),
+      detailNote: asJsonStringOrNull(map['detail_note']),
       barcodeDefault: asJsonStringOrNull(map['barcode_default']),
       trackBatch: asJsonBool(map['track_batch']),
       trackSerial: asJsonBool(map['track_serial']),
@@ -254,6 +261,119 @@ class Product {
       unitConversions: List<UnitConversion>.unmodifiable(
         asJsonList(map['unit_conversions']).map(UnitConversion.fromJson),
       ),
+      primaryImageUrl: asJsonStringOrNull(map['primary_image_url']),
+    );
+  }
+}
+
+/// One BOM component line in the product detail payload.
+class ProductComponent {
+  const ProductComponent({
+    required this.productId,
+    required this.code,
+    required this.name,
+    this.spec,
+    required this.unit,
+    required this.qtyPer,
+    required this.scrapRate,
+    this.isOptional = false,
+    this.remark,
+  });
+
+  final String productId;
+  final String code;
+  final String name;
+  final String? spec;
+  final String unit;
+  final String qtyPer;
+  final String scrapRate;
+  final bool isOptional;
+  final String? remark;
+
+  factory ProductComponent.fromJson(Object? json) {
+    final map = asJsonMap(json) ?? const <String, dynamic>{};
+    return ProductComponent(
+      productId: asJsonString(map['product_id']),
+      code: asJsonString(map['code']),
+      name: asJsonString(map['name']),
+      spec: asJsonStringOrNull(map['spec']),
+      unit: asJsonString(map['unit']),
+      qtyPer: asJsonString(map['qty_per']),
+      scrapRate: asJsonString(map['scrap_rate']),
+      isOptional: asJsonBool(map['is_optional']),
+      remark: asJsonStringOrNull(map['remark']),
+    );
+  }
+}
+
+/// One approved sales line in the product detail payload.
+class ProductRecentSale {
+  const ProductRecentSale({
+    required this.documentId,
+    required this.docNo,
+    required this.docType,
+    required this.docDate,
+    required this.partnerName,
+    required this.quantity,
+    required this.unit,
+    required this.unitPrice,
+    required this.amount,
+  });
+
+  final String documentId;
+  final String docNo;
+  final String docType;
+  final String docDate;
+  final String partnerName;
+  final String quantity;
+  final String unit;
+  final String unitPrice;
+  final String amount;
+
+  factory ProductRecentSale.fromJson(Object? json) {
+    final map = asJsonMap(json) ?? const <String, dynamic>{};
+    return ProductRecentSale(
+      documentId: asJsonString(map['document_id']),
+      docNo: asJsonString(map['doc_no']),
+      docType: asJsonString(map['doc_type']),
+      docDate: asJsonString(map['doc_date']),
+      partnerName: asJsonString(map['partner_name']),
+      quantity: asJsonString(map['quantity']),
+      unit: asJsonString(map['unit']),
+      unitPrice: asJsonString(map['unit_price']),
+      amount: asJsonString(map['amount']),
+    );
+  }
+}
+
+/// `GET /api/v1/products/{id}/detail` payload.
+class ProductDetail {
+  const ProductDetail({
+    required this.product,
+    this.components = const <ProductComponent>[],
+    this.recentSales = const <ProductRecentSale>[],
+    this.mediaCount = 0,
+    this.attachmentCount = 0,
+  });
+
+  final Product product;
+  final List<ProductComponent> components;
+  final List<ProductRecentSale> recentSales;
+  final int mediaCount;
+  final int attachmentCount;
+
+  factory ProductDetail.fromJson(Object? json) {
+    final map = asJsonMap(json) ?? const <String, dynamic>{};
+    return ProductDetail(
+      product: Product.fromJson(map['product']),
+      components: List<ProductComponent>.unmodifiable(
+        asJsonList(map['components']).map(ProductComponent.fromJson),
+      ),
+      recentSales: List<ProductRecentSale>.unmodifiable(
+        asJsonList(map['recent_sales']).map(ProductRecentSale.fromJson),
+      ),
+      mediaCount: asJsonInt(map['media_count']),
+      attachmentCount: asJsonInt(map['attachment_count']),
     );
   }
 }

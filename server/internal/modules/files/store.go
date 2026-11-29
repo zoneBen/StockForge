@@ -47,12 +47,19 @@ func (s *Store) fileDTO(tenantID int64, f FileRef) FileDTO {
 		SizeBytes:   f.SizeBytes,
 		SHA256:      f.SHA256,
 	}
-	if s.tokens != nil && tenantID > 0 {
-		token, expires := s.tokens.Sign(f.ID, tenantID)
-		dto.URL = "/api/v1/files/" + idString(f.ID) + "/content?token=" + url.QueryEscape(token)
-		dto.ExpiresAt = expires.UTC().Format(time.RFC3339)
-	}
+	dto.URL, dto.ExpiresAt = s.signURL(tenantID, f.ID)
 	return dto
+}
+
+// signURL builds a signed, server-relative content URL for a file id without
+// loading the file row.
+func (s *Store) signURL(tenantID, fileID int64) (string, string) {
+	if s.tokens == nil || tenantID <= 0 || fileID <= 0 {
+		return "", ""
+	}
+	token, expires := s.tokens.Sign(fileID, tenantID)
+	return "/api/v1/files/" + idString(fileID) + "/content?token=" + url.QueryEscape(token),
+		expires.UTC().Format(time.RFC3339)
 }
 
 func idString(id int64) string { return strconv.FormatInt(id, 10) }

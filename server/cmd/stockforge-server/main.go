@@ -164,6 +164,9 @@ func run(args []string) error {
 	})
 
 	masterDataService := masterdata.NewService(masterdata.NewStore(db, ids, clock.System{}))
+	masterDataService.SetFileURLSigner(func(tenantID, fileID int64) (string, string) {
+		return fileService.SignFileURL(tenantID, fileID)
+	})
 	companyService := company.NewService(company.NewStore(db, ids, clock.System{}))
 	inventoryStore := inventory.NewStore(db)
 	inventoryPosting := inventory.NewPostingService(db, ids, clock.System{})

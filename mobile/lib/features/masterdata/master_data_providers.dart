@@ -45,3 +45,11 @@ final productSearchProvider = FutureProvider.autoDispose
       }
       return repository.searchProducts(q: trimmed);
     });
+
+/// Full product detail: profile, active-BOM components and recent sales.
+final productDetailProvider = FutureProvider.autoDispose
+    .family<ProductDetail, String>((ref, productId) {
+      return ref
+          .watch(masterDataRepositoryProvider)
+          .getProductDetail(productId);
+    });

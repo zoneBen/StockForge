@@ -91,6 +91,7 @@ type ProductDTO struct {
 	Brand           *string             `json:"brand"`
 	Model           *string             `json:"model"`
 	Spec            *string             `json:"spec"`
+	DetailNote      *string             `json:"detail_note"`
 	BarcodeDefault  *string             `json:"barcode_default"`
 	TrackBatch      bool                `json:"track_batch"`
 	TrackSerial     bool                `json:"track_serial"`
@@ -105,6 +106,9 @@ type ProductDTO struct {
 	WholesalePrice  string              `json:"wholesale_price"`
 	MinPrice        string              `json:"min_price"`
 	UnitConversions []UnitConversionDTO `json:"unit_conversions"`
+	// PrimaryImageURL is a signed, server-relative image URL when the product
+	// has at least one image; nil otherwise.
+	PrimaryImageURL *string `json:"primary_image_url"`
 }
 
 // UnitConversionInput is one conversion supplied on product create/update.
@@ -123,6 +127,7 @@ type ProductInput struct {
 	Brand           string
 	Model           string
 	Spec            string
+	DetailNote      string
 	BarcodeDefault  string
 	TrackBatch      bool
 	TrackSerial     bool
@@ -182,6 +187,42 @@ type PartnerListFilter struct {
 	PartnerType string
 	Q           string
 	Enabled     *bool
+}
+
+// ProductDetailDTO is the product-detail payload: the product plus optional
+// BOM components and recent approved sales lines.
+type ProductDetailDTO struct {
+	Product         ProductDTO             `json:"product"`
+	Components      []ProductComponentDTO  `json:"components"`
+	RecentSales     []ProductRecentSaleDTO `json:"recent_sales"`
+	MediaCount      int                    `json:"media_count"`
+	AttachmentCount int                    `json:"attachment_count"`
+}
+
+// ProductComponentDTO is one BOM component line of a product's active BOM.
+type ProductComponentDTO struct {
+	ProductID  string  `json:"product_id"`
+	Code       string  `json:"code"`
+	Name       string  `json:"name"`
+	Spec       *string `json:"spec"`
+	Unit       string  `json:"unit"`
+	QtyPer     string  `json:"qty_per"`
+	ScrapRate  string  `json:"scrap_rate"`
+	IsOptional bool    `json:"is_optional"`
+	Remark     *string `json:"remark"`
+}
+
+// ProductRecentSaleDTO is one approved sales line that references a product.
+type ProductRecentSaleDTO struct {
+	DocumentID  string `json:"document_id"`
+	DocNo       string `json:"doc_no"`
+	DocType     string `json:"doc_type"`
+	DocDate     string `json:"doc_date"`
+	PartnerName string `json:"partner_name"`
+	Quantity    string `json:"quantity"`
+	Unit        string `json:"unit"`
+	UnitPrice   string `json:"unit_price"`
+	Amount      string `json:"amount"`
 }
 
 // ValidProductType reports whether t is an accepted product type.

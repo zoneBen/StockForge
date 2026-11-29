@@ -48,6 +48,7 @@ import type {
   PartnerPriceResolution,
   PartnerListParams,
   Product,
+  ProductDetail,
   ProductInput,
   ProductListParams,
   RefreshResult,
@@ -462,6 +463,13 @@ export async function getProduct(id: string): Promise<Product> {
   return requestData<Product>({
     method: 'GET',
     path: `${API_PREFIX}/products/${encodeURIComponent(id)}`,
+  });
+}
+
+export async function getProductDetail(id: string): Promise<ProductDetail> {
+  return requestData<ProductDetail>({
+    method: 'GET',
+    path: `${API_PREFIX}/products/${encodeURIComponent(id)}/detail`,
   });
 }
 

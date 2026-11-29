@@ -386,6 +386,7 @@ export interface Product {
   brand: string | null;
   model: string | null;
   spec: string | null;
+  detail_note: string | null;
   barcode_default: string | null;
   track_batch: boolean;
   track_serial: boolean;
@@ -400,6 +401,8 @@ export interface Product {
   wholesale_price: string | null;
   min_price: string | null;
   unit_conversions: UnitConversion[];
+  /** Signed, server-relative primary image URL; null when there is no image. */
+  primary_image_url: string | null;
 }
 
 export interface UnitConversionInput {
@@ -416,6 +419,7 @@ export interface ProductInput {
   brand?: string;
   model?: string;
   spec?: string;
+  detail_note?: string;
   barcode_default?: string;
   track_batch?: boolean;
   track_serial?: boolean;
@@ -428,6 +432,38 @@ export interface ProductInput {
   wholesale_price?: string;
   min_price?: string;
   unit_conversions?: UnitConversionInput[];
+}
+
+export interface ProductComponent {
+  product_id: string;
+  code: string;
+  name: string;
+  spec: string | null;
+  unit: string;
+  qty_per: string;
+  scrap_rate: string;
+  is_optional: boolean;
+  remark: string | null;
+}
+
+export interface ProductRecentSale {
+  document_id: string;
+  doc_no: string;
+  doc_type: string;
+  doc_date: string;
+  partner_name: string;
+  quantity: string;
+  unit: string;
+  unit_price: string;
+  amount: string;
+}
+
+export interface ProductDetail {
+  product: Product;
+  components: ProductComponent[];
+  recent_sales: ProductRecentSale[];
+  media_count: number;
+  attachment_count: number;
 }
 
 export interface ProductListParams {

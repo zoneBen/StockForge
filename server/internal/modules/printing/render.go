@@ -170,10 +170,13 @@ func printCSS(model *TemplateModel) string {
 	b.WriteString(".sf-table tr { break-inside: avoid; }\n")
 	b.WriteString(".sf-table th, .sf-table td { border: 0.5pt solid #8a8f98; padding: 1.2mm 1.5mm; vertical-align: top; word-break: break-word; }\n")
 	b.WriteString(".sf-table th { background: #f2f4f7; font-weight: 600; }\n")
-	b.WriteString(".sf-sign { display: flex; justify-content: space-between; align-items: flex-start; }\n")
+	b.WriteString(".sf-sign { display: flex; justify-content: space-between; align-items: flex-start; break-inside: avoid; }\n")
 	b.WriteString(".sf-sign-side { width: 48%; }\n")
 	b.WriteString(".sf-sign-label { margin-bottom: 2mm; }\n")
 	b.WriteString(".sf-watermark { position: fixed; top: 50%; left: 50%; font-size: 48pt; font-weight: 700; color: #000; pointer-events: none; z-index: 0; white-space: nowrap; }\n")
+	b.WriteString(".sf-barcode, .sf-qrcode { display: inline-block; max-width: 100%; line-height: 0; }\n")
+	b.WriteString(".sf-barcode-img, .sf-qrcode-img { display: block; }\n")
+	b.WriteString(".sf-barcode-text { margin-top: 1mm; max-width: 100%; overflow: hidden; font-size: 8pt; line-height: 1.2; text-align: center; text-overflow: ellipsis; white-space: nowrap; }\n")
 	return b.String()
 }
 
@@ -321,6 +324,10 @@ func renderBlock(b *Block, data map[string]any, depth int) (string, error) {
 		return "<div class=\"sf-watermark\" style=\"opacity:" + formatFloat(opacity) + "; transform: translate(-50%, -50%) rotate(" + formatFloat(angle) + "deg);\">" + text + "</div>\n", nil
 	case BlockPageBreak:
 		return "<div class=\"sf-page-break\"></div>\n", nil
+	case BlockBarcode:
+		return renderBarcodeBlock(b, data)
+	case BlockQRCode:
+		return renderQRCodeBlock(b, data)
 	default:
 		return "", fmt.Errorf("unsupported block type %q", b.Type)
 	}

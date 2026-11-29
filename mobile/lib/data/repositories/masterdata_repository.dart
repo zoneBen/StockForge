@@ -129,6 +129,18 @@ class MasterDataRepository {
     );
     return envelope.data;
   }
+
+  Future<ProductDetail> getProductDetail(
+    String id, {
+    CancelToken? cancelToken,
+  }) async {
+    final envelope = await _api.get<ProductDetail>(
+      '/api/v1/products/${Uri.encodeComponent(id)}/detail',
+      decode: ProductDetail.fromJson,
+      cancelToken: cancelToken,
+    );
+    return envelope.data;
+  }
 }
 
 final masterDataRepositoryProvider = Provider<MasterDataRepository>(

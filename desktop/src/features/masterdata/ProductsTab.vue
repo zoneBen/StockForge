@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { RouterLink } from 'vue-router';
 import MoneyText from '@/components/MoneyText.vue';
+import { absoluteFileUrl } from '@/api/files';
 import ProductAssetsDrawer from './ProductAssetsDrawer.vue';
 import ProductDrawer from './ProductDrawer.vue';
 import {
@@ -14,6 +16,7 @@ import { productTypeLabel } from '@/features/documents/documentModel';
 import type { Category, Product, Unit } from '@/api/types';
 
 const PAGE_SIZE = 20;
+const DEFAULT_PRODUCT_IMAGE = '/product-placeholder.svg';
 
 const capabilities = useCapabilitiesStore();
 const canCreate = computed(() => capabilities.can('masterdata.product.create'));
@@ -123,6 +126,19 @@ async function onSaved(_saved: Product): Promise<void> {
 function categoryName(product: Product): string {
   return product.category_name ?? '—';
 }
+
+function productThumb(product: Product): string {
+  return absoluteFileUrl(product.primary_image_url) || DEFAULT_PRODUCT_IMAGE;
+}
+
+function onThumbError(event: Event): void {
+  const image = event.target as HTMLImageElement;
+  if (image.dataset.fallback === '1') {
+    return;
+  }
+  image.dataset.fallback = '1';
+  image.src = DEFAULT_PRODUCT_IMAGE;
+}
 </script>
 
 <template>
@@ -194,6 +210,7 @@ function categoryName(product: Product): string {
         <table class="data-table">
           <thead>
             <tr>
+              <th>图片</th>
               <th>编码</th>
               <th>名称</th>
               <th>分类</th>
@@ -208,15 +225,38 @@ function categoryName(product: Product): string {
           </thead>
           <tbody>
             <tr v-if="loading">
-              <td colspan="10" class="table-empty">
+              <td colspan="11" class="table-empty">
                 <span class="table-loading"><span class="spinner" />正在读取商品…</span>
               </td>
             </tr>
             <template v-else>
               <tr v-for="product in items" :key="product.id">
-                <td class="mono-cell">{{ product.code }}</td>
                 <td>
-                  <strong>{{ product.name }}</strong>
+                  <img
+                    class="product-thumb"
+                    :src="productThumb(product)"
+                    :alt="product.name"
+                    width="48"
+                    height="48"
+                    loading="lazy"
+                    @error="onThumbError"
+                  />
+                </td>
+                <td class="mono-cell">
+                  <RouterLink
+                    class="product-link"
+                    :to="{ name: 'product-detail', params: { id: product.id } }"
+                  >
+                    {{ product.code }}
+                  </RouterLink>
+                </td>
+                <td>
+                  <RouterLink
+                    class="product-link"
+                    :to="{ name: 'product-detail', params: { id: product.id } }"
+                  >
+                    <strong>{{ product.name }}</strong>
+                  </RouterLink>
                 </td>
                 <td class="muted-cell">{{ categoryName(product) }}</td>
                 <td class="muted-cell">{{ productTypeLabel(product.product_type) }}</td>
@@ -268,7 +308,7 @@ function categoryName(product: Product): string {
               </tr>
             </template>
             <tr v-if="!loading && items.length === 0">
-              <td colspan="10" class="table-empty">
+              <td colspan="11" class="table-empty">
                 <div class="empty-copy">
                   <span class="empty-copy__mark">∅</span>
                   <strong>没有符合条件的商品</strong>
@@ -319,5 +359,25 @@ function categoryName(product: Product): string {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.product-thumb {
+  display: block;
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--surface-sunken, #eef1f5);
+}
+
+.product-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.product-link:hover {
+  color: var(--flow-blue);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 </style>

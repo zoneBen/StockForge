@@ -95,6 +95,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '库存查询', permission: 'inventory.stock.view' },
       },
       {
+        path: 'products/:id',
+        name: 'product-detail',
+        component: () => import('@/features/masterdata/ProductDetailPage.vue'),
+        meta: { title: '商品详情', permission: 'masterdata.product.view' },
+      },
+      {
         path: 'manufacturing/bom',
         name: 'manufacturing-bom',
         component: () => import('@/features/manufacturing/BomPage.vue'),

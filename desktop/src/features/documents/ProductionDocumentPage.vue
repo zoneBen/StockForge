@@ -133,7 +133,9 @@ async function load(): Promise<void> {
                   <tr v-for="line in document.lines" :key="line.id">
                     <td class="mono-cell">{{ line.line_no }}</td>
                     <td>
-                      <span class="mono-cell">{{ line.product_code }}</span>
+                      <RouterLink :to="`/products/${line.product_id}`" class="mono-cell product-link">
+                        {{ line.product_code }}
+                      </RouterLink>
                       <span class="muted-cell"> · {{ line.product_name }}</span>
                     </td>
                     <td class="muted-cell">{{ line.spec || '—' }}</td>

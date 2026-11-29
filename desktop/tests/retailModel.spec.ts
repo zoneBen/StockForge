@@ -30,6 +30,7 @@ const product: Product = {
   brand: null,
   model: null,
   spec: '550ml',
+  detail_note: null,
   barcode_default: '690000000001',
   track_batch: false,
   track_serial: false,
@@ -43,6 +44,7 @@ const product: Product = {
   wholesale_price: '2',
   min_price: '1',
   unit_conversions: [],
+  primary_image_url: null,
 };
 
 const secondProduct: Product = {

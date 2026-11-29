@@ -1175,6 +1175,9 @@
             "format": "double",
             "type": "number"
           },
+          "barcode_type": {
+            "type": "string"
+          },
           "blocks": {
             "items": {
               "$ref": "#/components/schemas/Block"
@@ -1229,6 +1232,9 @@
           "row_height": {
             "format": "double",
             "type": "number"
+          },
+          "show_text": {
+            "type": "boolean"
           },
           "source": {
             "type": "string"
@@ -1549,6 +1555,39 @@
         },
         "type": "object"
       },
+      "CompanyAssetDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sort_order": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "file_id",
+          "sort_order",
+          "created_at"
+        ],
+        "type": "object"
+      },
       "CompanyProfileDTO": {
         "additionalProperties": false,
         "properties": {
@@ -1777,6 +1816,34 @@
           "total_cost",
           "unit_cost",
           "lines"
+        ],
+        "type": "object"
+      },
+      "CreateAssetRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "Lowercase code used by templates (letters, digits, underscore)",
+            "type": "string"
+          },
+          "file_id": {
+            "description": "Uploaded image file id",
+            "type": "string"
+          },
+          "name": {
+            "description": "Display name (\u003c=64 chars)",
+            "type": "string"
+          },
+          "sort_order": {
+            "description": "Display order (default 0)",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "file_id"
         ],
         "type": "object"
       },
@@ -3068,6 +3135,22 @@
         ],
         "type": "object"
       },
+      "EnvelopeCompanyAssetDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CompanyAssetDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "EnvelopeCompanyProfileDTO": {
         "additionalProperties": false,
         "properties": {
@@ -3386,6 +3469,28 @@
           "data": {
             "items": {
               "$ref": "#/components/schemas/CategoryDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeListCompanyAssetDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/CompanyAssetDTO"
             },
             "type": [
               "array",
@@ -4156,6 +4261,22 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/ProductDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeProjectedProductDetailDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ProductDetailDTO"
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
@@ -6405,6 +6526,56 @@
         ],
         "type": "object"
       },
+      "ProductComponentDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "is_optional": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": "string"
+          },
+          "qty_per": {
+            "type": "string"
+          },
+          "remark": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scrap_rate": {
+            "type": "string"
+          },
+          "spec": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_id",
+          "code",
+          "name",
+          "spec",
+          "unit",
+          "qty_per",
+          "scrap_rate",
+          "is_optional",
+          "remark"
+        ],
+        "type": "object"
+      },
       "ProductDTO": {
         "additionalProperties": false,
         "properties": {
@@ -6445,6 +6616,12 @@
           "default_sku_id": {
             "type": "string"
           },
+          "detail_note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -6471,6 +6648,12 @@
           },
           "name": {
             "type": "string"
+          },
+          "primary_image_url": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "product_type": {
             "type": "string"
@@ -6525,6 +6708,7 @@
           "brand",
           "model",
           "spec",
+          "detail_note",
           "barcode_default",
           "track_batch",
           "track_serial",
@@ -6537,7 +6721,94 @@
           "retail_price",
           "wholesale_price",
           "min_price",
-          "unit_conversions"
+          "unit_conversions",
+          "primary_image_url"
+        ],
+        "type": "object"
+      },
+      "ProductDetailDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "attachment_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/ProductComponentDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "media_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "product": {
+            "$ref": "#/components/schemas/ProductDTO"
+          },
+          "recent_sales": {
+            "items": {
+              "$ref": "#/components/schemas/ProductRecentSaleDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "product",
+          "components",
+          "recent_sales",
+          "media_count",
+          "attachment_count"
+        ],
+        "type": "object"
+      },
+      "ProductRecentSaleDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "doc_date": {
+            "type": "string"
+          },
+          "doc_no": {
+            "type": "string"
+          },
+          "doc_type": {
+            "type": "string"
+          },
+          "document_id": {
+            "type": "string"
+          },
+          "partner_name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "unit_price": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "document_id",
+          "doc_no",
+          "doc_type",
+          "doc_date",
+          "partner_name",
+          "quantity",
+          "unit",
+          "unit_price",
+          "amount"
         ],
         "type": "object"
       },
@@ -6560,6 +6831,9 @@
             "type": "string"
           },
           "custom_fields": {},
+          "detail_note": {
+            "type": "string"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -8016,6 +8290,28 @@
           "id",
           "name",
           "decimals"
+        ],
+        "type": "object"
+      },
+      "UpdateAssetRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "file_id": {
+            "description": "Replacement uploaded image file id (empty keeps current)",
+            "type": "string"
+          },
+          "name": {
+            "description": "Display name (\u003c=64 chars)",
+            "type": "string"
+          },
+          "sort_order": {
+            "description": "Display order (omitted keeps current)",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name"
         ],
         "type": "object"
       },
@@ -10268,6 +10564,186 @@
           }
         ],
         "summary": "Update the tenant company profile",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/v1/company/assets": {
+      "get": {
+        "operationId": "system.company.assets.list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeListCompanyAssetDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List named company images for print templates",
+        "tags": [
+          "system"
+        ]
+      },
+      "post": {
+        "operationId": "system.company.assets.create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAssetRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeCompanyAssetDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Create a named company image",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/v1/company/assets/{id}": {
+      "delete": {
+        "operationId": "system.company.assets.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeEmpty"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Soft-delete a named company image",
+        "tags": [
+          "system"
+        ]
+      },
+      "put": {
+        "operationId": "system.company.assets.update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAssetRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeCompanyAssetDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Update a named company image",
         "tags": [
           "system"
         ]
@@ -14975,6 +15451,52 @@
           }
         ],
         "summary": "Update a product attachment",
+        "tags": [
+          "masterdata"
+        ]
+      }
+    },
+    "/api/v1/products/{id}/detail": {
+      "get": {
+        "operationId": "masterdata.product.detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeProjectedProductDetailDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get a product with BOM components and recent sales",
         "tags": [
           "masterdata"
         ]

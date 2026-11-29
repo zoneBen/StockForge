@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { useRoute } from 'vue-router';
+import { RouterLink, useRoute } from 'vue-router';
 import { message } from 'ant-design-vue';
 import PageHeader from '@/components/PageHeader.vue';
 import MoneyText from '@/components/MoneyText.vue';
@@ -397,8 +397,10 @@ function docTypeLabel(docType: string): string {
                 <template v-else>
                   <tr v-for="row in stockItems" :key="`${row.sku_id}-${row.warehouse_id}`">
                     <td>
-                      <strong>{{ row.product_name }}</strong>
-                      <span class="sub-line mono">{{ row.product_code }}</span>
+                      <RouterLink :to="`/products/${row.product_id}`" class="product-link">
+                        <strong>{{ row.product_name }}</strong>
+                        <span class="sub-line mono">{{ row.product_code }}</span>
+                      </RouterLink>
                     </td>
                     <td class="muted-cell">{{ row.spec || '—' }}</td>
                     <td>{{ row.warehouse_name }}</td>
@@ -548,8 +550,10 @@ function docTypeLabel(docType: string): string {
                     <td class="mono-cell">{{ row.doc_no || '—' }}</td>
                     <td class="muted-cell">{{ docTypeLabel(row.doc_type) }}</td>
                     <td>
-                      <strong>{{ row.product_name }}</strong>
-                      <span class="sub-line mono">{{ row.product_code }}</span>
+                      <RouterLink :to="`/products/${row.product_id}`" class="product-link">
+                        <strong>{{ row.product_name }}</strong>
+                        <span class="sub-line mono">{{ row.product_code }}</span>
+                      </RouterLink>
                     </td>
                     <td class="muted-cell">{{ row.warehouse_name }}</td>
                     <td>
@@ -677,6 +681,17 @@ function docTypeLabel(docType: string): string {
 }
 
 .row-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.product-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.product-link:hover {
+  color: var(--flow-blue);
   text-decoration: underline;
   text-underline-offset: 3px;
 }

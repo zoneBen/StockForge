@@ -127,6 +127,38 @@ func (s *Store) CompanyProfile(ctx context.Context, tenantID int64) (CompanyProf
 	return out, nil
 }
 
+// CompanyAsset is one live sys_company_asset row. The printing module only
+// needs the stable code, display name and file reference.
+type CompanyAsset struct {
+	ID        int64
+	Code      string
+	Name      string
+	FileID    int64
+	SortOrder int
+}
+
+// CompanyAssets loads the tenant's named print images.
+func (s *Store) CompanyAssets(ctx context.Context, tenantID int64) ([]CompanyAsset, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, code, name, file_id, sort_order
+		FROM sys_company_asset
+		WHERE tenant_id = ? AND deleted_at IS NULL
+		ORDER BY sort_order, code, id`, tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("load company assets: %w", err)
+	}
+	defer rows.Close()
+	var out []CompanyAsset
+	for rows.Next() {
+		var a CompanyAsset
+		if err := rows.Scan(&a.ID, &a.Code, &a.Name, &a.FileID, &a.SortOrder); err != nil {
+			return nil, fmt.Errorf("scan company asset: %w", err)
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
 // ListTemplates returns templates for a doc type (or all when empty).
 func (s *Store) ListTemplates(ctx context.Context, tenantID int64, docType string) ([]Template, error) {
 	query := templateSelect + ` WHERE tenant_id = ? AND deleted_at IS NULL`

@@ -86,6 +86,10 @@ class AppScaffold extends ConsumerWidget {
       if (path == '/') continue;
       if (location == path || location.startsWith('$path/')) return index;
     }
+    if (location.startsWith('/products/')) {
+      final masterData = items.indexWhere((item) => item.path == '/masterdata');
+      if (masterData >= 0) return masterData;
+    }
     return 0;
   }
 
@@ -103,6 +107,7 @@ class AppScaffold extends ConsumerWidget {
     final showBack =
         location.startsWith('/documents/') ||
         location.startsWith('/retail/') ||
+        location.startsWith('/products/') ||
         location.startsWith('/todos') ||
         _isFinanceDetail(location) ||
         _isDashboardDetail(location) ||
@@ -117,6 +122,7 @@ class AppScaffold extends ConsumerWidget {
               _retailTitleFor(location) ??
               _dashboardTitleFor(location) ??
               _financeTitleFor(location) ??
+              _productTitleFor(location) ??
               (items.isEmpty ? 'StockForge' : strings(items[index].labelKey));
 
     return Scaffold(
@@ -140,6 +146,8 @@ class AppScaffold extends ConsumerWidget {
                     context.go('/');
                   } else if (location.startsWith('/finance/partner-')) {
                     context.go('/finance');
+                  } else if (location.startsWith('/products/')) {
+                    context.go('/masterdata');
                   } else {
                     context.go('/documents');
                   }
@@ -264,6 +272,11 @@ String? _dashboardTitleFor(String location) {
     '/dashboard/cash-accounts' => '资金余额',
     _ => location.startsWith('/dashboard/') ? '经营明细' : null,
   };
+}
+
+String? _productTitleFor(String location) {
+  if (location.startsWith('/products/')) return '商品详情';
+  return null;
 }
 
 String? _financeTitleFor(String location) {

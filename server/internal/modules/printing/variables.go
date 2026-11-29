@@ -248,11 +248,14 @@ func resolveImageSource(data map[string]any, raw string) (string, error) {
 		return raw, nil
 	}
 	path := strings.TrimPrefix(raw, ".")
-	if !variableRE.MatchString(path) {
+	isAsset := companyAssetRE.MatchString(path)
+	if !isAsset && !variableRE.MatchString(path) {
 		return "", fmt.Errorf("image source %q is not a variable or data URI", raw)
 	}
-	if _, ok := variableRegistry[path]; !ok {
-		return "", fmt.Errorf("unknown image variable %q", path)
+	if !isAsset {
+		if _, ok := variableRegistry[path]; !ok {
+			return "", fmt.Errorf("unknown image variable %q", path)
+		}
 	}
 	value, ok := resolvePath(data, path)
 	if !ok || value == nil {

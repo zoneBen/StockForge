@@ -8,10 +8,10 @@ import '../../core/auth/capabilities_provider.dart';
 import '../../core/permissions/capabilities.dart';
 import '../../core/permissions/permissions.dart';
 import '../../data/models/master_data.dart';
+import '../../data/repositories/product_assets_repository.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/money_text.dart';
 import 'master_data_providers.dart';
-import 'product_detail_sheet.dart';
 import 'product_list_controller.dart';
 
 class MasterDataPage extends ConsumerStatefulWidget {
@@ -20,6 +20,8 @@ class MasterDataPage extends ConsumerStatefulWidget {
   @override
   ConsumerState<MasterDataPage> createState() => _MasterDataPageState();
 }
+
+const String productPolicyResource = 'masterdata.product';
 
 class _MasterDataPageState extends ConsumerState<MasterDataPage>
     with SingleTickerProviderStateMixin {
@@ -198,6 +200,7 @@ class _ProductsTab extends ConsumerWidget {
 
     final state = ref.watch(productListControllerProvider);
     final capabilities = ref.watch(capabilitiesProvider);
+    final assetsRepository = ref.watch(productAssetsRepositoryProvider);
     final pricePolicy = fieldPolicyOf(
       capabilities,
       productPolicyResource,
@@ -285,15 +288,19 @@ class _ProductsTab extends ConsumerWidget {
                                   childAspectRatio: 2.7,
                                 ),
                             itemCount: state.items.length,
-                            itemBuilder: (context, index) => _ProductCard(
-                              product: state.items[index],
-                              pricePolicy: pricePolicy,
-                              onTap: () => showProductDetailSheet(
-                                context,
-                                ref,
-                                state.items[index],
-                              ),
-                            ),
+                            itemBuilder: (context, index) {
+                              final product = state.items[index];
+                              return _ProductCard(
+                                product: product,
+                                pricePolicy: pricePolicy,
+                                imageUrl: _thumbnailUrl(
+                                  assetsRepository,
+                                  product,
+                                ),
+                                onTap: () =>
+                                    context.push('/products/${product.id}'),
+                              );
+                            },
                           )
                         : Column(
                             children: [
@@ -303,11 +310,12 @@ class _ProductsTab extends ConsumerWidget {
                                   child: _ProductCard(
                                     product: product,
                                     pricePolicy: pricePolicy,
-                                    onTap: () => showProductDetailSheet(
-                                      context,
-                                      ref,
+                                    imageUrl: _thumbnailUrl(
+                                      assetsRepository,
                                       product,
                                     ),
+                                    onTap: () =>
+                                        context.push('/products/${product.id}'),
                                   ),
                                 ),
                             ],
@@ -354,15 +362,22 @@ class _ProductsTab extends ConsumerWidget {
   }
 }
 
+String _thumbnailUrl(ProductAssetsRepository repository, Product product) {
+  final raw = product.primaryImageUrl?.trim() ?? '';
+  return raw.isEmpty ? '' : repository.resolveFileUrl(raw);
+}
+
 class _ProductCard extends StatelessWidget {
   const _ProductCard({
     required this.product,
     required this.pricePolicy,
+    required this.imageUrl,
     required this.onTap,
   });
 
   final Product product;
   final FieldPolicy pricePolicy;
+  final String imageUrl;
   final VoidCallback onTap;
 
   @override
@@ -383,19 +398,35 @@ class _ProductCard extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
           child: Row(
             children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  product.trackBatch
-                      ? Icons.qr_code_2
-                      : Icons.inventory_2_outlined,
-                  size: 20,
-                  color: accent,
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: imageUrl.isEmpty
+                      ? ColoredBox(
+                          color: accent.withValues(alpha: 0.12),
+                          child: Icon(
+                            product.trackBatch
+                                ? Icons.qr_code_2
+                                : Icons.inventory_2_outlined,
+                            size: 22,
+                            color: accent,
+                          ),
+                        )
+                      : Image.network(
+                          imageUrl,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              ColoredBox(
+                                color: accent.withValues(alpha: 0.12),
+                                child: Icon(
+                                  Icons.image_not_supported_outlined,
+                                  size: 22,
+                                  color: accent,
+                                ),
+                              ),
+                        ),
                 ),
               ),
               const SizedBox(width: 12),

@@ -25,6 +25,7 @@ import '../features/inventory/inventory_page.dart';
 import '../features/manufacturing/work_order_page.dart';
 import '../features/manufacturing/work_orders_page.dart';
 import '../features/masterdata/master_data_page.dart';
+import '../features/masterdata/product_detail_page.dart';
 import '../features/retail/retail_cashier_page.dart';
 import '../features/retail/retail_daily_close_page.dart';
 import '../features/retail/retail_documents_page.dart';
@@ -190,6 +191,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/masterdata',
             name: 'masterdata',
             builder: (context, state) => const MasterDataPage(),
+          ),
+          GoRoute(
+            path: '/products/:id',
+            name: 'productDetail',
+            builder: (context, state) =>
+                ProductDetailPage(productId: state.pathParameters['id'] ?? ''),
           ),
           GoRoute(
             path: '/inventory',

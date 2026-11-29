@@ -46,8 +46,10 @@ func buildPrintData(company CompanyProfile, terms *Terms, partner *masterdata.Pa
 		// File storage for sys_company_profile.logo_file_id is not implemented
 		// yet, so built-in templates get a bundled mark rather than a broken
 		// image. Seal remains empty until a signature/seal service exists.
-		"logo": defaultLogo(),
-		"seal": "",
+		"logo":   defaultLogo(),
+		"seal":   "",
+		"asset":  map[string]any{},
+		"assets": []map[string]any{},
 	}
 
 	partnerMap := map[string]any{

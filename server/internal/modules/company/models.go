@@ -3,6 +3,7 @@
 package company
 
 import (
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -69,6 +70,84 @@ func normalizeInput(in CompanyProfileInput) CompanyProfileInput {
 }
 
 // validateInput checks required fields and length limits.
+/* ------------------------------------------------------------------ */
+/* Named company image assets                                         */
+/* ------------------------------------------------------------------ */
+
+// Asset limits enforced by the API and the database schema.
+const (
+	MaxAssets     = 50
+	MaxAssetCode  = 32
+	MaxAssetName  = 64
+	MaxAssetOrder = 10000
+)
+
+var assetCodeRE = regexp.MustCompile(`^[a-z0-9_]+$`)
+
+// CompanyAssetDTO is one named image available to print templates.
+type CompanyAssetDTO struct {
+	ID        string `json:"id"`
+	Code      string `json:"code"`
+	Name      string `json:"name"`
+	FileID    string `json:"file_id"`
+	SortOrder int    `json:"sort_order"`
+	CreatedAt string `json:"created_at"`
+}
+
+// CompanyAssetInput creates an asset.
+type CompanyAssetInput struct {
+	Code      string `json:"code"`
+	Name      string `json:"name"`
+	FileID    string `json:"file_id"`
+	SortOrder int    `json:"sort_order,omitempty"`
+}
+
+// CompanyAssetUpdate updates the mutable asset fields. FileID empty keeps the
+// current image; SortOrder nil keeps the current order.
+type CompanyAssetUpdate struct {
+	Name      string `json:"name"`
+	FileID    string `json:"file_id,omitempty"`
+	SortOrder *int   `json:"sort_order,omitempty"`
+}
+
+// normalizeAssetCode trims and lowercases a code. Callers validate the result
+// with validateAssetCode before persisting it.
+func normalizeAssetCode(raw string) string {
+	return strings.ToLower(strings.TrimSpace(raw))
+}
+
+func validateAssetCode(code string) error {
+	if code == "" || len(code) > MaxAssetCode {
+		return apperr.Validation("code is required and must be at most 32 characters")
+	}
+	if !assetCodeRE.MatchString(code) {
+		return apperr.Validation("code may only contain lowercase letters, digits and underscore")
+	}
+	return nil
+}
+
+func normalizeAssetName(raw string) string {
+	return strings.TrimSpace(raw)
+}
+
+func validateAssetName(name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return apperr.Validation("name is required")
+	}
+	if utf8.RuneCountInString(name) > MaxAssetName {
+		return apperr.Validation("name is too long")
+	}
+	return nil
+}
+
+func validateAssetSortOrder(order int) error {
+	if order < 0 || order > MaxAssetOrder {
+		return apperr.Validation("sort_order must be between 0 and 10000")
+	}
+	return nil
+}
+
 func validateInput(in CompanyProfileInput) error {
 	if strings.TrimSpace(in.Name) == "" {
 		return apperr.Validation("name is required")

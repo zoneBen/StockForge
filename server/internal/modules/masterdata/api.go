@@ -86,6 +86,7 @@ type productUpsertBody struct {
 	Brand           string               `json:"brand,omitempty"`
 	Model           string               `json:"model,omitempty"`
 	Spec            string               `json:"spec,omitempty"`
+	DetailNote      string               `json:"detail_note,omitempty"`
 	BarcodeDefault  string               `json:"barcode_default,omitempty"`
 	TrackBatch      bool                 `json:"track_batch,omitempty"`
 	TrackSerial     bool                 `json:"track_serial,omitempty"`
@@ -510,6 +511,35 @@ func Register(api huma.API, svc *Service) {
 	})
 
 	huma.Register(api, huma.Operation{
+		OperationID: "masterdata.product.detail",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/products/{id}/detail",
+		Summary:     "Get a product with BOM components and recent sales",
+		Tags:        []string{"masterdata"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth(), authx.RequirePerm("masterdata.product.view")},
+	}, func(ctx context.Context, in *idRequest) (*httpx.Item[httpx.Projected[ProductDetailDTO]], error) {
+		if svc == nil {
+			return nil, apperr.Internal("masterdata service is not configured")
+		}
+		id, err := parseID(in.ID)
+		if err != nil {
+			return nil, err
+		}
+		tenantID, err := tenantFrom(ctx)
+		if err != nil {
+			return nil, err
+		}
+		caps := authx.CapabilitiesFrom(ctx)
+		out, err := svc.ProductDetail(ctx, tenantID, caps, id)
+		if err != nil {
+			return nil, err
+		}
+		projected := proj.Project(PolicyProduct, *out, caps)
+		return httpx.NewItem(httpx.TraceFrom(ctx), httpx.NewProjected[ProductDetailDTO](projected)), nil
+	})
+
+	huma.Register(api, huma.Operation{
 		OperationID: "masterdata.product.update",
 		Method:      http.MethodPut,
 		Path:        "/api/v1/products/{id}",
@@ -671,6 +701,7 @@ func productInput(body productUpsertBody) (ProductInput, error) {
 		Brand:           body.Brand,
 		Model:           body.Model,
 		Spec:            body.Spec,
+		DetailNote:      body.DetailNote,
 		BarcodeDefault:  body.BarcodeDefault,
 		TrackBatch:      body.TrackBatch,
 		TrackSerial:     body.TrackSerial,

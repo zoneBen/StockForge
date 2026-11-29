@@ -106,6 +106,7 @@ const product: Product = {
   brand: null,
   model: null,
   spec: null,
+  detail_note: null,
   barcode_default: null,
   track_batch: true,
   track_serial: false,
@@ -119,6 +120,7 @@ const product: Product = {
   wholesale_price: '7',
   min_price: '0',
   unit_conversions: [{ unit_id: 'u2', unit_name: '箱', ratio_to_base: '12' }],
+  primary_image_url: null,
 };
 
 describe('document type registry', () => {

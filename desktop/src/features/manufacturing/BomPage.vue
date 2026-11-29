@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
+import { RouterLink } from 'vue-router';
 import PageHeader from '@/components/PageHeader.vue';
 import BomDrawer from './BomDrawer.vue';
 import BomCostDrawer from './BomCostDrawer.vue';
@@ -235,8 +236,13 @@ async function toggleActive(bom: BomSummary): Promise<void> {
               <template v-else>
                 <tr v-for="bom in items" :key="bom.id">
                   <td>
-                    <span class="mono-cell">{{ bom.product_code }}</span>
-                    <span class="muted-cell"> · {{ bom.product_name }}</span>
+                    <RouterLink
+                      :to="`/products/${bom.product_id}`"
+                      class="product-link"
+                    >
+                      <span class="mono-cell">{{ bom.product_code }}</span>
+                      <span class="muted-cell"> · {{ bom.product_name }}</span>
+                    </RouterLink>
                   </td>
                   <td>{{ bom.name }}</td>
                   <td class="mono-cell">{{ bom.version }}</td>
@@ -318,5 +324,16 @@ async function toggleActive(bom: BomSummary): Promise<void> {
 .row-link:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+.product-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.product-link:hover {
+  color: var(--flow-blue);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 </style>

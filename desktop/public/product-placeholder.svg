@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" role="img" aria-label="暂无商品图片">
+  <rect width="96" height="96" rx="12" fill="#eef1f5"/>
+  <path d="M30 38.5 48 29l18 9.5v19L48 67l-18-9.5z" fill="none" stroke="#9aa7b4" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M30 38.5 48 48l18-9.5M48 48v19" fill="none" stroke="#9aa7b4" stroke-width="3" stroke-linejoin="round"/>
+</svg>

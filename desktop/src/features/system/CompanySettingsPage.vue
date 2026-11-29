@@ -10,6 +10,7 @@ import {
 import { useCapabilitiesStore } from '@/stores/capabilities';
 import { describeError } from '@/utils/errors';
 import type { CompanyProfile, CompanyProfileInput } from '@/api/types';
+import CompanyAssetsPanel from './CompanyAssetsPanel.vue';
 
 const capabilities = useCapabilitiesStore();
 const canManage = computed(() => capabilities.can('system.company.manage'));
@@ -315,6 +316,8 @@ function formatUpdatedAt(value: string | null): string {
             </div>
           </div>
         </div>
+
+        <CompanyAssetsPanel :can-manage="canManage" />
 
         <div v-if="saveError" class="form-error" role="alert">{{ saveError }}</div>
 

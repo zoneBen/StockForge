@@ -22,6 +22,16 @@ type Service struct {
 // NewService builds the service.
 func NewService(store *Store) *Service { return &Service{store: store} }
 
+// SignFileURL returns a fresh signed content URL for a file id. It is used
+// when another module embeds a signed reference (for example a product image)
+// without loading the file metadata.
+func (s *Service) SignFileURL(tenantID, fileID int64) (url string, expiresAt string) {
+	if s.store == nil {
+		return "", ""
+	}
+	return s.store.signURL(tenantID, fileID)
+}
+
 // GetFile returns file metadata and a fresh signed URL.
 func (s *Service) GetFile(ctx context.Context, tenantID, fileID int64) (*FileDTO, error) {
 	f, err := s.store.GetFile(ctx, tenantID, fileID)

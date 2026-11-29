@@ -546,6 +546,10 @@ func (s *Service) Preview(ctx context.Context, tenantID int64, caps *authx.Capab
 	if err != nil {
 		return nil, err
 	}
+	assets, err := s.loadCompanyAssets(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
 	terms, err := s.loadTermsForTemplate(ctx, tenantID, t)
 	if err != nil {
 		return nil, internal(err)
@@ -567,6 +571,7 @@ func (s *Service) Preview(ctx context.Context, tenantID int64, caps *authx.Capab
 	resource := policyResourceFor(docType)
 	ApplyMasking(data, caps, resource)
 	attachSealImage(data, seal)
+	attachCompanyAssets(data, assets)
 	htmlDoc, err := RenderHTML(&t.Model, data)
 	if err != nil {
 		return nil, apperr.Validation(err.Error())
@@ -592,6 +597,9 @@ func (s *Service) Preview(ctx context.Context, tenantID int64, caps *authx.Capab
 		key += "|" + termsFingerprint(terms)
 	}
 	if fingerprint := sealFingerprint(seal); fingerprint != "" {
+		key += "|" + fingerprint
+	}
+	if fingerprint := companyAssetFingerprint(assets); fingerprint != "" {
 		key += "|" + fingerprint
 	}
 	result, err := s.renderer.Render(ctx, key, htmlDoc)
@@ -678,10 +686,16 @@ func (s *Service) Render(ctx context.Context, tenantID int64, caps *authx.Capabi
 		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", err.Error())
 		return nil, err
 	}
+	assets, err := s.loadCompanyAssets(ctx, tenantID)
+	if err != nil {
+		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", err.Error())
+		return nil, err
+	}
 	data := buildPrintData(company, terms, partner, doc, displayName(caps), PageInfo{Current: 1, Total: 1}, s.now.Now())
 	resource := policyResourceFor(docType)
 	ApplyMasking(data, caps, resource)
 	attachSealImage(data, seal)
+	attachCompanyAssets(data, assets)
 	htmlDoc, err := RenderHTML(&t.Model, data)
 	if err != nil {
 		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", err.Error())
@@ -696,6 +710,9 @@ func (s *Service) Render(ctx context.Context, tenantID int64, caps *authx.Capabi
 		key += "|" + termsFingerprint(terms)
 	}
 	if fingerprint := sealFingerprint(seal); fingerprint != "" {
+		key += "|" + fingerprint
+	}
+	if fingerprint := companyAssetFingerprint(assets); fingerprint != "" {
 		key += "|" + fingerprint
 	}
 	if in.Force {

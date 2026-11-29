@@ -336,6 +336,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/company/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List named company images for print templates */
+        get: operations["system.company.assets.list"];
+        put?: never;
+        /** Create a named company image */
+        post: operations["system.company.assets.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/company/assets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update a named company image */
+        put: operations["system.company.assets.update"];
+        post?: never;
+        /** Soft-delete a named company image */
+        delete: operations["system.company.assets.delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboard/cash-accounts": {
         parameters: {
             query?: never;
@@ -1445,6 +1481,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/products/{id}/detail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a product with BOM components and recent sales */
+        get: operations["masterdata.product.detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/products/{id}/media": {
         parameters: {
             query?: never;
@@ -2163,6 +2216,7 @@ export interface components {
             align?: string;
             /** Format: double */
             angle?: number;
+            barcode_type?: string;
             blocks?: components["schemas"]["Block"][] | null;
             color?: string;
             columns?: components["schemas"]["Column"][] | null;
@@ -2180,6 +2234,7 @@ export interface components {
             right?: components["schemas"]["SignatureSlot"];
             /** Format: double */
             row_height?: number;
+            show_text?: boolean;
             source?: string;
             style?: components["schemas"]["TextStyle"];
             text?: string;
@@ -2270,6 +2325,15 @@ export interface components {
             title?: string;
             width?: string;
         };
+        CompanyAssetDTO: {
+            code: string;
+            created_at: string;
+            file_id: string;
+            id: string;
+            name: string;
+            /** Format: int64 */
+            sort_order: number;
+        };
         CompanyProfileDTO: {
             address: string | null;
             bank_account: string | null;
@@ -2317,6 +2381,19 @@ export interface components {
             unit_cost: string;
             version: string;
             warnings?: string[] | null;
+        };
+        CreateAssetRequestBody: {
+            /** @description Lowercase code used by templates (letters, digits, underscore) */
+            code: string;
+            /** @description Uploaded image file id */
+            file_id: string;
+            /** @description Display name (<=64 chars) */
+            name: string;
+            /**
+             * Format: int64
+             * @description Display order (default 0)
+             */
+            sort_order?: number;
         };
         CreateAttachmentRequestBody: {
             file_id: string;
@@ -2655,6 +2732,10 @@ export interface components {
             data: components["schemas"]["CategoryDTO"];
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeCompanyAssetDTO: {
+            data: components["schemas"]["CompanyAssetDTO"];
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeCompanyProfileDTO: {
             data: components["schemas"]["CompanyProfileDTO"];
             meta: components["schemas"]["Meta"];
@@ -2729,6 +2810,10 @@ export interface components {
         };
         EnvelopeListCategoryDTO: {
             data: components["schemas"]["CategoryDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeListCompanyAssetDTO: {
+            data: components["schemas"]["CompanyAssetDTO"][] | null;
             meta: components["schemas"]["Meta"];
         };
         EnvelopeListDocumentType: {
@@ -2887,6 +2972,10 @@ export interface components {
         };
         EnvelopeProjectedProductDTO: {
             data: components["schemas"]["ProductDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeProjectedProductDetailDTO: {
+            data: components["schemas"]["ProductDetailDTO"];
             meta: components["schemas"]["Meta"];
         };
         EnvelopeRenderDTO: {
@@ -3482,6 +3571,17 @@ export interface components {
         PrintInfo: {
             template_doc_type: string;
         };
+        ProductComponentDTO: {
+            code: string;
+            is_optional: boolean;
+            name: string;
+            product_id: string;
+            qty_per: string;
+            remark: string | null;
+            scrap_rate: string;
+            spec: string | null;
+            unit: string;
+        };
         ProductDTO: {
             barcode_default: string | null;
             base_unit_id: string;
@@ -3492,6 +3592,7 @@ export interface components {
             code: string;
             custom_fields?: unknown;
             default_sku_id: string;
+            detail_note: string | null;
             enabled: boolean;
             high_safe_stock: string | null;
             id: string;
@@ -3499,6 +3600,7 @@ export interface components {
             min_price: string;
             model: string | null;
             name: string;
+            primary_image_url: string | null;
             product_type: string;
             purchase_price: string;
             retail_price: string;
@@ -3510,6 +3612,26 @@ export interface components {
             unit_conversions: components["schemas"]["UnitConversionDTO"][] | null;
             wholesale_price: string;
         };
+        ProductDetailDTO: {
+            /** Format: int64 */
+            attachment_count: number;
+            components: components["schemas"]["ProductComponentDTO"][] | null;
+            /** Format: int64 */
+            media_count: number;
+            product: components["schemas"]["ProductDTO"];
+            recent_sales: components["schemas"]["ProductRecentSaleDTO"][] | null;
+        };
+        ProductRecentSaleDTO: {
+            amount: string;
+            doc_date: string;
+            doc_no: string;
+            doc_type: string;
+            document_id: string;
+            partner_name: string;
+            quantity: string;
+            unit: string;
+            unit_price: string;
+        };
         ProductUpsertBody: {
             barcode_default?: string;
             base_unit_id: string;
@@ -3517,6 +3639,7 @@ export interface components {
             category_id?: string;
             code: string;
             custom_fields?: unknown;
+            detail_note?: string;
             enabled?: boolean;
             high_safe_stock?: string;
             low_safe_stock?: string;
@@ -3898,6 +4021,17 @@ export interface components {
             decimals: number;
             id: string;
             name: string;
+        };
+        UpdateAssetRequestBody: {
+            /** @description Replacement uploaded image file id (empty keeps current) */
+            file_id?: string;
+            /** @description Display name (<=64 chars) */
+            name: string;
+            /**
+             * Format: int64
+             * @description Display order (omitted keeps current)
+             */
+            sort_order?: number;
         };
         UpdateAttachmentRequestBody: {
             file_id?: string;
@@ -4989,6 +5123,134 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeCompanyProfileDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "system.company.assets.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListCompanyAssetDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "system.company.assets.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAssetRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeCompanyAssetDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "system.company.assets.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAssetRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeCompanyAssetDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "system.company.assets.delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEmpty"];
                 };
             };
             /** @description Error */
@@ -7811,6 +8073,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeEmpty"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "masterdata.product.detail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeProjectedProductDetailDTO"];
                 };
             };
             /** @description Error */

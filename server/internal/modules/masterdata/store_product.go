@@ -17,7 +17,7 @@ import (
 const productSelect = `
 	SELECT p.id, p.code, p.name, p.category_id, c.name,
 	       p.product_type, p.base_unit_id, u.name,
-	       p.brand, p.model, p.spec, p.barcode_default,
+	       p.brand, p.model, p.spec, p.detail_note, p.barcode_default,
 	       p.track_batch, p.track_serial, p.shelf_life_days,
 	       p.low_safe_stock, p.high_safe_stock, p.enabled, p.custom_fields,
 	       COALESCE(s.id, 0), s.purchase_price, s.retail_price,
@@ -147,12 +147,12 @@ func (s *Store) CreateProduct(ctx context.Context, actor audit.Actor, in Product
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO md_product
 		    (id, tenant_id, code, name, category_id, product_type, base_unit_id,
-		     brand, model, spec, barcode_default, track_batch, track_serial,
+		     brand, model, spec, detail_note, barcode_default, track_batch, track_serial,
 		     shelf_life_days, low_safe_stock, high_safe_stock, enabled, custom_fields)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		productID, actor.TenantID, in.Code, in.Name, nullableID(in.CategoryID),
 		in.ProductType, in.BaseUnitID, nullString(in.Brand), nullString(in.Model),
-		nullString(in.Spec), nullString(in.BarcodeDefault), boolToInt(in.TrackBatch),
+		nullString(in.Spec), nullString(in.DetailNote), nullString(in.BarcodeDefault), boolToInt(in.TrackBatch),
 		boolToInt(in.TrackSerial), nullableIntPtr(in.ShelfLifeDays),
 		dec.FormatQty(in.LowSafeStock), nullableDecimal(in.HighSafeStock), boolToInt(enabled), custom,
 	); err != nil {
@@ -199,13 +199,14 @@ func (s *Store) UpdateProduct(ctx context.Context, actor audit.Actor, id int64, 
 	res, err := tx.ExecContext(ctx, `
 		UPDATE md_product
 		SET code = ?, name = ?, category_id = ?, product_type = ?, base_unit_id = ?,
-		    brand = ?, model = ?, spec = ?, barcode_default = ?, track_batch = ?,
-		    track_serial = ?, shelf_life_days = ?, low_safe_stock = ?,
+		    brand = ?, model = ?, spec = ?, detail_note = ?, barcode_default = ?,
+		    track_batch = ?, track_serial = ?, shelf_life_days = ?, low_safe_stock = ?,
 		    high_safe_stock = ?, enabled = COALESCE(?, enabled), custom_fields = ?
 		WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL`,
 		in.Code, in.Name, nullableID(in.CategoryID), in.ProductType, in.BaseUnitID,
 		nullString(in.Brand), nullString(in.Model), nullString(in.Spec),
-		nullString(in.BarcodeDefault), boolToInt(in.TrackBatch), boolToInt(in.TrackSerial),
+		nullString(in.DetailNote), nullString(in.BarcodeDefault),
+		boolToInt(in.TrackBatch), boolToInt(in.TrackSerial),
 		nullableIntPtr(in.ShelfLifeDays), dec.FormatQty(in.LowSafeStock),
 		nullableDecimal(in.HighSafeStock), enabled, custom, actor.TenantID, id)
 	if err != nil {
@@ -384,6 +385,7 @@ func scanProduct(row scanner) (ProductDTO, error) {
 		brand          sql.NullString
 		model          sql.NullString
 		spec           sql.NullString
+		detailNote     sql.NullString
 		barcodeDefault sql.NullString
 		trackBatch     int
 		trackSerial    int
@@ -399,8 +401,9 @@ func scanProduct(row scanner) (ProductDTO, error) {
 		minPrice       sql.NullString
 	)
 	if err := row.Scan(&id, &code, &name, &categoryID, &categoryName,
-		&productType, &baseUnitID, &baseUnitName, &brand, &model, &spec, &barcodeDefault,
-		&trackBatch, &trackSerial, &shelfLifeDays, &lowSafe, &highSafe, &enabled, &custom,
+		&productType, &baseUnitID, &baseUnitName, &brand, &model, &spec, &detailNote,
+		&barcodeDefault, &trackBatch, &trackSerial, &shelfLifeDays, &lowSafe, &highSafe,
+		&enabled, &custom,
 		&skuID, &purchasePrice, &retailPrice, &wholesalePrice, &minPrice); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ProductDTO{}, sql.ErrNoRows
@@ -423,6 +426,7 @@ func scanProduct(row scanner) (ProductDTO, error) {
 		Brand:           strPtr(brand),
 		Model:           strPtr(model),
 		Spec:            strPtr(spec),
+		DetailNote:      strPtr(detailNote),
 		BarcodeDefault:  strPtr(barcodeDefault),
 		TrackBatch:      trackBatch == 1,
 		TrackSerial:     trackSerial == 1,
