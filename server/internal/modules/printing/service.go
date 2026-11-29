@@ -627,6 +627,10 @@ func (s *Service) Preview(ctx context.Context, tenantID int64, caps *authx.Capab
 	if err != nil {
 		return nil, err
 	}
+	result.Data, err = stampLayers(ctx, tenantID, &t.Model, data, seal, result.Data)
+	if err != nil {
+		return nil, err
+	}
 	if len(result.Data) > MaxPDFBytes {
 		return nil, apperr.Internal("rendered PDF exceeds the response size limit")
 	}
@@ -742,6 +746,11 @@ func (s *Service) Render(ctx context.Context, tenantID int64, caps *authx.Capabi
 		return nil, mapRendererError(err)
 	}
 	result.Data, err = sealPDFIfNeeded(t.Model.Seal, seal, result.Data)
+	if err != nil {
+		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", err.Error())
+		return nil, err
+	}
+	result.Data, err = stampLayers(ctx, tenantID, &t.Model, data, seal, result.Data)
 	if err != nil {
 		s.logFailure(ctx, tenantID, actor, t, doc, copies, in, "FAILED", err.Error())
 		return nil, err

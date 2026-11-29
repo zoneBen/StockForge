@@ -4082,8 +4082,28 @@ export interface components {
             status?: string;
             terms_id?: string;
         };
+        TemplateLayer: {
+            barcode_type?: string;
+            content?: string;
+            /** Format: double */
+            height?: number;
+            id?: string;
+            /** Format: double */
+            opacity?: number;
+            page?: string;
+            show_text?: boolean;
+            source?: string;
+            type: string;
+            /** Format: double */
+            width?: number;
+            /** Format: double */
+            x: number;
+            /** Format: double */
+            y: number;
+        };
         TemplateModel: {
             blocks: components["schemas"]["Block"][] | null;
+            layers?: components["schemas"]["TemplateLayer"][] | null;
             page: components["schemas"]["PageSpec"];
             /** Format: int64 */
             schema_version: number;

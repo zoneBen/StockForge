@@ -1,6 +1,6 @@
 [package]
 name = "stockforge"
-version = "1.9.1"
+version = "1.10.0"
 description = "StockForge desktop shell"
 authors = ["StockForge"]
 edition = "2021"

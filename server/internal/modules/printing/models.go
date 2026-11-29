@@ -53,6 +53,33 @@ const (
 	BarcodeEAN13   = "EAN13"
 )
 
+// Overlay layer types. Layers are stamped onto the rendered PDF at physical
+// page coordinates and never participate in document flow.
+const (
+	LayerBarcode = "barcode"
+	LayerQRCode  = "qrcode"
+	LayerImage   = "image"
+	LayerSeal    = "seal"
+)
+
+var allowedLayerTypes = map[string]struct{}{
+	LayerBarcode: {}, LayerQRCode: {}, LayerImage: {}, LayerSeal: {},
+}
+
+var allowedLayerPages = map[string]struct{}{
+	"FIRST": {}, "LAST": {}, "ALL": {},
+}
+
+const (
+	maxLayers                = 100
+	minLayerSizeMM           = 5.0
+	maxLayerSizeMM           = 200.0
+	defaultSealLayerWidthMM  = 42.0
+	defaultBarcodeLayerWMM   = 50.0
+	defaultBarcodeLayerHMM   = 15.0
+	defaultQRCodeLayerSizeMM = 25.0
+)
+
 var allowedBarcodeTypes = map[string]struct{}{
 	BarcodeCode128: {}, BarcodeCode39: {}, BarcodeEAN13: {},
 }
@@ -109,6 +136,30 @@ type TemplateModel struct {
 	Blocks        []Block   `json:"blocks"`
 	// Seal optionally stamps the uploaded company seal onto the rendered PDF.
 	Seal *SealSpec `json:"seal,omitempty"`
+	// Layers are absolutely-positioned overlays (seal / barcode / QR / image)
+	// stamped onto the rendered PDF after the HTML has been produced. They do
+	// not occupy document flow, cannot create blank pages and are drawn above
+	// the document content.
+	Layers []TemplateLayer `json:"layers,omitempty"`
+}
+
+// TemplateLayer is one absolutely-positioned overlay stamped onto the rendered
+// PDF. Coordinates and sizes are millimetres from the physical page top-left.
+type TemplateLayer struct {
+	ID          string  `json:"id,omitempty"`
+	Type        string  `json:"type"`           // barcode | qrcode | image | seal
+	Page        string  `json:"page,omitempty"` // FIRST | LAST | ALL, default LAST
+	X           float64 `json:"x"`              // mm from page top-left
+	Y           float64 `json:"y"`
+	Width       float64 `json:"width,omitempty"`        // mm; 0 = intrinsic/default
+	Height      float64 `json:"height,omitempty"`       // mm; barcode/QR target box, 0 = intrinsic/default
+	Content     string  `json:"content,omitempty"`      // barcode/QR text expression, e.g. {{document.no}}
+	Source      string  `json:"source,omitempty"`       // image: company.asset.<code>, company.logo, company.seal
+	BarcodeType string  `json:"barcode_type,omitempty"` // CODE128/CODE39/EAN13
+	// ShowText is accepted for parity with flow barcode blocks; overlay layers
+	// do not rasterise a human-readable caption (no server font rasteriser).
+	ShowText bool    `json:"show_text,omitempty"`
+	Opacity  float64 `json:"opacity,omitempty"` // 0..1 default 1
 }
 
 // SealSpec controls the electronic seal stamp. Coordinates are millimetres from
@@ -345,6 +396,9 @@ func (m *TemplateModel) Validate() error {
 	if err := validateSeal(m.Seal, m.Page); err != nil {
 		return err
 	}
+	if err := validateLayers(m.Layers, m.Page); err != nil {
+		return err
+	}
 	if m.Theme.FontSize == 0 {
 		m.Theme.FontSize = 10.5
 	}
@@ -411,6 +465,126 @@ func validateSeal(seal *SealSpec, page PageSpec) error {
 	widthMM, heightMM := pageDimensionsMM(page.Size, page.Orientation)
 	if seal.X < 0 || seal.Y < 0 || seal.X+seal.Width > widthMM || seal.Y > heightMM {
 		return fmt.Errorf("seal position is outside the %s page", page.Size)
+	}
+	return nil
+}
+
+// validateLayers checks every overlay layer and applies its defaults in place.
+// Legacy Seal and flow barcode/QR blocks are validated separately and keep
+// working unchanged.
+func validateLayers(layers []TemplateLayer, page PageSpec) error {
+	if len(layers) == 0 {
+		return nil
+	}
+	if len(layers) > maxLayers {
+		return fmt.Errorf("template has more than %d overlay layers", maxLayers)
+	}
+	widthMM, heightMM := pageDimensionsMM(page.Size, page.Orientation)
+	for i := range layers {
+		if err := validateLayer(&layers[i], page, widthMM, heightMM); err != nil {
+			return fmt.Errorf("layers[%d]: %w", i, err)
+		}
+	}
+	return nil
+}
+
+func validateLayer(l *TemplateLayer, page PageSpec, widthMM, heightMM float64) error {
+	l.Type = strings.ToLower(strings.TrimSpace(l.Type))
+	if _, ok := allowedLayerTypes[l.Type]; !ok {
+		return fmt.Errorf("type must be barcode, qrcode, image or seal")
+	}
+	l.Page = strings.ToUpper(strings.TrimSpace(l.Page))
+	if l.Page == "" {
+		l.Page = "LAST"
+	}
+	if _, ok := allowedLayerPages[l.Page]; !ok {
+		return fmt.Errorf("page must be FIRST, LAST or ALL")
+	}
+	l.ID = strings.TrimSpace(l.ID)
+	l.Source = strings.TrimSpace(l.Source)
+	l.BarcodeType = strings.ToUpper(strings.TrimSpace(l.BarcodeType))
+
+	switch l.Type {
+	case LayerBarcode:
+		if strings.TrimSpace(l.Content) == "" {
+			return fmt.Errorf("barcode layer requires content")
+		}
+		if len(l.Content) > maxLinearBarcodeContent {
+			return fmt.Errorf("barcode content is longer than %d characters", maxLinearBarcodeContent)
+		}
+		if l.BarcodeType == "" {
+			l.BarcodeType = BarcodeCode128
+		}
+		if _, ok := allowedBarcodeTypes[l.BarcodeType]; !ok {
+			return fmt.Errorf("barcode_type must be CODE128, CODE39 or EAN13")
+		}
+		if err := validateTextExpr(l.Content); err != nil {
+			return err
+		}
+		if l.Width == 0 {
+			l.Width = defaultBarcodeLayerWMM
+		}
+		if l.Height == 0 {
+			l.Height = defaultBarcodeLayerHMM
+		}
+	case LayerQRCode:
+		if strings.TrimSpace(l.Content) == "" {
+			return fmt.Errorf("qrcode layer requires content")
+		}
+		if len(l.Content) > maxQRCodeContent {
+			return fmt.Errorf("qrcode content is longer than %d characters", maxQRCodeContent)
+		}
+		if err := validateTextExpr(l.Content); err != nil {
+			return err
+		}
+		if l.Width == 0 {
+			l.Width = defaultQRCodeLayerSizeMM
+		}
+		if l.Height == 0 {
+			l.Height = l.Width
+		}
+	case LayerImage:
+		if l.Source == "" {
+			return fmt.Errorf("image layer requires source")
+		}
+		if err := validateImageSourceExpr(l.Source); err != nil {
+			return err
+		}
+	case LayerSeal:
+		// The seal layer always uses the uploaded company seal; any source is
+		// ignored rather than treated as a configuration error.
+		l.Source = ""
+		if l.Width == 0 {
+			l.Width = defaultSealLayerWidthMM
+		}
+	}
+
+	if l.X < 0 || l.Y < 0 {
+		return fmt.Errorf("position must not be negative")
+	}
+	if l.X > widthMM || l.Y > heightMM {
+		return fmt.Errorf("position is outside the %s page", page.Size)
+	}
+	if l.Width < 0 || l.Height < 0 {
+		return fmt.Errorf("width/height must not be negative")
+	}
+	if l.Width != 0 && (l.Width < minLayerSizeMM || l.Width > maxLayerSizeMM) {
+		return fmt.Errorf("width must be between 5 and 200 mm")
+	}
+	if l.Height != 0 && (l.Height < minLayerSizeMM || l.Height > maxLayerSizeMM) {
+		return fmt.Errorf("height must be between 5 and 200 mm")
+	}
+	if l.Width > 0 && l.X+l.Width > widthMM {
+		return fmt.Errorf("layer extends beyond the %s page width", page.Size)
+	}
+	if l.Height > 0 && l.Y+l.Height > heightMM {
+		return fmt.Errorf("layer extends beyond the %s page height", page.Size)
+	}
+	if l.Opacity == 0 {
+		l.Opacity = 1
+	}
+	if l.Opacity < 0 || l.Opacity > 1 {
+		return fmt.Errorf("opacity must be between 0 and 1")
 	}
 	return nil
 }

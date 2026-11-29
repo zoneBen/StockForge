@@ -8199,12 +8199,73 @@
         ],
         "type": "object"
       },
+      "TemplateLayer": {
+        "additionalProperties": false,
+        "properties": {
+          "barcode_type": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "height": {
+            "format": "double",
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "opacity": {
+            "format": "double",
+            "type": "number"
+          },
+          "page": {
+            "type": "string"
+          },
+          "show_text": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "width": {
+            "format": "double",
+            "type": "number"
+          },
+          "x": {
+            "format": "double",
+            "type": "number"
+          },
+          "y": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "type",
+          "x",
+          "y"
+        ],
+        "type": "object"
+      },
       "TemplateModel": {
         "additionalProperties": false,
         "properties": {
           "blocks": {
             "items": {
               "$ref": "#/components/schemas/Block"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "layers": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateLayer"
             },
             "type": [
               "array",

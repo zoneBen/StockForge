@@ -416,10 +416,9 @@ func renderTable(b *Block, data map[string]any) (string, error) {
 }
 
 func renderSignature(b *Block, data map[string]any) (string, error) {
-	height := b.Height
-	if height <= 0 {
-		height = 90
-	}
+	// Signature labels flow naturally. A large fixed height used to reserve a
+	// stamp area but could push an otherwise fitting signature onto a blank
+	// trailing page; seals and images are now positioned as overlay layers.
 	renderSlot := func(slot *SignatureSlot) (string, error) {
 		if slot == nil {
 			return "", nil
@@ -450,7 +449,7 @@ func renderSignature(b *Block, data map[string]any) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return "<div class=\"sf-sign\" style=\"height:" + mm(height) + "\">" + left + right + "</div>\n", nil
+	return "<div class=\"sf-sign\">" + left + right + "</div>\n", nil
 }
 
 // renderText escapes literal text, validates expression presence and executes
