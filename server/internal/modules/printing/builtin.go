@@ -162,7 +162,7 @@ func businessModel(title string) TemplateModel {
 		Page: PageSpec{
 			Size:        "A4",
 			Orientation: "PORTRAIT",
-			Margin:      Margin{Top: 18, Right: 15, Bottom: 18, Left: 15},
+			Margin:      Margin{Top: 18, Right: 18, Bottom: 18, Left: 15},
 		},
 		Theme: ThemeSpec{
 			FontFamily:  `"Noto Sans CJK SC", "Microsoft YaHei", "Source Han Sans SC", sans-serif`,
@@ -236,10 +236,10 @@ func businessModel(title string) TemplateModel {
 					{Type: BlockSpacer, Height: 6},
 					textBlock("约定条款", &TextStyle{Bold: true}),
 					textBlock("{{terms.content}}", nil),
-					{Type: BlockSpacer, Height: 14},
+					{Type: BlockSpacer, Height: 8},
 					{
 						Type:   BlockSignature,
-						Height: 80,
+						Height: 45,
 						Left:   &SignatureSlot{Label: "客户签收：", Image: "partner.seal"},
 						Right:  &SignatureSlot{Label: "制单：{{user.display_name}}"},
 					},

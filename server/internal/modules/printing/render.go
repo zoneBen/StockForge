@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html"
 	"html/template"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -73,11 +74,84 @@ func pageCSSSize(size, orientation string) string {
 	return strings.ToLower(size) + " " + strings.ToLower(orientation)
 }
 
+// pageNumberFormat finds the first page_number block and returns its format.
+func pageNumberFormat(blocks []Block) string {
+	for i := range blocks {
+		switch blocks[i].Type {
+		case BlockPageNumber:
+			if blocks[i].Format != "" {
+				return blocks[i].Format
+			}
+			return "第 {{page.current}} 页"
+		case BlockHeader, BlockBody, BlockFooter:
+			if format := pageNumberFormat(blocks[i].Blocks); format != "" {
+				return format
+			}
+		case BlockRow:
+			for j := range blocks[i].Columns {
+				if format := pageNumberFormat(blocks[i].Columns[j].Blocks); format != "" {
+					return format
+				}
+			}
+		case BlockColumn:
+			if format := pageNumberFormat(blocks[i].Blocks); format != "" {
+				return format
+			}
+		}
+	}
+	return ""
+}
+
+var pageCounterRE = regexp.MustCompile(`\{\{\s*page\.(current|total)\s*\}\}`)
+
+// pageNumberCSS converts a template page-number format into a CSS margin-box
+// content expression using Chromium's page counters.
+func pageNumberCSS(format string) string {
+	var out strings.Builder
+	last := 0
+	for _, match := range pageCounterRE.FindAllStringSubmatchIndex(format, -1) {
+		if match[0] > last {
+			out.WriteString(cssString(format[last:match[0]]))
+		}
+		counter := "counter(page)"
+		if format[match[2]:match[3]] == "total" {
+			counter = "counter(pages)"
+		}
+		if out.Len() > 0 {
+			out.WriteString(" ")
+		}
+		out.WriteString(counter)
+		last = match[1]
+	}
+	if last < len(format) {
+		if out.Len() > 0 {
+			out.WriteString(" ")
+		}
+		out.WriteString(cssString(format[last:]))
+	}
+	if out.Len() == 0 {
+		return cssString(format)
+	}
+	return out.String()
+}
+
+func cssString(value string) string {
+	value = strings.ReplaceAll(value, `\`, `\`)
+	value = strings.ReplaceAll(value, `"`, `\"`)
+	value = strings.ReplaceAll(value, "\n", " ")
+	value = strings.ReplaceAll(value, "\r", "")
+	return `"` + value + `"`
+}
+
 func printCSS(model *TemplateModel) string {
 	var b strings.Builder
 	b.WriteString("@page { size: " + pageCSSSize(model.Page.Size, model.Page.Orientation) + "; margin: ")
 	b.WriteString(mm(model.Page.Margin.Top) + " " + mm(model.Page.Margin.Right) + " " +
-		mm(model.Page.Margin.Bottom) + " " + mm(model.Page.Margin.Left) + "; }\n")
+		mm(model.Page.Margin.Bottom) + " " + mm(model.Page.Margin.Left) + "; ")
+	if format := pageNumberFormat(model.Blocks); format != "" {
+		b.WriteString("@bottom-center { content: " + pageNumberCSS(format) + "; font-size: 8pt; color: #555; } ")
+	}
+	b.WriteString("}\n")
 	b.WriteString("*, *::before, *::after { box-sizing: border-box; }\n")
 	b.WriteString("html, body { margin: 0; padding: 0; }\n")
 	b.WriteString("body { font-family: " + model.Theme.FontFamily + "; font-size: ")
@@ -99,7 +173,6 @@ func printCSS(model *TemplateModel) string {
 	b.WriteString(".sf-sign { display: flex; justify-content: space-between; align-items: flex-start; }\n")
 	b.WriteString(".sf-sign-side { width: 48%; }\n")
 	b.WriteString(".sf-sign-label { margin-bottom: 2mm; }\n")
-	b.WriteString(".sf-page-number { position: fixed; bottom: 0; left: 0; right: 0; text-align: center; font-size: 8pt; color: #555; }\n")
 	b.WriteString(".sf-watermark { position: fixed; top: 50%; left: 50%; font-size: 48pt; font-weight: 700; color: #000; pointer-events: none; z-index: 0; white-space: nowrap; }\n")
 	return b.String()
 }
@@ -118,6 +191,11 @@ func renderBlock(b *Block, data map[string]any, depth int) (string, error) {
 				return "", err
 			}
 			inner.WriteString(part)
+		}
+		if strings.TrimSpace(inner.String()) == "" {
+			// Page numbers live in an @page margin box; an empty footer must not
+			// occupy flow space or it can create a blank trailing page.
+			return "", nil
 		}
 		return "<div class=\"" + class + "\">" + inner.String() + "</div>\n", nil
 	case BlockText:
@@ -224,15 +302,9 @@ func renderBlock(b *Block, data map[string]any, depth int) (string, error) {
 	case BlockSignature:
 		return renderSignature(b, data)
 	case BlockPageNumber:
-		format := b.Format
-		if format == "" {
-			format = "第 {{page.current}} 页"
-		}
-		content, err := renderText(format, data)
-		if err != nil {
-			return "", err
-		}
-		return "<div class=\"sf-page-number\">" + content + "</div>\n", nil
+		// Rendered by the @page bottom-center margin box so Chromium can use
+		// real page counters and the footer never adds flow height.
+		return "", nil
 	case BlockWatermark:
 		text, err := renderText(b.Text, data)
 		if err != nil {
