@@ -36,10 +36,13 @@ const props = withDefaults(
     docId: string;
     docNo?: string;
     templateDocType?: string;
+    /** Preselect the active template with this code when the drawer opens. */
+    initialTemplateCode?: string;
   }>(),
   {
     docNo: '',
     templateDocType: '',
+    initialTemplateCode: '',
   },
 );
 
@@ -51,6 +54,7 @@ const templates = ref<PrintTemplate[]>([]);
 const templatesLoading = ref(false);
 const templatesError = ref<string | null>(null);
 const selectedTemplateId = ref('');
+const templateNotice = ref<string | null>(null);
 const copies = ref(1);
 
 const result = ref<PrintRenderResult | null>(null);
@@ -105,9 +109,19 @@ watch(
 
 watch(
   () => [props.docType, props.templateDocType],
+  async () => {
+    if (props.open) {
+      await loadTemplates();
+      applyInitialTemplate();
+    }
+  },
+);
+
+watch(
+  () => props.initialTemplateCode,
   () => {
     if (props.open) {
-      void loadTemplates();
+      applyInitialTemplate();
     }
   },
 );
@@ -118,6 +132,7 @@ async function initialise(): Promise<void> {
   renderError.value = null;
   copies.value = 1;
   selectedTemplateId.value = '';
+  templateNotice.value = null;
   printers.value = [];
   printersError.value = null;
   printersLoading.value = false;
@@ -125,7 +140,26 @@ async function initialise(): Promise<void> {
   printJob.value = null;
   printNotice.value = null;
   await Promise.all([loadTemplates(), loadPrinters()]);
+  applyInitialTemplate();
   applyPrinterDefault();
+}
+
+/** Select the requested active template, falling back to auto matching. */
+function applyInitialTemplate(): void {
+  const requested = props.initialTemplateCode.trim();
+  templateNotice.value = null;
+  if (!requested) {
+    return;
+  }
+  const match = activeTemplates.value.find(
+    (template) => template.code === requested,
+  );
+  if (match) {
+    selectedTemplateId.value = match.id;
+    return;
+  }
+  selectedTemplateId.value = '';
+  templateNotice.value = '未找到销售合同模板，已回退默认模板';
 }
 
 async function loadPrinters(): Promise<void> {
@@ -151,7 +185,10 @@ function applyPrinterDefault(): void {
   selectedPrinter.value = defaultPrinterFor(selectedTemplate.value);
 }
 
-watch(selectedTemplateId, () => {
+watch(selectedTemplateId, (id) => {
+  if (id) {
+    templateNotice.value = null;
+  }
   applyPrinterDefault();
   printNotice.value = null;
   printJob.value = null;
@@ -443,6 +480,9 @@ function openForPrint(): void {
     <p v-else-if="!templatesLoading && activeTemplates.length === 0" class="form-hint">
       当前单据类型还没有启用模板，将按服务端自动匹配规则尝试生成。
     </p>
+    <p v-if="templateNotice" class="form-hint template-notice">
+      {{ templateNotice }}
+    </p>
 
     <p v-if="selectedTemplate && selectedTemplate.status !== 'ACTIVE'" class="form-hint">
       所选模板状态为「{{ templateStatusLabel(selectedTemplate.status) }}」，可能无法打印。
@@ -546,6 +586,11 @@ function openForPrint(): void {
 
 .print-render-action {
   justify-content: flex-end;
+}
+
+.template-notice {
+  margin: 2px 0 8px;
+  color: var(--ink-muted);
 }
 
 .print-file {

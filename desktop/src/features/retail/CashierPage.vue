@@ -12,6 +12,7 @@ import {
   transitionDocument,
   updateDocument,
 } from '@/api/client';
+import { listFinanceAccounts } from '@/api/finance';
 import { PAYMENT_METHOD_OPTIONS } from '@/features/documents/documentModel';
 import { useCapabilitiesStore } from '@/stores/capabilities';
 import { todayIso } from '@/utils/date';
@@ -26,19 +27,26 @@ import {
   updateCartLine,
 } from './retailModel';
 import type { CartLine } from './retailModel';
-import type { DocumentDetail, Product, Warehouse } from '@/api/types';
+import type { DocumentDetail, FinanceAccount, Product, Warehouse } from '@/api/types';
 
 const capabilities = useCapabilitiesStore();
 const canView = computed(() => capabilities.can('sales.retail_sale.view'));
 const canCreate = computed(() => capabilities.can('sales.retail_sale.create'));
 const canApprove = computed(() => capabilities.can('sales.retail_sale.approve'));
 const canPrint = computed(() => capabilities.can('printing.print.execute'));
+const canViewAccounts = computed(() =>
+  capabilities.can('finance.account.view'),
+);
 
 const knownProducts: Product[] = [];
 
 const warehouses = ref<Warehouse[]>([]);
 const warehouseId = ref('');
 const paymentMethod = ref('CASH');
+const accounts = ref<FinanceAccount[]>([]);
+const accountId = ref('');
+const accountManual = ref(false);
+const accountsLoaded = ref(false);
 const remark = ref('');
 const cart = ref<CartLine[]>([]);
 
@@ -64,6 +72,11 @@ const warehouseOptions = computed(() =>
       }
       return left.is_default ? -1 : 1;
     }),
+);
+const accountOptions = computed(() =>
+  accounts.value
+    .filter((account) => account.enabled)
+    .sort((left, right) => left.name.localeCompare(right.name)),
 );
 const canSettle = computed(
   () =>
@@ -92,16 +105,31 @@ onMounted(async () => {
   if (canView.value) {
     await loadWarehouses();
   }
+  if (canViewAccounts.value) {
+    await loadAccounts();
+  }
 });
 
 watch(
   () => capabilities.loaded,
   (loaded) => {
-    if (loaded && canView.value && warehouses.value.length === 0) {
+    if (!loaded) {
+      return;
+    }
+    if (canView.value && warehouses.value.length === 0) {
       void loadWarehouses();
+    }
+    if (canViewAccounts.value && !accountsLoaded.value) {
+      void loadAccounts();
     }
   },
 );
+
+watch(paymentMethod, (method) => {
+  if (!accountManual.value) {
+    applyAccountDefault(method);
+  }
+});
 
 async function loadWarehouses(): Promise<void> {
   optionsLoading.value = true;
@@ -127,6 +155,54 @@ function defaultWarehouseId(items: readonly Warehouse[]): string {
     items[0]?.id ??
     ''
   );
+}
+
+async function loadAccounts(): Promise<void> {
+  accountsLoaded.value = true;
+  try {
+    const result = await listFinanceAccounts({
+      enabled: true,
+      page: 1,
+      pageSize: 200,
+    });
+    accounts.value = result.items;
+  } catch {
+    accounts.value = [];
+  }
+  applyAccountDefault();
+}
+
+function accountTypeForPayment(method: string): string {
+  switch (method.toUpperCase()) {
+    case 'CASH':
+      return 'CASH';
+    case 'WECHAT':
+      return 'WECHAT';
+    case 'ALIPAY':
+      return 'ALIPAY';
+    case 'CARD':
+    case 'BANK':
+      return 'BANK';
+    default:
+      return '';
+  }
+}
+
+function applyAccountDefault(method = paymentMethod.value): void {
+  if (!canViewAccounts.value || accountOptions.value.length === 0) {
+    accountId.value = '';
+    return;
+  }
+  const targetType = accountTypeForPayment(method);
+  const match =
+    accountOptions.value.find(
+      (account) => account.account_type?.toUpperCase() === targetType,
+    ) ?? accountOptions.value[0];
+  accountId.value = match?.id ?? '';
+}
+
+function onAccountChange(): void {
+  accountManual.value = true;
 }
 
 function addProduct(product: Product): void {
@@ -166,6 +242,8 @@ function buildInput() {
     doc_date: todayIso(),
     warehouse_id: warehouseId.value,
     payment_method: paymentMethod.value,
+    account_id:
+      canViewAccounts.value && accountId.value ? accountId.value : undefined,
     remark: remark.value.trim() || undefined,
     lines: cartToDocumentLines(cart.value),
   };
@@ -215,6 +293,8 @@ async function settle(): Promise<void> {
       cart.value = [];
       remark.value = '';
       paymentMethod.value = 'CASH';
+      accountManual.value = false;
+      applyAccountDefault('CASH');
       pending.value = null;
     } else {
       formError.value = `单据 ${document.doc_no} 当前状态为 ${document.status}，未完成结算`;
@@ -427,6 +507,30 @@ async function settle(): Promise<void> {
               </option>
             </select>
           </label>
+
+          <label
+            v-if="canViewAccounts && accountOptions.length > 0"
+            class="form-field"
+          >
+            <span>收款账户</span>
+            <select
+              v-model="accountId"
+              :disabled="cartLocked"
+              @change="onAccountChange"
+            >
+              <option value="">自动匹配收款方式</option>
+              <option
+                v-for="account in accountOptions"
+                :key="account.id"
+                :value="account.id"
+              >
+                {{ account.name }} · {{ account.account_type }}
+              </option>
+            </select>
+          </label>
+          <p v-else class="settle-hint">
+            将按收款方式自动匹配
+          </p>
 
           <label class="form-field">
             <span>备注</span>

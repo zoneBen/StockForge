@@ -7,18 +7,22 @@ import {
   listDocuments,
   listPartners,
   listProducts,
+  listUserOptions,
   listWarehouses,
   transitionDocument,
   updateDocument,
   type DocumentTransition,
 } from '@/api/client';
+import { listFinanceAccounts } from '@/api/finance';
 import type {
   DocumentDetail,
   DocumentSummary,
   DocumentType,
   FieldError,
+  FinanceAccount,
   Partner,
   Product,
+  UserOption,
   Warehouse,
 } from '@/api/types';
 import { useCapabilitiesStore } from '@/stores/capabilities';
@@ -76,6 +80,8 @@ export function useDocumentEditor() {
   const partners = ref<Partner[]>([]);
   const warehouses = ref<Warehouse[]>([]);
   const products = ref<Product[]>([]);
+  const userOptions = ref<UserOption[]>([]);
+  const accounts = ref<FinanceAccount[]>([]);
 
   const sourceDocument = ref<DocumentDetail | null>(null);
   const sourceCandidates = ref<DocumentSummary[]>([]);
@@ -137,6 +143,14 @@ export function useDocumentEditor() {
       return left.is_default ? -1 : 1;
     }),
   );
+  const canViewAccounts = computed(() =>
+    capabilities.can('finance.account.view'),
+  );
+  const accountOptions = computed(() =>
+    accounts.value
+      .filter((account) => account.enabled)
+      .sort((left, right) => left.name.localeCompare(right.name)),
+  );
   const sourceOptions = computed(() => {
     const selectedPartner = form.value.partner_id;
     return sourceCandidates.value.filter((candidate) => {
@@ -186,13 +200,19 @@ export function useDocumentEditor() {
     }
 
     try {
-      const [metaResult, partnerResult, warehouseResult, productResult] =
-        await Promise.allSettled([
-          getDocumentType(docType.value),
-          listPartners({ page: 1, pageSize: 200 }),
-          listWarehouses({ page: 1, pageSize: 200 }),
-          listProducts({ enabled: true, page: 1, pageSize: 200 }),
-        ]);
+      const [
+        metaResult,
+        partnerResult,
+        warehouseResult,
+        productResult,
+        userOptionResult,
+      ] = await Promise.allSettled([
+        getDocumentType(docType.value),
+        listPartners({ page: 1, pageSize: 200 }),
+        listWarehouses({ page: 1, pageSize: 200 }),
+        listProducts({ enabled: true, page: 1, pageSize: 200 }),
+        listUserOptions(),
+      ]);
 
       metadata.value = metaResult.status === 'fulfilled' ? metaResult.value : null;
       // Metadata requires meta.document_type.view; warehouse users fall back to
@@ -212,6 +232,24 @@ export function useDocumentEditor() {
         products.value = productResult.value.items;
       } else {
         optionErrors.push(`商品：${describeError(productResult.reason).message}`);
+      }
+      // People pickers are optional: failure leaves empty lists and does not
+      // block the editor, since the server applies its own defaults.
+      userOptions.value =
+        userOptionResult.status === 'fulfilled' ? userOptionResult.value : [];
+      if (behavior.value.retail && canViewAccounts.value) {
+        try {
+          const accountResult = await listFinanceAccounts({
+            enabled: true,
+            page: 1,
+            pageSize: 200,
+          });
+          accounts.value = accountResult.items;
+        } catch {
+          accounts.value = [];
+        }
+      } else {
+        accounts.value = [];
       }
       optionsError.value = optionErrors.length ? optionErrors.join('；') : null;
 
@@ -542,6 +580,8 @@ export function useDocumentEditor() {
     partners,
     warehouses,
     products,
+    userOptions,
+    accounts,
     sourceDocument,
     sourceCandidates,
     sourceLoading,
@@ -566,6 +606,8 @@ export function useDocumentEditor() {
     canVoid,
     partnerOptions,
     warehouseOptions,
+    accountOptions,
+    canViewAccounts,
     sourceOptions,
     title,
     subtitle,

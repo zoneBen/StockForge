@@ -150,6 +150,29 @@ export interface DocumentRef {
   name: string;
 }
 
+/** Minimal user reference attached to documents (salesperson / handler). */
+export interface PersonRef {
+  id: string;
+  name: string;
+}
+
+/** Enabled tenant user shown in people pickers. */
+export interface UserOption {
+  id: string;
+  display_name: string;
+}
+
+/**
+ * Why the server refuses to unapprove (priority: DOWNSTREAM > INVENTORY >
+ * HISTORICAL > FINANCE).
+ */
+export type UnapproveBlockedReason =
+  | 'DOWNSTREAM'
+  | 'INVENTORY'
+  | 'HISTORICAL'
+  | 'FINANCE'
+  | string;
+
 export interface DocumentSummary {
   id: string;
   doc_no: string;
@@ -175,6 +198,19 @@ export interface DocumentSummary {
   source_doc_no?: string;
   remark: string;
   created_by: string;
+  created_by_name: string;
+  approved_by_name: string;
+  /** Salesperson (user reference) assigned to the document. */
+  salesperson: PersonRef | null;
+  /** Stock handler (outbound) assigned to the document. */
+  handler: PersonRef | null;
+  /** Retail documents only: finance account used to settle. */
+  account_id?: string | null;
+  account_name?: string | null;
+  /** Server-computed: whether the current user may unapprove right now. */
+  can_unapprove: boolean;
+  /** Why unapprove is blocked: downstream documents or finance settlement. */
+  unapprove_blocked_reason?: UnapproveBlockedReason;
   partner: DocumentRef | null;
   warehouse: DocumentRef | null;
   updated_at?: string | null;
@@ -256,6 +292,12 @@ export interface DocumentInput {
   source_doc_id?: string;
   /** Retail only: CASH / WECHAT / ALIPAY / BANK. */
   payment_method?: string;
+  /** Optional user id; omit to keep the server default. */
+  salesperson_id?: string;
+  /** Optional user id; omit to keep the server default. */
+  handler_id?: string;
+  /** Retail only: finance account id; omit for server auto-matching. */
+  account_id?: string;
   remark?: string;
   version?: number;
   lines: DocumentLineInput[];
@@ -458,12 +500,27 @@ export interface ProductRecentSale {
   amount: string;
 }
 
+/** One warehouse row in the product stock distribution. */
+export interface ProductStockRow {
+  warehouse_id: string;
+  warehouse_name: string;
+  quantity: string;
+}
+
 export interface ProductDetail {
   product: Product;
   components: ProductComponent[];
   recent_sales: ProductRecentSale[];
   media_count: number;
   attachment_count: number;
+  /** Stock distribution; null when the server cannot compute it. */
+  stock_by_warehouse: ProductStockRow[] | null;
+  stock_total: string;
+  stock_unit: string;
+  /** False when the user cannot see any stock for this product. */
+  stock_visible: boolean;
+  /** True when data scope hides some warehouses, so the total is partial. */
+  stock_scope_limited: boolean;
 }
 
 /** Signed primary-image URL for one product (only products with an image). */
@@ -542,6 +599,76 @@ export interface LedgerListParams extends StockListParams {
   from?: string;
   to?: string;
   docType?: string;
+  /** 1 = inbound only, -1 = outbound only. */
+  direction?: 1 | -1;
+}
+
+/* ------------------------------------------------------------------ */
+/* Inventory document trace (source / consumer lineage)               */
+/* ------------------------------------------------------------------ */
+
+export interface TraceDocRef {
+  id: string;
+  doc_no: string;
+  doc_type: string;
+  doc_date: string;
+}
+
+export interface TraceDocument extends TraceDocRef {
+  status: string;
+  warehouse_id: string;
+  warehouse_name: string;
+  /** IN / OUT. */
+  direction: string;
+}
+
+export interface TraceSource {
+  lot_id: string;
+  quantity: string;
+  batch_no: string;
+  /** Null when the server masks cost. */
+  unit_cost?: string | null;
+  /** Null when the server masks cost. */
+  amount?: string | null;
+  origin_type: string;
+  document?: TraceDocRef | null;
+  line_id?: string;
+  upstream: TraceSource[];
+  depth: number;
+}
+
+export interface TraceConsumedBy {
+  document?: TraceDocRef | null;
+  line_id: string;
+  quantity: string;
+  /** Null when the server masks cost. */
+  amount?: string | null;
+  date: string;
+}
+
+export interface TraceLine {
+  line_id: string;
+  line_no: number;
+  product_id: string;
+  product_code: string;
+  product_name: string;
+  sku_id: string;
+  unit_name: string;
+  quantity: string;
+  batch_no: string;
+  /** IN / OUT. */
+  direction: string;
+  has_source_data: boolean;
+  no_source_reason: '' | 'HISTORICAL' | 'NOT_CONSUMED' | 'NO_INVENTORY_EFFECT' | string;
+  sources: TraceSource[];
+  consumed_by: TraceConsumedBy[];
+}
+
+export interface DocumentTrace {
+  document: TraceDocument;
+  lines: TraceLine[];
+  truncated: boolean;
+  node_count: number;
 }
 
 /* ------------------------------------------------------------------ */

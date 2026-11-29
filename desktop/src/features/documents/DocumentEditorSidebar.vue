@@ -38,7 +38,7 @@ const props = defineProps<Props>();
 const emit = defineEmits<{
   save: [];
   action: [action: DocumentTransition];
-  print: [];
+  print: [templateCode?: string];
 }>();
 
 const status = computed(() => props.form.status);
@@ -133,6 +133,15 @@ const sourceLink = computed(() => {
         >
           打印 / 预览 PDF
         </button>
+        <button
+          v-if="canPrint && form.id && form.doc_type === 'SALES_ORDER' && status !== 'VOID'"
+          type="button"
+          class="ghost-button"
+          :disabled="busy"
+          @click="emit('print', 'BUILTIN_SALES_CONTRACT')"
+        >
+          生成销售合同
+        </button>
       </div>
     </section>
 
@@ -150,6 +159,26 @@ const sourceLink = computed(() => {
         <div>
           <dt>状态</dt>
           <dd>{{ documentStatusLabel(status) }}</dd>
+        </div>
+        <div>
+          <dt>操作人</dt>
+          <dd>{{ form.creator_name || '—' }}</dd>
+        </div>
+        <div>
+          <dt>审核人</dt>
+          <dd>{{ form.approver_name || '—' }}</dd>
+        </div>
+        <div>
+          <dt>销售人员</dt>
+          <dd>{{ form.salesperson_name || '—' }}</dd>
+        </div>
+        <div>
+          <dt>出库人员</dt>
+          <dd>{{ form.handler_name || '—' }}</dd>
+        </div>
+        <div v-if="behavior?.retail">
+          <dt>收款账户</dt>
+          <dd>{{ form.account_name || '自动匹配' }}</dd>
         </div>
         <div v-if="form.fulfillment_status">
           <dt>履约状态</dt>

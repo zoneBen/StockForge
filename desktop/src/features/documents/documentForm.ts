@@ -66,6 +66,17 @@ export interface DocumentFormModel {
   source_warehouse_id: string;
   /** Retail docs only: CASH / WECHAT / ALIPAY / BANK. */
   payment_method: string;
+  /** Optional people assignment; empty means the server default. */
+  salesperson_id: string;
+  handler_id: string;
+  /** Retail docs only: finance account id; empty means auto-match. */
+  account_id: string;
+  account_name: string;
+  can_unapprove: boolean;
+  creator_name: string;
+  approver_name: string;
+  salesperson_name: string;
+  handler_name: string;
   remark: string;
   version: number;
   status: string;
@@ -139,6 +150,15 @@ export function emptyDocumentForm(
     source_warehouse_id: '',
     payment_method:
       behavior?.retail && docType.toUpperCase() === 'RETAIL_SALE' ? 'CASH' : '',
+    salesperson_id: '',
+    handler_id: '',
+    account_id: '',
+    account_name: '',
+    can_unapprove: false,
+    creator_name: '',
+    approver_name: '',
+    salesperson_name: '',
+    handler_name: '',
     remark: '',
     version: 0,
     status: 'DRAFT',
@@ -307,6 +327,15 @@ export function mapDocumentToForm(
     source_partner_id: options.sourceDocument?.partner?.id ?? '',
     source_warehouse_id: options.sourceDocument?.warehouse?.id ?? '',
     payment_method: document.payment_method ?? '',
+    salesperson_id: document.salesperson?.id ?? '',
+    handler_id: document.handler?.id ?? '',
+    account_id: document.account_id ?? '',
+    account_name: document.account_name ?? '',
+    can_unapprove: Boolean(document.can_unapprove),
+    creator_name: document.created_by_name ?? '',
+    approver_name: document.approved_by_name ?? '',
+    salesperson_name: document.salesperson?.name ?? '',
+    handler_name: document.handler?.name ?? '',
     remark: document.remark ?? '',
     version: document.version,
     status: document.status,
@@ -349,6 +378,11 @@ export function toDocumentInput(form: DocumentFormModel): DocumentInput {
       : undefined,
     payment_method: behavior?.retail && form.payment_method
       ? form.payment_method
+      : undefined,
+    salesperson_id: form.salesperson_id || undefined,
+    handler_id: form.handler_id || undefined,
+    account_id: behavior?.retail && form.account_id
+      ? form.account_id
       : undefined,
     remark: form.remark,
     version: form.id ? form.version : undefined,

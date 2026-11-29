@@ -32,6 +32,7 @@ import type {
   DocumentInput,
   DocumentListParams,
   DocumentSummary,
+  DocumentTrace,
   DocumentType,
   DocumentTypeSummary,
   Envelope,
@@ -63,6 +64,7 @@ import type {
   SystemInfo,
   Unit,
   UserAdmin,
+  UserOption,
   Warehouse,
   WarehouseInput,
 } from './types';
@@ -277,6 +279,14 @@ export async function getDocumentType(docType: string): Promise<DocumentType> {
 /* Documents (shared M2-A document lifecycle)                         */
 /* ------------------------------------------------------------------ */
 
+/** Enabled tenant users for people pickers (login required). */
+export async function listUserOptions(q?: string): Promise<UserOption[]> {
+  const query = paginationQuery(1, 200);
+  addQuery(query, 'q', q?.trim());
+  const result = await requestPage<UserOption>(`${API_PREFIX}/user-options`, query);
+  return result.items;
+}
+
 export async function listDocuments(
   params: DocumentListParams,
 ): Promise<PaginatedResult<DocumentSummary>> {
@@ -296,6 +306,21 @@ export async function getDocument(id: string): Promise<DocumentDetail> {
   return requestData<DocumentDetail>({
     method: 'GET',
     path: `${API_PREFIX}/documents/${encodeURIComponent(id)}`,
+  });
+}
+
+/** Source / consumer lineage for an inventory-affecting document. */
+export async function getDocumentTrace(
+  documentId: string,
+  depth = 3,
+): Promise<DocumentTrace> {
+  return requestData<DocumentTrace>({
+    method: 'GET',
+    path: `${API_PREFIX}/inventory/documents/${encodeURIComponent(documentId)}/trace`,
+    query: {
+      depth: String(depth),
+      max_nodes: '200',
+    },
   });
 }
 
@@ -828,6 +853,11 @@ export async function listLedger(
   addQuery(query, 'from', params.from);
   addQuery(query, 'to', params.to);
   addQuery(query, 'doc_type', params.docType);
+  addQuery(
+    query,
+    'direction',
+    params.direction !== undefined ? String(params.direction) : undefined,
+  );
   addQuery(query, 'q', params.q?.trim());
   return requestPage<LedgerRow>(`${API_PREFIX}/inventory/ledger`, query);
 }

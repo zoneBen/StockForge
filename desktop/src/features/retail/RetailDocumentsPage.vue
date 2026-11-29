@@ -376,13 +376,18 @@ function initialPage(value: unknown): number {
       </div>
 
       <div class="table-scroll">
-        <table class="data-table">
+        <table class="data-table retail-documents-table">
           <thead>
             <tr>
               <th>单据号</th>
               <th>业务日期</th>
               <th>仓库</th>
               <th>收款方式</th>
+              <th>收款账户</th>
+              <th>操作人</th>
+              <th>审核人</th>
+              <th>销售人员</th>
+              <th>出库人员</th>
               <th>状态</th>
               <th>源单</th>
               <th class="align-right">数量合计</th>
@@ -393,7 +398,7 @@ function initialPage(value: unknown): number {
           </thead>
           <tbody>
             <tr v-if="loading">
-              <td colspan="10" class="table-empty">
+              <td colspan="15" class="table-empty">
                 <span class="table-loading"><span class="spinner" />正在读取零售单据…</span>
               </td>
             </tr>
@@ -407,6 +412,11 @@ function initialPage(value: unknown): number {
                 <td class="mono-cell">{{ formatDate(document.doc_date) }}</td>
                 <td class="muted-cell">{{ document.warehouse?.name || '—' }}</td>
                 <td>{{ paymentMethodLabel(document.payment_method) }}</td>
+                <td class="muted-cell">{{ document.account_name || '自动匹配' }}</td>
+                <td class="muted-cell">{{ document.created_by_name || '—' }}</td>
+                <td class="muted-cell">{{ document.approved_by_name || '—' }}</td>
+                <td class="muted-cell">{{ document.salesperson?.name || '—' }}</td>
+                <td class="muted-cell">{{ document.handler?.name || '—' }}</td>
                 <td>
                   <span class="status-pill" :class="documentStatusTone(document.status)">
                     {{ documentStatusLabel(document.status) }}
@@ -456,7 +466,7 @@ function initialPage(value: unknown): number {
               </tr>
             </template>
             <tr v-if="!loading && documents.length === 0">
-              <td colspan="10" class="table-empty">
+              <td colspan="15" class="table-empty">
                 <div class="empty-copy">
                   <span class="empty-copy__mark">∅</span>
                   <strong>
@@ -502,6 +512,10 @@ function initialPage(value: unknown): number {
 </template>
 
 <style scoped>
+.retail-documents-table {
+  min-width: 1320px;
+}
+
 .data-head__actions {
   display: flex;
   align-items: center;

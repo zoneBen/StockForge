@@ -4,6 +4,7 @@ import { RouterLink, useRoute } from 'vue-router';
 import PageHeader from '@/components/PageHeader.vue';
 import MoneyText from '@/components/MoneyText.vue';
 import ProductThumb from '@/components/ProductThumb.vue';
+import DocumentLineage from './DocumentLineage.vue';
 import PrintPreviewDrawer from '@/features/printing/PrintPreviewDrawer.vue';
 import { errorMessage, listProductImages } from '@/api/client';
 import { getProductionDocument } from '@/api/manufacturing';
@@ -27,6 +28,17 @@ const docType = computed(() => {
   return (typeof raw === 'string' ? raw : '').toUpperCase();
 });
 const validType = computed(() => isProductionDocType(docType.value));
+const productionEffect = computed(() => {
+  switch (docType.value) {
+    case 'PRODUCTION_ISSUE':
+      return 'OUT';
+    case 'PRODUCTION_RETURN':
+    case 'PRODUCTION_RECEIPT':
+      return 'IN';
+    default:
+      return 'NONE';
+  }
+});
 
 const document = ref<DocumentDetail | null>(null);
 const loading = ref(false);
@@ -130,7 +142,10 @@ async function loadLineImages(detail: DocumentDetail | null): Promise<void> {
               <div><dt>业务日期</dt><dd>{{ formatDate(document.doc_date) }}</dd></div>
               <div><dt>仓库</dt><dd>{{ document.warehouse?.name || '—' }}</dd></div>
               <div><dt>源单</dt><dd>{{ document.source_doc_no || '—' }}</dd></div>
-              <div><dt>制单</dt><dd>{{ document.created_by || '—' }}</dd></div>
+              <div><dt>操作人</dt><dd>{{ document.created_by_name || '—' }}</dd></div>
+              <div><dt>审核人</dt><dd>{{ document.approved_by_name || '—' }}</dd></div>
+              <div><dt>销售人员</dt><dd>{{ document.salesperson?.name || '—' }}</dd></div>
+              <div><dt>出库人员</dt><dd>{{ document.handler?.name || '—' }}</dd></div>
               <div><dt>备注</dt><dd>{{ document.remark || '—' }}</dd></div>
             </dl>
           </section>
@@ -194,6 +209,12 @@ async function loadLineImages(detail: DocumentDetail | null): Promise<void> {
               </table>
             </div>
           </section>
+
+          <DocumentLineage
+            :doc-type="docType"
+            :doc-id="documentId"
+            :effect="productionEffect"
+          />
         </div>
 
         <aside class="split-side">

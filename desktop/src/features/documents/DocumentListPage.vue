@@ -544,7 +544,7 @@ function initialPage(value: unknown): number {
       </div>
 
       <div class="table-scroll">
-        <table class="data-table">
+        <table class="data-table documents-table">
           <thead>
             <tr>
               <th v-if="canBatch" class="select-cell">
@@ -565,13 +565,17 @@ function initialPage(value: unknown): number {
               <th class="align-right">数量合计</th>
               <th class="align-right">金额</th>
               <th class="align-right">往来金额</th>
+              <th>操作人</th>
+              <th>审核人</th>
+              <th>销售人员</th>
+              <th>出库人员</th>
               <th>更新时间</th>
               <th>操作</th>
             </tr>
           </thead>
           <tbody>
             <tr v-if="loading">
-              <td :colspan="canBatch ? 13 : 12" class="table-empty">
+              <td :colspan="canBatch ? 17 : 16" class="table-empty">
                 <span class="table-loading"><span class="spinner" />正在读取单据…</span>
               </td>
             </tr>
@@ -635,6 +639,10 @@ function initialPage(value: unknown): number {
                     field="debt_amount"
                   />
                 </td>
+                <td class="muted-cell">{{ document.created_by_name || '—' }}</td>
+                <td class="muted-cell">{{ document.approved_by_name || '—' }}</td>
+                <td class="muted-cell">{{ document.salesperson?.name || '—' }}</td>
+                <td class="muted-cell">{{ document.handler?.name || '—' }}</td>
                 <td class="muted-cell">
                   {{ document.updated_at ? formatDateTime(document.updated_at) : '—' }}
                 </td>
@@ -653,7 +661,7 @@ function initialPage(value: unknown): number {
               </tr>
             </template>
             <tr v-if="!loading && documents.length === 0">
-              <td :colspan="canBatch ? 13 : 12" class="table-empty">
+              <td :colspan="canBatch ? 17 : 16" class="table-empty">
                 <div class="empty-copy">
                   <span class="empty-copy__mark">∅</span>
                   <strong>{{ hasFilters ? '没有符合条件的单据' : `还没有${selectedTypeName}单据` }}</strong>
@@ -701,6 +709,10 @@ function initialPage(value: unknown): number {
 </template>
 
 <style scoped>
+.documents-table {
+  min-width: 1240px;
+}
+
 .data-head__actions {
   display: flex;
   align-items: center;

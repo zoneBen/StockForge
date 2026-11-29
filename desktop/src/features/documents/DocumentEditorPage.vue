@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router';
 import PageHeader from '@/components/PageHeader.vue';
 import DocumentLinesEditor from './DocumentLinesEditor.vue';
 import DocumentEditorSidebar from './DocumentEditorSidebar.vue';
+import DocumentLineage from './DocumentLineage.vue';
 import PrintPreviewDrawer from '@/features/printing/PrintPreviewDrawer.vue';
 import { useCapabilitiesStore } from '@/stores/capabilities';
 import { useDocumentEditor } from './useDocumentEditor';
@@ -18,7 +19,7 @@ import {
 } from './documentModel';
 import { formatDate } from '@/utils/date';
 import type { DocumentTransition } from '@/api/client';
-import type { Partner, Warehouse } from '@/api/types';
+import type { Partner, UserOption, Warehouse } from '@/api/types';
 
 const editor = useDocumentEditor();
 const {
@@ -28,6 +29,9 @@ const {
   metadata,
   products,
   warehouses,
+  userOptions,
+  accountOptions,
+  canViewAccounts,
   sourceDocument,
   sourceLoading,
   sourceError,
@@ -71,6 +75,7 @@ const {
 
 const pendingAction = ref<DocumentTransition | null>(null);
 const printOpen = ref(false);
+const printTemplateCode = ref('');
 const capabilities = useCapabilitiesStore();
 
 const status = computed(() => form.value.status);
@@ -88,7 +93,7 @@ const showApprove = computed(
   () => status.value === 'SUBMITTED' && canApprove.value,
 );
 const showUnapprove = computed(
-  () => status.value === 'APPROVED' && canApprove.value,
+  () => status.value === 'APPROVED' && form.value.can_unapprove,
 );
 const showVoid = computed(
   () =>
@@ -157,6 +162,54 @@ const warehouseSelectOptions = computed<Warehouse[]>(() => {
   return options;
 });
 
+function ensureCurrentUser(
+  options: readonly UserOption[],
+  id: string,
+  name: string,
+): UserOption[] {
+  const mapped = options.map((user) => ({
+    id: user.id,
+    display_name: user.display_name,
+  }));
+  if (id && !mapped.some((user) => user.id === id)) {
+    mapped.unshift({ id, display_name: name || '当前用户' });
+  }
+  return mapped;
+}
+
+const salespersonSelectOptions = computed(() =>
+  ensureCurrentUser(
+    userOptions.value,
+    form.value.salesperson_id,
+    form.value.salesperson_name,
+  ),
+);
+
+const handlerSelectOptions = computed(() =>
+  ensureCurrentUser(
+    userOptions.value,
+    form.value.handler_id,
+    form.value.handler_name,
+  ),
+);
+
+const accountSelectOptions = computed(() => {
+  const options = accountOptions.value.map((account) => ({
+    id: account.id,
+    label: `${account.name} · ${account.account_type}`,
+  }));
+  if (
+    form.value.account_id &&
+    !options.some((option) => option.id === form.value.account_id)
+  ) {
+    options.unshift({
+      id: form.value.account_id,
+      label: form.value.account_name || '当前收款账户',
+    });
+  }
+  return options;
+});
+
 const sourceSelectOptions = computed(() => {
   const options = sourceOptions.value.map((candidate) => ({
     id: candidate.id,
@@ -209,6 +262,11 @@ async function handleSave(): Promise<void> {
     return;
   }
   await saveDraft();
+}
+
+function openPrint(templateCode?: string): void {
+  printTemplateCode.value = templateCode ?? '';
+  printOpen.value = true;
 }
 
 function handleSourceChange(event: Event): void {
@@ -442,6 +500,46 @@ function fieldError(field: string): string | undefined {
                 </span>
               </label>
 
+              <div class="form-field">
+                <span>销售人员</span>
+                <select
+                  v-if="editable"
+                  v-model="form.salesperson_id"
+                >
+                  <option value="">留空默认当前用户</option>
+                  <option
+                    v-for="user in salespersonSelectOptions"
+                    :key="user.id"
+                    :value="user.id"
+                  >
+                    {{ user.display_name }}
+                  </option>
+                </select>
+                <p v-else class="readonly-value">
+                  {{ form.salesperson_name || '—' }}
+                </p>
+              </div>
+
+              <div class="form-field">
+                <span>出库人员</span>
+                <select
+                  v-if="editable"
+                  v-model="form.handler_id"
+                >
+                  <option value="">未指定</option>
+                  <option
+                    v-for="user in handlerSelectOptions"
+                    :key="user.id"
+                    :value="user.id"
+                  >
+                    {{ user.display_name }}
+                  </option>
+                </select>
+                <p v-else class="readonly-value">
+                  {{ form.handler_name || '—' }}
+                </p>
+              </div>
+
               <label v-if="behavior?.retail" class="form-field">
                 <span>{{ metaLabel('payment_method', '收款方式') }}</span>
                 <select v-model="form.payment_method" :disabled="!editable">
@@ -464,6 +562,30 @@ function fieldError(field: string): string | undefined {
                   }}
                 </span>
               </label>
+
+              <div v-if="behavior?.retail && canViewAccounts" class="form-field">
+                <span>{{ metaLabel('account_id', '收款账户') }}</span>
+                <select v-if="editable" v-model="form.account_id">
+                  <option value="">留空自动匹配收款方式</option>
+                  <option
+                    v-for="account in accountSelectOptions"
+                    :key="account.id"
+                    :value="account.id"
+                  >
+                    {{ account.label }}
+                  </option>
+                </select>
+                <p v-else class="readonly-value">
+                  {{ form.account_name || '自动匹配' }}
+                </p>
+                <span class="form-hint">
+                  {{
+                    behavior.code === 'RETAIL_RETURN'
+                      ? '留空时继承源零售单账户或按收款方式自动匹配。'
+                      : '留空时服务端按收款方式自动匹配收款账户。'
+                  }}
+                </span>
+              </div>
 
               <label class="form-field form-field--full">
                 <span>{{ metaLabel('remark', '备注') }}</span>
@@ -504,6 +626,13 @@ function fieldError(field: string): string | undefined {
               @update:lines="setLines"
             />
           </section>
+
+          <DocumentLineage
+            v-if="form.id && inventoryEffect !== 'NONE'"
+            :doc-type="form.doc_type"
+            :doc-id="form.id"
+            :effect="inventoryEffect"
+          />
         </div>
 
         <DocumentEditorSidebar
@@ -524,7 +653,7 @@ function fieldError(field: string): string | undefined {
           :can-print="showPrint"
           @save="handleSave"
           @action="requestAction"
-          @print="printOpen = true"
+          @print="openPrint"
         />
       </div>
     </template>
@@ -536,6 +665,7 @@ function fieldError(field: string): string | undefined {
       :doc-id="form.id ?? ''"
       :doc-no="form.doc_no"
       :template-doc-type="metadata?.print?.template_doc_type || ''"
+      :initial-template-code="printTemplateCode"
       @close="printOpen = false"
     />
 
@@ -669,6 +799,14 @@ function fieldError(field: string): string | undefined {
   color: var(--ink-faint);
   font-size: 0.62rem;
   line-height: 1.4;
+}
+
+.readonly-value {
+  margin: 0;
+  padding: 8px 0;
+  color: var(--ink-strong);
+  font-size: 0.82rem;
+  font-weight: 600;
 }
 
 .inline-spinner {
