@@ -100,6 +100,14 @@ DocumentSummary fixtureDocSummary({
   String? totalQty = '10',
   NameRef? partner,
   NameRef? warehouse,
+  String createdByName = '',
+  String approvedByName = '',
+  NameRef? salesperson,
+  NameRef? handler,
+  String? accountId,
+  String accountName = '',
+  bool canUnapprove = false,
+  String? unapproveBlockedReason,
 }) {
   return DocumentSummary(
     id: id,
@@ -116,6 +124,14 @@ DocumentSummary fixtureDocSummary({
     totalQty: totalQty,
     totalAmount: totalAmount,
     debtAmount: debtAmount,
+    createdByName: createdByName,
+    approvedByName: approvedByName,
+    salesperson: salesperson,
+    handler: handler,
+    accountId: accountId,
+    accountName: accountName,
+    canUnapprove: canUnapprove,
+    unapproveBlockedReason: unapproveBlockedReason,
   );
 }
 
@@ -175,6 +191,14 @@ DocumentDetail fixtureDocDetail({
   NameRef? warehouse,
   List<DocumentLine>? lines,
   List<String> warnings = const <String>[],
+  String createdByName = '',
+  String approvedByName = '',
+  NameRef? salesperson,
+  NameRef? handler,
+  String? accountId,
+  String accountName = '',
+  bool canUnapprove = false,
+  String? unapproveBlockedReason,
 }) {
   return DocumentDetail(
     id: id,
@@ -193,6 +217,14 @@ DocumentDetail fixtureDocDetail({
     debtAmount: '120.00',
     lines: lines ?? <DocumentLine>[fixtureDocLine()],
     warnings: warnings,
+    createdByName: createdByName,
+    approvedByName: approvedByName,
+    salesperson: salesperson,
+    handler: handler,
+    accountId: accountId,
+    accountName: accountName,
+    canUnapprove: canUnapprove,
+    unapproveBlockedReason: unapproveBlockedReason,
   );
 }
 

@@ -2,15 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/auth/capabilities_provider.dart';
+import '../../core/network/api_error.dart';
 import '../../core/permissions/capabilities.dart';
 import '../../core/permissions/permissions.dart';
 import '../../core/utils/date_utils.dart';
 import '../../core/utils/money.dart';
 import '../../data/models/capabilities.dart';
+import '../../data/models/document.dart';
 import '../../data/models/document_spec.dart';
 import '../../data/models/document_status.dart';
 import '../../data/models/document_type.dart';
+import '../../data/models/finance.dart';
+import '../../data/models/user_option.dart';
+import '../../data/repositories/finance_repository.dart';
 import '../../data/repositories/meta_repository.dart';
+import '../../data/repositories/user_directory_repository.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/money_text.dart';
 import '../masterdata/pickers.dart';
@@ -18,6 +24,7 @@ import '../printing/print_document_sheet.dart';
 import 'document_editor_controller.dart';
 import 'document_editor_models.dart';
 import 'document_line_sheet.dart';
+import 'document_lineage.dart';
 import 'document_source_models.dart';
 import 'document_source_pickers.dart';
 import 'document_type_ui.dart';
@@ -160,6 +167,14 @@ class _EditorBody extends StatelessWidget {
           controller: controller,
         );
         final totals = _TotalsCard(state: state);
+        final showLineage =
+            !state.isNew && DocumentTypes.hasInventoryEffect(state.docType);
+        final lineage = showLineage
+            ? DocumentLineageSection(
+                documentId: state.documentId,
+                docType: state.docType,
+              )
+            : null;
 
         if (wide) {
           return SingleChildScrollView(
@@ -170,7 +185,15 @@ class _EditorBody extends StatelessWidget {
                 Expanded(
                   flex: 4,
                   child: Column(
-                    children: [header, const SizedBox(height: 12), totals],
+                    children: [
+                      header,
+                      const SizedBox(height: 12),
+                      totals,
+                      if (lineage != null) ...[
+                        const SizedBox(height: 12),
+                        lineage,
+                      ],
+                    ],
                   ),
                 ),
                 const SizedBox(width: 14),
@@ -187,6 +210,7 @@ class _EditorBody extends StatelessWidget {
             lines,
             const SizedBox(height: 12),
             totals,
+            if (lineage != null) ...[const SizedBox(height: 12), lineage],
           ],
         );
       },

@@ -10,6 +10,7 @@ import '../../data/models/document.dart';
 import '../../data/repositories/manufacturing_repository.dart';
 import '../../data/repositories/printing_repository.dart';
 import '../../shared/widgets/empty_state.dart';
+import '../documents/document_people_line.dart';
 
 const Map<String, String> productionDocLabels = <String, String>{
   'PRODUCTION_ISSUE': '生产领料',
@@ -172,12 +173,22 @@ class _ProductionDocumentsPageState
                               fontWeight: FontWeight.w700,
                             ),
                           ),
-                          subtitle: Text(
-                            '${doc.docDate} · ${doc.warehouse?.name ?? '—'}'
-                            '${doc.sourceDocNo.isEmpty ? '' : ' · 源单 ${doc.sourceDocNo}'}',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${doc.docDate} · ${doc.warehouse?.name ?? '—'}'
+                                '${doc.sourceDocNo.isEmpty ? '' : ' · 源单 ${doc.sourceDocNo}'}',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                              if (DocumentPeopleLine(item: doc).hasPeople)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: DocumentPeopleLine(item: doc),
+                                ),
+                            ],
                           ),
                           trailing: Column(
                             mainAxisAlignment: MainAxisAlignment.center,

@@ -39,6 +39,14 @@ class DocumentSummary {
     this.paymentMethod = '',
     this.remark = '',
     this.createdBy = '',
+    this.createdByName = '',
+    this.approvedByName = '',
+    this.salesperson,
+    this.handler,
+    this.accountId,
+    this.accountName = '',
+    this.canUnapprove = false,
+    this.unapproveBlockedReason,
     this.updatedAt = '',
   });
 
@@ -66,6 +74,26 @@ class DocumentSummary {
   final String paymentMethod;
   final String remark;
   final String createdBy;
+
+  /// Resolved display names for the document people. Empty when unknown.
+  final String createdByName;
+  final String approvedByName;
+
+  /// Optional salesperson / outbound handler references.
+  final NameRef? salesperson;
+  final NameRef? handler;
+
+  /// Finance account used to settle a retail document. Null when auto-matched.
+  final String? accountId;
+  final String accountName;
+
+  /// False when an APPROVED document cannot be unapproved because downstream
+  /// documents or finance postings depend on it.
+  final bool canUnapprove;
+
+  /// `DOWNSTREAM` / `FINANCE` / null.
+  final String? unapproveBlockedReason;
+
   final String updatedAt;
 
   bool get hasSource =>
@@ -99,6 +127,18 @@ class DocumentSummary {
       paymentMethod: asJsonString(map['payment_method']),
       remark: asJsonString(map['remark']),
       createdBy: asJsonString(map['created_by']),
+      createdByName: asJsonString(map['created_by_name']),
+      approvedByName: asJsonString(map['approved_by_name']),
+      salesperson: map['salesperson'] == null
+          ? null
+          : NameRef.fromJson(map['salesperson']),
+      handler: map['handler'] == null ? null : NameRef.fromJson(map['handler']),
+      accountId: asJsonStringOrNull(map['account_id']),
+      accountName: asJsonString(map['account_name']),
+      canUnapprove: asJsonBool(map['can_unapprove']),
+      unapproveBlockedReason: asJsonStringOrNull(
+        map['unapprove_blocked_reason'],
+      ),
       updatedAt: asJsonString(map['updated_at']),
     );
   }
@@ -127,6 +167,14 @@ class DocumentDetail extends DocumentSummary {
     super.sourceDocNo,
     super.remark,
     super.createdBy,
+    super.createdByName,
+    super.approvedByName,
+    super.salesperson,
+    super.handler,
+    super.accountId,
+    super.accountName,
+    super.canUnapprove,
+    super.unapproveBlockedReason,
     super.updatedAt,
     this.approvedBy,
     this.approvedAt,
@@ -167,6 +215,18 @@ class DocumentDetail extends DocumentSummary {
       sourceDocNo: asJsonString(map['source_doc_no']),
       remark: asJsonString(map['remark']),
       createdBy: asJsonString(map['created_by']),
+      createdByName: asJsonString(map['created_by_name']),
+      approvedByName: asJsonString(map['approved_by_name']),
+      salesperson: map['salesperson'] == null
+          ? null
+          : NameRef.fromJson(map['salesperson']),
+      handler: map['handler'] == null ? null : NameRef.fromJson(map['handler']),
+      accountId: asJsonStringOrNull(map['account_id']),
+      accountName: asJsonString(map['account_name']),
+      canUnapprove: asJsonBool(map['can_unapprove']),
+      unapproveBlockedReason: asJsonStringOrNull(
+        map['unapprove_blocked_reason'],
+      ),
       updatedAt: asJsonString(map['updated_at']),
       approvedBy: asJsonStringOrNull(map['approved_by']),
       approvedAt: asJsonStringOrNull(map['approved_at']),
@@ -312,6 +372,9 @@ class DocumentPayload {
     this.partnerId = '',
     this.sourceDocId = '',
     this.paymentMethod = '',
+    this.salespersonId = '',
+    this.handlerId = '',
+    this.accountId = '',
     this.remark = '',
     this.version,
   });
@@ -321,6 +384,13 @@ class DocumentPayload {
   final String partnerId;
   final String warehouseId;
   final String sourceDocId;
+
+  /// Optional user references. Omitted when empty so the server defaults them.
+  final String salespersonId;
+  final String handlerId;
+
+  /// Retail settlement account. Omitted when empty to auto-match.
+  final String accountId;
 
   /// Retail only (`CASH / WECHAT / ALIPAY / BANK`). Omitted when empty so
   /// non-retail documents never send an unsupported field.
@@ -337,6 +407,9 @@ class DocumentPayload {
       'warehouse_id': warehouseId,
       if (sourceDocId.isNotEmpty) 'source_doc_id': sourceDocId,
       if (paymentMethod.isNotEmpty) 'payment_method': paymentMethod,
+      if (salespersonId.isNotEmpty) 'salesperson_id': salespersonId,
+      if (handlerId.isNotEmpty) 'handler_id': handlerId,
+      if (accountId.isNotEmpty) 'account_id': accountId,
       'remark': remark,
       if (version != null) 'version': version,
       'lines': lines.map((line) => line.toJson()).toList(growable: false),

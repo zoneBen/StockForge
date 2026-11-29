@@ -124,6 +124,98 @@ void main() {
     expect(find.byKey(const ValueKey('doc_add_line')), findsNothing);
   });
 
+  testWidgets('hides unapprove when the server blocks it', (tester) async {
+    final detail = fixtureDocDetail(
+      id: '500',
+      docType: DocumentTypes.salesOrder,
+      status: 'APPROVED',
+      canUnapprove: false,
+      unapproveBlockedReason: 'INVENTORY',
+    );
+    await pumpEditor(
+      tester,
+      repository: FakeDocumentsRepository(
+        detail: detail,
+        documentsById: <String, DocumentDetail>{'500': detail},
+      ),
+      permissions: <String>{
+        Perm.salesOrderView,
+        Perm.salesOrderApprove,
+        Perm.salesOrderVoid,
+      },
+      docType: DocumentTypes.salesOrder,
+      documentId: '500',
+    );
+
+    expect(find.byKey(const ValueKey('action_unapprove')), findsNothing);
+    expect(find.byKey(const ValueKey('action_void')), findsOneWidget);
+    expect(find.textContaining('库存批次已被下游耗用'), findsOneWidget);
+  });
+
+  testWidgets('shows unapprove when the server allows it', (tester) async {
+    final detail = fixtureDocDetail(
+      id: '500',
+      docType: DocumentTypes.salesOrder,
+      status: 'APPROVED',
+      canUnapprove: true,
+    );
+    await pumpEditor(
+      tester,
+      repository: FakeDocumentsRepository(
+        detail: detail,
+        documentsById: <String, DocumentDetail>{'500': detail},
+      ),
+      permissions: <String>{
+        Perm.salesOrderView,
+        Perm.salesOrderApprove,
+        Perm.salesOrderVoid,
+      },
+      docType: DocumentTypes.salesOrder,
+      documentId: '500',
+    );
+
+    expect(find.byKey(const ValueKey('action_unapprove')), findsOneWidget);
+  });
+
+  testWidgets('renders document people and the sales contract action', (
+    tester,
+  ) async {
+    final detail = fixtureDocDetail(
+      id: '500',
+      docType: DocumentTypes.salesOrder,
+      status: 'DRAFT',
+      createdByName: '张三',
+      approvedByName: '李四',
+      salesperson: const NameRef(id: '2', name: '王五'),
+      handler: const NameRef(id: '3', name: '赵六'),
+    );
+    await pumpEditor(
+      tester,
+      repository: FakeDocumentsRepository(
+        detail: detail,
+        documentsById: <String, DocumentDetail>{'500': detail},
+      ),
+      permissions: <String>{
+        Perm.salesOrderView,
+        Perm.salesOrderEdit,
+        Perm.printingPrintExecute,
+      },
+      docType: DocumentTypes.salesOrder,
+      documentId: '500',
+    );
+
+    expect(find.text('单据人员'), findsOneWidget);
+    expect(find.text('操作人'), findsOneWidget);
+    expect(find.text('审核人'), findsOneWidget);
+    expect(find.text('销售人员'), findsOneWidget);
+    expect(find.text('出库人员'), findsOneWidget);
+    expect(find.text('张三'), findsOneWidget);
+    expect(find.text('李四'), findsOneWidget);
+    expect(find.text('王五'), findsOneWidget);
+    expect(find.text('赵六'), findsOneWidget);
+    expect(find.byKey(const ValueKey('action_sales_contract')), findsOneWidget);
+  });
+
   testWidgets('delivery editor loads source remaining and prefill warnings', (
     tester,
   ) async {

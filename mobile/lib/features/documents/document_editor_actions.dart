@@ -28,6 +28,7 @@ class _ActionBar extends ConsumerWidget {
         capabilities != null &&
         !state.isNew &&
         capabilities.can(Perm.printingPrintExecute);
+    final showContract = showPrint && state.docType == DocumentTypes.salesOrder;
 
     return SafeArea(
       top: false,
@@ -48,6 +49,28 @@ class _ActionBar extends ConsumerWidget {
                     action: action,
                     busy: state.busy,
                     onPressed: () => _run(context, ref, action),
+                  ),
+                ),
+              if (showContract)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: OutlinedButton.icon(
+                    key: const ValueKey('action_sales_contract'),
+                    onPressed: state.busy
+                        ? null
+                        : () => showPrintDocumentSheet(
+                            context,
+                            docType: state.docType,
+                            docId: state.documentId,
+                            docNo: state.docNo,
+                            initialTemplateCode: 'BUILTIN_SALES_CONTRACT',
+                          ),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(72, 46),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                    ),
+                    icon: const Icon(Icons.description_outlined, size: 18),
+                    label: const Text('销售合同'),
                   ),
                 ),
               if (showPrint)
@@ -71,7 +94,7 @@ class _ActionBar extends ConsumerWidget {
                     label: const Text('打印'),
                   ),
                 ),
-              if (visible.isEmpty && !showPrint)
+              if (visible.isEmpty && !showPrint && !showContract)
                 Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
@@ -103,6 +126,9 @@ class _ActionBar extends ConsumerWidget {
     for (final action in _supported) {
       if (!allowedByMeta.contains(action)) continue;
       if (!stateActions.contains(action)) continue;
+      // The server blocks unapproval when downstream documents, inventory
+      // lots or finance postings depend on this document.
+      if (action == 'unapprove' && !state.canUnapprove) continue;
       if (state.isNew && (action == 'approve' || action == 'unapprove')) {
         continue;
       }

@@ -7,11 +7,13 @@ import '../../core/auth/capabilities_provider.dart';
 import '../../core/network/api_error.dart';
 import '../../core/permissions/permissions.dart';
 import '../../data/models/document.dart';
+import '../../data/models/document_spec.dart';
 import '../../data/repositories/manufacturing_repository.dart';
 import '../../data/repositories/product_assets_repository.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/money_text.dart';
 import '../../shared/widgets/product_thumbnail.dart';
+import '../documents/document_lineage.dart';
 import '../printing/print_document_sheet.dart';
 import 'production_documents_page.dart';
 
@@ -178,6 +180,45 @@ class _ProductionDocumentPageState
                     ],
                   ),
                 ),
+                const SizedBox(height: 12),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          '单据人员',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        _ProductionPersonRow(
+                          icon: Icons.person_outline,
+                          label: '操作人',
+                          value: detail.createdByName,
+                        ),
+                        _ProductionPersonRow(
+                          icon: Icons.verified_outlined,
+                          label: '审核人',
+                          value: detail.approvedByName,
+                        ),
+                        _ProductionPersonRow(
+                          icon: Icons.badge_outlined,
+                          label: '销售人员',
+                          value: detail.salesperson?.name ?? '',
+                        ),
+                        _ProductionPersonRow(
+                          icon: Icons.local_shipping_outlined,
+                          label: '出库人员',
+                          value: detail.handler?.name ?? '',
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 16),
                 Text('明细', style: theme.textTheme.titleSmall),
                 const SizedBox(height: 8),
@@ -278,6 +319,13 @@ class _ProductionDocumentPageState
                     ),
                   ),
                 ),
+                if (DocumentTypes.hasInventoryEffect(detail.docType)) ...[
+                  const SizedBox(height: 12),
+                  DocumentLineageSection(
+                    documentId: detail.id,
+                    docType: detail.docType,
+                  ),
+                ],
                 const SizedBox(height: 12),
                 Text(
                   '生产单据由工作单自动生成，只读；领料、退料与完工请回到工作单执行。',
@@ -312,6 +360,52 @@ class _ProductionDocumentPageState
             ),
           ),
       ],
+    );
+  }
+}
+
+class _ProductionPersonRow extends StatelessWidget {
+  const _ProductionPersonRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        children: [
+          Icon(icon, size: 17, color: scheme.onSurfaceVariant),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 64,
+            child: Text(
+              label,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value.trim().isEmpty ? '—' : value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

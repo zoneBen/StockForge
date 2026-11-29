@@ -333,6 +333,14 @@ class DocumentEditorState {
     this.warehouse,
     this.sourceDoc,
     this.paymentMethod = '',
+    this.salesperson,
+    this.handler,
+    this.accountId = '',
+    this.accountName = '',
+    this.createdByName = '',
+    this.approvedByName = '',
+    this.canUnapprove = false,
+    this.unapproveBlockedReason,
     this.remark = '',
     this.lines = const <DocLineDraft>[],
     this.warnings = const <String>[],
@@ -357,6 +365,23 @@ class DocumentEditorState {
   /// Retail payment method preserved from the loaded detail. Non-retail
   /// documents keep this empty so the payload omits the field.
   final String paymentMethod;
+
+  /// Optional salesperson / outbound handler, null means server default.
+  final NameRef? salesperson;
+  final NameRef? handler;
+
+  /// Retail settlement account; empty means auto-match.
+  final String accountId;
+  final String accountName;
+
+  /// Read-only display names for the document people.
+  final String createdByName;
+  final String approvedByName;
+
+  /// False when the server blocks unapproval (downstream or finance).
+  final bool canUnapprove;
+  final String? unapproveBlockedReason;
+
   final String remark;
   final List<DocLineDraft> lines;
   final List<String> warnings;
@@ -404,6 +429,14 @@ class DocumentEditorState {
     NameRef? warehouse,
     SourceDocInfo? sourceDoc,
     String? paymentMethod,
+    NameRef? salesperson,
+    NameRef? handler,
+    String? accountId,
+    String? accountName,
+    String? createdByName,
+    String? approvedByName,
+    bool? canUnapprove,
+    String? unapproveBlockedReason,
     String? remark,
     List<DocLineDraft>? lines,
     List<String>? warnings,
@@ -415,6 +448,9 @@ class DocumentEditorState {
     bool clearPartner = false,
     bool clearWarehouse = false,
     bool clearSource = false,
+    bool clearSalesperson = false,
+    bool clearHandler = false,
+    bool clearAccount = false,
     bool clearError = false,
   }) {
     return DocumentEditorState(
@@ -429,6 +465,15 @@ class DocumentEditorState {
       warehouse: clearWarehouse ? null : warehouse ?? this.warehouse,
       sourceDoc: clearSource ? null : sourceDoc ?? this.sourceDoc,
       paymentMethod: paymentMethod ?? this.paymentMethod,
+      salesperson: clearSalesperson ? null : salesperson ?? this.salesperson,
+      handler: clearHandler ? null : handler ?? this.handler,
+      accountId: clearAccount ? '' : accountId ?? this.accountId,
+      accountName: clearAccount ? '' : accountName ?? this.accountName,
+      createdByName: createdByName ?? this.createdByName,
+      approvedByName: approvedByName ?? this.approvedByName,
+      canUnapprove: canUnapprove ?? this.canUnapprove,
+      unapproveBlockedReason:
+          unapproveBlockedReason ?? this.unapproveBlockedReason,
       remark: remark ?? this.remark,
       lines: lines ?? this.lines,
       warnings: warnings ?? this.warnings,

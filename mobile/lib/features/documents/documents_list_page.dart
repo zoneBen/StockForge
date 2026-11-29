@@ -16,6 +16,7 @@ import '../../data/models/document_status.dart';
 import '../../data/repositories/printing_repository.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/money_text.dart';
+import 'document_people_line.dart';
 import 'document_type_ui.dart';
 import 'documents_list_controller.dart';
 
@@ -608,6 +609,10 @@ class _DocumentCard extends StatelessWidget {
                             ),
                           ],
                         ),
+                      ],
+                      if (DocumentPeopleLine(item: item).hasPeople) ...[
+                        const SizedBox(height: 4),
+                        DocumentPeopleLine(item: item),
                       ],
                       const SizedBox(height: 7),
                       Row(

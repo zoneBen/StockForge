@@ -104,6 +104,37 @@ class DocumentEditorController extends Notifier<DocumentEditorState> {
     state = state.copyWith(remark: remark, dirty: true);
   }
 
+  /// Null sets the server default (current user).
+  void setSalesperson(NameRef? salesperson) {
+    state = state.copyWith(
+      salesperson: salesperson,
+      clearSalesperson: salesperson == null,
+      dirty: true,
+      clearError: true,
+    );
+  }
+
+  /// Null sets the server default (current user).
+  void setHandler(NameRef? handler) {
+    state = state.copyWith(
+      handler: handler,
+      clearHandler: handler == null,
+      dirty: true,
+      clearError: true,
+    );
+  }
+
+  /// Null clears the account so the server auto-matches the payment method.
+  void setAccount(NameRef? account) {
+    state = state.copyWith(
+      accountId: account?.id ?? '',
+      accountName: account?.name ?? '',
+      clearAccount: account == null,
+      dirty: true,
+      clearError: true,
+    );
+  }
+
   void upsertLine(DocLineDraft line) {
     final key = line.localKey.isEmpty
         ? 'n:${DateTime.now().microsecondsSinceEpoch}:${_lineSeq++}'
@@ -367,6 +398,14 @@ class DocumentEditorController extends Notifier<DocumentEditorState> {
       warehouse: detail.warehouse,
       sourceDoc: source,
       paymentMethod: detail.paymentMethod,
+      salesperson: detail.salesperson,
+      handler: detail.handler,
+      accountId: detail.accountId ?? '',
+      accountName: detail.accountName,
+      createdByName: detail.createdByName,
+      approvedByName: detail.approvedByName,
+      canUnapprove: detail.canUnapprove,
+      unapproveBlockedReason: detail.unapproveBlockedReason,
       remark: detail.remark,
       lines: enriched,
       warnings: detail.warnings,
@@ -485,6 +524,9 @@ class DocumentEditorController extends Notifier<DocumentEditorState> {
       warehouseId: state.warehouse?.id ?? '',
       sourceDocId: state.sourceDoc?.id ?? '',
       paymentMethod: state.paymentMethod,
+      salespersonId: state.salesperson?.id ?? '',
+      handlerId: state.handler?.id ?? '',
+      accountId: state.accountId,
       remark: state.remark.trim(),
       version: version,
       lines: state.lines

@@ -95,17 +95,23 @@ void main() {
     }),
   ];
 
-  Future<_FakePrintingRepository> pumpSheet(WidgetTester tester) async {
-    final repository = _FakePrintingRepository(templates);
+  Future<_FakePrintingRepository> pumpSheet(
+    WidgetTester tester, {
+    String docType = 'SALES_DELIVERY',
+    String initialTemplateCode = '',
+    List<PrintTemplate>? customTemplates,
+  }) async {
+    final repository = _FakePrintingRepository(customTemplates ?? templates);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [printingRepositoryProvider.overrideWithValue(repository)],
-        child: const MaterialApp(
+        child: MaterialApp(
           home: Scaffold(
             body: PrintDocumentSheet(
-              docType: 'SALES_DELIVERY',
+              docType: docType,
               docId: '42',
               docNo: 'XSCK-0001',
+              initialTemplateCode: initialTemplateCode,
             ),
           ),
         ),
@@ -129,6 +135,65 @@ void main() {
     expect(find.text('送货单（内置） · v1 · 默认'), findsOneWidget);
     expect(find.textContaining('旧版送货单'), findsNothing);
   });
+
+  testWidgets('preselects the active contract template by code', (
+    tester,
+  ) async {
+    final salesTemplates = <PrintTemplate>[
+      PrintTemplate.fromJson(<String, Object?>{
+        'id': '11',
+        'code': 'BUILTIN_SALES_CONTRACT',
+        'name': '销售合同（内置）',
+        'doc_type': 'SALES_ORDER',
+        'status': 'ACTIVE',
+        'current_version': 1,
+        'is_default': false,
+      }),
+      PrintTemplate.fromJson(<String, Object?>{
+        'id': '12',
+        'code': 'OTHER',
+        'name': '其他模板',
+        'doc_type': 'SALES_ORDER',
+        'status': 'ACTIVE',
+        'current_version': 1,
+        'is_default': true,
+      }),
+    ];
+    await pumpSheet(
+      tester,
+      docType: 'SALES_ORDER',
+      initialTemplateCode: 'BUILTIN_SALES_CONTRACT',
+      customTemplates: salesTemplates,
+    );
+
+    expect(find.text('销售合同（内置） · v1'), findsOneWidget);
+    expect(find.byKey(const ValueKey('print_preset_notice')), findsNothing);
+  });
+
+  testWidgets(
+    'falls back to auto match when the contract template is missing',
+    (tester) async {
+      await pumpSheet(
+        tester,
+        docType: 'SALES_ORDER',
+        initialTemplateCode: 'BUILTIN_SALES_CONTRACT',
+        customTemplates: <PrintTemplate>[
+          PrintTemplate.fromJson(<String, Object?>{
+            'id': '12',
+            'code': 'OTHER',
+            'name': '其他模板',
+            'doc_type': 'SALES_ORDER',
+            'status': 'ACTIVE',
+            'current_version': 1,
+          }),
+        ],
+      );
+
+      expect(find.byKey(const ValueKey('print_preset_notice')), findsOneWidget);
+      expect(find.text('未找到销售合同模板，已回退默认模板'), findsOneWidget);
+      expect(find.text('自动匹配（客户绑定 → 默认 → 内置）'), findsOneWidget);
+    },
+  );
 
   testWidgets('queues a server print job and shows its status', (tester) async {
     final repository = _FakePrintingRepository(templates);

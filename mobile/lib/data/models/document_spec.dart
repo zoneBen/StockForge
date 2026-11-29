@@ -243,4 +243,30 @@ abstract final class DocumentTypes {
 
   /// Source picker document type for [docType], or empty when unsupported.
   static String sourceTypeFor(String docType) => of(docType).sourceType;
+
+  /// Inventory effect of a document type: `IN`, `OUT` or `NONE`.
+  ///
+  /// Mirrors the server posting rules: orders, transfers and plain stocktake
+  /// entry do not move stock; stocktake adjust posts both directions.
+  static String inventoryEffectOf(String? docType) {
+    return switch (docType?.trim().toUpperCase()) {
+      'PURCHASE_RECEIPT' ||
+      'SALES_RETURN' ||
+      'RETAIL_RETURN' ||
+      'PRODUCTION_RECEIPT' ||
+      'PRODUCTION_RETURN' ||
+      'OTHER_IN' ||
+      'STOCKTAKE_ADJUST' => 'IN',
+      'SALES_DELIVERY' ||
+      'RETAIL_SALE' ||
+      'PURCHASE_RETURN' ||
+      'PRODUCTION_ISSUE' ||
+      'OTHER_OUT' => 'OUT',
+      _ => 'NONE',
+    };
+  }
+
+  /// True when a document affects inventory and therefore has a lineage.
+  static bool hasInventoryEffect(String? docType) =>
+      inventoryEffectOf(docType) != 'NONE';
 }

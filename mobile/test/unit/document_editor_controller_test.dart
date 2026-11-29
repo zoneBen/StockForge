@@ -195,6 +195,83 @@ void main() {
     },
   );
 
+  test('salesperson, handler and account flow into the payload', () async {
+    final repository = FakeDocumentsRepository(
+      createDetail: fixtureDocDetail(
+        id: '703',
+        docType: DocumentTypes.retailSale,
+        docNo: 'LS-202611-00001',
+        partner: null,
+      ),
+    );
+    final container = containerFor(repository);
+    const retailProvider = (docType: DocumentTypes.retailSale, documentId: '');
+    final provider = documentEditorControllerProvider(retailProvider);
+    final sub = container.listen(provider, (_, _) {});
+    addTearDown(sub.close);
+    final controller = container.read(provider.notifier);
+
+    controller.setWarehouse(
+      const Warehouse(id: '20', code: 'WH01', name: '主仓'),
+    );
+    controller.upsertLine(
+      const DocLineDraft(
+        productId: '11',
+        productName: '成品 A',
+        quantity: '2',
+        unitPrice: '5',
+        unitName: '件',
+      ),
+    );
+    controller.setSalesperson(const NameRef(id: '2', name: '王五'));
+    controller.setHandler(const NameRef(id: '3', name: '赵六'));
+    controller.setAccount(const NameRef(id: '9', name: '门店现金'));
+
+    final saved = await controller.saveDraft();
+    expect(saved.ok, isTrue);
+    final payload = repository.createdPayloads.single;
+    expect(payload.salespersonId, '2');
+    expect(payload.handlerId, '3');
+    expect(payload.accountId, '9');
+    expect(payload.toJson()['salesperson_id'], '2');
+    expect(payload.toJson()['account_id'], '9');
+  });
+
+  test('loads can_unapprove, blocked reason and people from detail', () async {
+    final detail = fixtureDocDetail(
+      id: '500',
+      docType: DocumentTypes.salesOrder,
+      status: DocumentStatus.approved,
+      createdByName: '张三',
+      approvedByName: '李四',
+      salesperson: const NameRef(id: '2', name: '王五'),
+      handler: const NameRef(id: '3', name: '赵六'),
+      accountId: '9',
+      accountName: '门店现金',
+      canUnapprove: false,
+      unapproveBlockedReason: 'FINANCE',
+    );
+    final repository = FakeDocumentsRepository(
+      detail: detail,
+      documentsById: <String, DocumentDetail>{'500': detail},
+    );
+    final container = containerFor(repository);
+    final provider = documentEditorControllerProvider(editProvider);
+    final sub = container.listen(provider, (_, _) {});
+    addTearDown(sub.close);
+    await waitForLoad(container, editProvider);
+
+    final state = container.read(provider);
+    expect(state.createdByName, '张三');
+    expect(state.approvedByName, '李四');
+    expect(state.salesperson?.name, '王五');
+    expect(state.handler?.name, '赵六');
+    expect(state.accountId, '9');
+    expect(state.accountName, '门店现金');
+    expect(state.canUnapprove, isFalse);
+    expect(state.unapproveBlockedReason, 'FINANCE');
+  });
+
   test('maps 409 to a conflict outcome for any document type', () async {
     final repository = FakeDocumentsRepository(
       detail: fixtureDocDetail(

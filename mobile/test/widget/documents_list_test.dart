@@ -57,6 +57,10 @@ void main() {
               sourceDocNo: 'XS-202611-00009',
               fulfillmentStatus: 'PARTIAL',
               debtAmount: '88.00',
+              createdByName: '张三',
+              approvedByName: '李四',
+              salesperson: const NameRef(id: '2', name: '王五'),
+              handler: const NameRef(id: '3', name: '赵六'),
             ),
           ],
           page: 1,
@@ -84,6 +88,8 @@ void main() {
     expect(find.text('已审核'), findsNWidgets(2));
     expect(find.text('部分履约'), findsOneWidget);
     expect(find.text('源单 XS-202611-00009'), findsOneWidget);
+    expect(find.text('制单 张三 · 审核 李四'), findsOneWidget);
+    expect(find.text('销售 王五 · 出库 赵六'), findsOneWidget);
     expect(find.text('••••'), findsOneWidget);
     expect(find.text('¥120.00'), findsOneWidget);
     expect(find.text('共 1 单 · 销售出库'), findsOneWidget);

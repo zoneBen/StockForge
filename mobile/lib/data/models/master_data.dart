@@ -346,12 +346,39 @@ class ProductRecentSale {
   }
 }
 
+/// Aggregated on-hand quantity of a product in one warehouse (all SKUs).
+class ProductStockRow {
+  const ProductStockRow({
+    required this.warehouseId,
+    required this.warehouseName,
+    required this.quantity,
+  });
+
+  final String warehouseId;
+  final String warehouseName;
+  final String quantity;
+
+  factory ProductStockRow.fromJson(Object? json) {
+    final map = asJsonMap(json) ?? const <String, dynamic>{};
+    return ProductStockRow(
+      warehouseId: asJsonString(map['warehouse_id']),
+      warehouseName: asJsonString(map['warehouse_name']),
+      quantity: asJsonString(map['quantity']),
+    );
+  }
+}
+
 /// `GET /api/v1/products/{id}/detail` payload.
 class ProductDetail {
   const ProductDetail({
     required this.product,
     this.components = const <ProductComponent>[],
     this.recentSales = const <ProductRecentSale>[],
+    this.stockByWarehouse = const <ProductStockRow>[],
+    this.stockTotal = '0',
+    this.stockUnit = '',
+    this.stockVisible = true,
+    this.stockScopeLimited = false,
     this.mediaCount = 0,
     this.attachmentCount = 0,
   });
@@ -359,6 +386,15 @@ class ProductDetail {
   final Product product;
   final List<ProductComponent> components;
   final List<ProductRecentSale> recentSales;
+  final List<ProductStockRow> stockByWarehouse;
+  final String stockTotal;
+  final String stockUnit;
+
+  /// False when the account may not see stock at all.
+  final bool stockVisible;
+
+  /// True when only part of the warehouse scope is visible.
+  final bool stockScopeLimited;
   final int mediaCount;
   final int attachmentCount;
 
@@ -372,6 +408,13 @@ class ProductDetail {
       recentSales: List<ProductRecentSale>.unmodifiable(
         asJsonList(map['recent_sales']).map(ProductRecentSale.fromJson),
       ),
+      stockByWarehouse: List<ProductStockRow>.unmodifiable(
+        asJsonList(map['stock_by_warehouse']).map(ProductStockRow.fromJson),
+      ),
+      stockTotal: asJsonString(map['stock_total'], fallback: '0'),
+      stockUnit: asJsonString(map['stock_unit']),
+      stockVisible: asJsonBool(map['stock_visible'], fallback: true),
+      stockScopeLimited: asJsonBool(map['stock_scope_limited']),
       mediaCount: asJsonInt(map['media_count']),
       attachmentCount: asJsonInt(map['attachment_count']),
     );

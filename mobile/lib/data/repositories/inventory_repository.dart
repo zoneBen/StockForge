@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
+import '../models/document_trace.dart';
 import '../models/json_utils.dart';
 import '../models/paged_result.dart';
 import '../models/stock.dart';
@@ -40,6 +41,7 @@ class InventoryRepository {
     String? to,
     String? docType,
     String? q,
+    int? direction,
     int page = 1,
     int pageSize = 20,
   }) async {
@@ -53,12 +55,27 @@ class InventoryRepository {
         if (to != null && to.isNotEmpty) 'to': to,
         if (docType != null && docType.isNotEmpty) 'doc_type': docType,
         if (q != null && q.trim().isNotEmpty) 'q': q.trim(),
+        if (direction != null && direction != 0) 'direction': direction,
         'page': page,
         'page_size': pageSize,
       },
       decode: (data) => decodeJsonList(data, LedgerEntry.fromJson),
     );
     return PageResult.fromEnvelope(envelope);
+  }
+
+  /// Returns the inventory source/consumer lineage for one document.
+  Future<DocumentTrace> getDocumentTrace(
+    String documentId, {
+    int depth = 3,
+    int maxNodes = 200,
+  }) async {
+    final envelope = await _api.get<DocumentTrace>(
+      '/api/v1/inventory/documents/${Uri.encodeComponent(documentId)}/trace',
+      query: <String, dynamic>{'depth': depth, 'max_nodes': maxNodes},
+      decode: DocumentTrace.fromJson,
+    );
+    return envelope.data;
   }
 }
 

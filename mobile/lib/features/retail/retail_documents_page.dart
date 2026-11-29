@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:stockforge_mobile/features/documents/document_people_line.dart';
 import 'package:stockforge_mobile/features/documents/document_type_ui.dart';
 import 'package:stockforge_mobile/features/documents/documents_list_controller.dart';
 
@@ -450,6 +451,29 @@ class _RetailDocumentCard extends StatelessWidget {
                           ],
                         ),
                       ],
+                      if (item.accountName.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.account_balance_wallet_outlined,
+                              size: 14,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Text(
+                                '收款账户 ${item.accountName}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                       if (item.hasSource) ...[
                         const SizedBox(height: 4),
                         Row(
@@ -468,6 +492,10 @@ class _RetailDocumentCard extends StatelessWidget {
                             ),
                           ],
                         ),
+                      ],
+                      if (DocumentPeopleLine(item: item).hasPeople) ...[
+                        const SizedBox(height: 4),
+                        DocumentPeopleLine(item: item),
                       ],
                       const SizedBox(height: 7),
                       Row(

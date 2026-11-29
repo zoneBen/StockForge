@@ -156,6 +156,12 @@ class _DocumentHeaderCard extends ConsumerWidget {
                   ),
                 ),
               ),
+            const SizedBox(height: 14),
+            _PeopleSection(
+              state: state,
+              controller: controller,
+              editable: editable,
+            ),
           ],
         ),
       ),
@@ -495,6 +501,297 @@ class _EditorFulfillmentPill extends StatelessWidget {
       child: Text(
         DocumentStatus.fulfillmentLabel(status),
         style: theme.textTheme.labelSmall?.copyWith(color: color),
+      ),
+    );
+  }
+}
+
+/// Read-only people rows plus editable salesperson / handler / account
+/// selectors for the current document.
+class _PeopleSection extends ConsumerWidget {
+  const _PeopleSection({
+    required this.state,
+    required this.controller,
+    required this.editable,
+  });
+
+  final DocumentEditorState state;
+  final DocumentEditorController controller;
+  final bool editable;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final spec = state.spec;
+    final salesperson = state.salesperson;
+    final handler = state.handler;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '单据人员',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          _PersonRow(
+            icon: Icons.person_outline,
+            label: '操作人',
+            value: _orDash(state.createdByName),
+          ),
+          _PersonRow(
+            icon: Icons.verified_outlined,
+            label: '审核人',
+            value: _orDash(state.approvedByName),
+          ),
+          _PersonRow(
+            icon: Icons.badge_outlined,
+            label: '销售人员',
+            value: salesperson?.name ?? (editable ? '默认当前用户' : '—'),
+            onTap: editable
+                ? () => _pickUser(context, ref, title: '选择销售人员', handler: false)
+                : null,
+          ),
+          _PersonRow(
+            icon: Icons.local_shipping_outlined,
+            label: '出库人员',
+            value: handler?.name ?? (editable ? '默认当前用户' : '—'),
+            onTap: editable
+                ? () => _pickUser(context, ref, title: '选择出库人员', handler: true)
+                : null,
+          ),
+          if (spec.isRetail)
+            _PersonRow(
+              icon: Icons.account_balance_wallet_outlined,
+              label: '收款账户',
+              value: state.accountName.isNotEmpty
+                  ? state.accountName
+                  : (editable ? '自动匹配收款方式' : '—'),
+              onTap: editable ? () => _pickAccount(context, ref) : null,
+            ),
+          if (state.status == DocumentStatus.approved &&
+              !state.canUnapprove &&
+              (state.unapproveBlockedReason ?? '').isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                '不可反审核：${_blockedReasonLabel(state.unapproveBlockedReason)}',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: scheme.error,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _orDash(String value) => value.trim().isEmpty ? '—' : value;
+
+  String _blockedReasonLabel(String? reason) => switch (reason) {
+    'DOWNSTREAM' => '已被下游单据/工单使用',
+    'INVENTORY' => '库存批次已被下游耗用',
+    'HISTORICAL' => '历史库存数据无法反审核',
+    'FINANCE' => '已有资金核销占用',
+    _ => '当前不可反审核',
+  };
+
+  Future<void> _pickUser(
+    BuildContext context,
+    WidgetRef ref, {
+    required String title,
+    required bool handler,
+  }) async {
+    List<UserOption> options;
+    try {
+      final page = await ref
+          .read(userDirectoryRepositoryProvider)
+          .listUserOptions(pageSize: 500);
+      options = page.items;
+    } on ApiException catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.message)));
+      return;
+    } on Exception catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('无法加载用户：$error')));
+      return;
+    }
+    if (!context.mounted) return;
+    final selected = await showModalBottomSheet<UserOption>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+              child: Text(
+                title,
+                style: Theme.of(sheetContext).textTheme.titleMedium,
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.person_outline),
+              title: const Text('默认当前用户'),
+              subtitle: const Text('使用登录账号'),
+              onTap: () => Navigator.of(
+                sheetContext,
+              ).pop(const UserOption(id: '', displayName: '默认当前用户')),
+            ),
+            for (final option in options)
+              ListTile(
+                leading: const Icon(Icons.person_outline),
+                title: Text(option.displayName),
+                onTap: () => Navigator.of(sheetContext).pop(option),
+              ),
+            if (options.isEmpty)
+              const ListTile(enabled: false, title: Text('暂无可选用户')),
+          ],
+        ),
+      ),
+    );
+    if (selected == null) return;
+    final ref2 = selected.id.isEmpty
+        ? null
+        : NameRef(id: selected.id, name: selected.displayName);
+    if (handler) {
+      controller.setHandler(ref2);
+    } else {
+      controller.setSalesperson(ref2);
+    }
+  }
+
+  Future<void> _pickAccount(BuildContext context, WidgetRef ref) async {
+    List<FinanceAccount> accounts;
+    try {
+      final page = await ref
+          .read(financeRepositoryProvider)
+          .listAccounts(pageSize: 200);
+      accounts = page.items;
+    } on ApiException catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.message)));
+      return;
+    } on Exception catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('无法加载账户：$error')));
+      return;
+    }
+    if (!context.mounted) return;
+    final selected = await showModalBottomSheet<FinanceAccount>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+              child: Text(
+                '选择收款账户',
+                style: Theme.of(sheetContext).textTheme.titleMedium,
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.auto_awesome_outlined),
+              title: const Text('自动匹配收款方式'),
+              subtitle: const Text('按支付方式匹配可用账户'),
+              onTap: () => Navigator.of(sheetContext).pop(
+                const FinanceAccount(id: '', name: '自动匹配收款方式', accountType: ''),
+              ),
+            ),
+            for (final account in accounts)
+              ListTile(
+                leading: const Icon(Icons.account_balance_wallet_outlined),
+                title: Text(account.name),
+                subtitle: Text(account.typeLabel),
+                onTap: () => Navigator.of(sheetContext).pop(account),
+              ),
+            if (accounts.isEmpty)
+              const ListTile(enabled: false, title: Text('暂无可用账户')),
+          ],
+        ),
+      ),
+    );
+    if (selected == null) return;
+    controller.setAccount(
+      selected.id.isEmpty
+          ? null
+          : NameRef(id: selected.id, name: selected.name),
+    );
+  }
+}
+
+class _PersonRow extends StatelessWidget {
+  const _PersonRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+        child: Row(
+          children: [
+            Icon(icon, size: 17, color: scheme.onSurfaceVariant),
+            const SizedBox(width: 8),
+            SizedBox(
+              width: 64,
+              child: Text(
+                label,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            Expanded(
+              child: Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            if (onTap != null)
+              Icon(Icons.expand_more, size: 18, color: scheme.onSurfaceVariant),
+          ],
+        ),
       ),
     );
   }

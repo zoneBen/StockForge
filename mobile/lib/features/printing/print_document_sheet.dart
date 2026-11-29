@@ -19,6 +19,7 @@ Future<void> showPrintDocumentSheet(
   required String docType,
   required String docId,
   String docNo = '',
+  String initialTemplateCode = '',
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -31,7 +32,12 @@ Future<void> showPrintDocumentSheet(
         top: 12,
         bottom: MediaQuery.viewInsetsOf(sheetContext).bottom + 16,
       ),
-      child: PrintDocumentSheet(docType: docType, docId: docId, docNo: docNo),
+      child: PrintDocumentSheet(
+        docType: docType,
+        docId: docId,
+        docNo: docNo,
+        initialTemplateCode: initialTemplateCode,
+      ),
     ),
   );
 }
@@ -42,11 +48,15 @@ class PrintDocumentSheet extends ConsumerStatefulWidget {
     required this.docType,
     required this.docId,
     this.docNo = '',
+    this.initialTemplateCode = '',
   });
 
   final String docType;
   final String docId;
   final String docNo;
+
+  /// Preselects the ACTIVE template with this code when the sheet opens.
+  final String initialTemplateCode;
 
   @override
   ConsumerState<PrintDocumentSheet> createState() => _PrintDocumentSheetState();
@@ -63,6 +73,7 @@ class _PrintDocumentSheetState extends ConsumerState<PrintDocumentSheet> {
   PrintJob? _job;
   bool _queueing = false;
   String? _actionError;
+  String? _presetNotice;
 
   List<ServerPrinter> _printers = const <ServerPrinter>[];
   bool _loadingPrinters = true;
@@ -187,10 +198,28 @@ class _PrintDocumentSheetState extends ConsumerState<PrintDocumentSheet> {
           .read(printingRepositoryProvider)
           .listTemplates(docType: widget.docType);
       if (!mounted) return;
+      final active = List<PrintTemplate>.unmodifiable(
+        templates.where((template) => template.isActive),
+      );
+      final requestedCode = widget.initialTemplateCode.trim().toUpperCase();
+      PrintTemplate? preset;
+      if (requestedCode.isNotEmpty) {
+        for (final template in active) {
+          if (template.code.trim().toUpperCase() == requestedCode) {
+            preset = template;
+            break;
+          }
+        }
+      }
       setState(() {
-        _templates = List<PrintTemplate>.unmodifiable(
-          templates.where((template) => template.isActive),
-        );
+        _templates = active;
+        if (preset != null) {
+          _templateId = preset.id;
+          _presetNotice = null;
+        } else if (requestedCode.isNotEmpty) {
+          _templateId = '';
+          _presetNotice = '未找到销售合同模板，已回退默认模板';
+        }
       });
       _applyPrinterDefault();
     } on ApiException catch (error) {
@@ -341,6 +370,17 @@ class _PrintDocumentSheetState extends ConsumerState<PrintDocumentSheet> {
                       _applyPrinterDefault();
                     },
             ),
+            if (_presetNotice != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  _presetNotice!,
+                  key: const ValueKey('print_preset_notice'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.tertiary,
+                  ),
+                ),
+              ),
             if (_templatesError != null)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
