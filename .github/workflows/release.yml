@@ -133,7 +133,7 @@ jobs:
             for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
               foreach ($uri in $Uris) {
                 try {
-                  Write-Host "download attempt $attempt/$Attempts: $uri"
+                  Write-Host "download attempt ${attempt}/${Attempts}: ${uri}"
                   Remove-Item $OutFile -Force -ErrorAction SilentlyContinue
                   Invoke-WebRequest -Uri $uri -OutFile $OutFile -MaximumRedirection 8 -TimeoutSec 300
                   if (Test-Path $OutFile -PathType Leaf) { return }
