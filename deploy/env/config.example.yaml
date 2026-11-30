@@ -45,10 +45,10 @@ idgen:
   node: 1
 
 app:
-  server_version: "1.13.3"
+  server_version: "1.14.0"
   min_client_versions:
-    desktop: "1.13.3"
-    mobile: "1.13.3"
+    desktop: "1.14.0"
+    mobile: "1.14.0"
 
 approval:
   # 0 表示关闭；大于 0 时，单据金额达到该值需要 approval.high_value.approve。
@@ -74,6 +74,10 @@ backup:
   retention_days: 30
   # 留空自动查找 mysqldump（PATH 或 ../mysql/bin/mysqldump.exe）。
   mysqldump_path: ""
+  # Optional mysql client for in-app restore; empty auto-detects PATH/embedded MySQL.
+  mysql_path: ""
+  # Restore upload cap in MiB (default 2048).
+  restore_max_mb: 2048
 
 print:
   # 留空时自动发现本机 Chrome/Edge。
