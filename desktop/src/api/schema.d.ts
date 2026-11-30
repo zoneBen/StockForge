@@ -1020,6 +1020,159 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notification-channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List notification channels (secrets masked) */
+        get: operations["system.notification.channels.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notification-channels/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update a notification channel */
+        put: operations["system.notification.channels.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notification-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List recorded notification events */
+        get: operations["system.notification.events.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notification-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the event catalog merged with tenant rules */
+        get: operations["system.notification.rules.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notification-rules/{eventKey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update one event rule */
+        put: operations["system.notification.rules.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the current user's notifications */
+        get: operations["system.notification.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark all notifications read for the current user */
+        post: operations["system.notification.read_all"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/unread-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Count the current user's unread notifications */
+        get: operations["system.notification.unread_count"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark one notification read */
+        post: operations["system.notification.read"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/partner-prices": {
         parameters: {
             query?: never;
@@ -1741,6 +1894,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/backups/latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Return the newest DB and files archive for client auto-pull */
+        get: operations["system.backup.latest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/backups/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get DB and files backup policies */
+        get: operations["system.backup.policies.get"];
+        /** Update DB and files backup schedules and retention */
+        put: operations["system.backup.policies.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/backups/restore-upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore an uploaded backup zip (DB and/or files) */
+        post: operations["system.backup.restore.upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/backups/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start DB and/or files backups in the background */
+        post: operations["system.backup.run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/backups/run-now": {
         parameters: {
             query?: never;
@@ -1750,8 +1972,42 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create a backup archive immediately */
-        post: operations["system.backup.run"];
+        /** Create DB and/or files archives immediately */
+        post: operations["system.backup.run.now"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/backups/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List recent backup and restore runs */
+        get: operations["system.backup.runs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/backups/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Report maintenance mode and active backup/restore state */
+        get: operations["system.backup.status"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1769,6 +2025,23 @@ export interface paths {
         get: operations["system.backup.download"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/backups/{name}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore an existing server archive (DB and/or files) */
+        post: operations["system.backup.restore"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2087,6 +2360,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ws-ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Issue a short-lived WebSocket ticket */
+        post: operations["system.notification.ws_ticket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2187,6 +2477,21 @@ export interface components {
             bill_paid: string;
             bill_total: string;
             id: string;
+        };
+        ArchiveDTO: {
+            created_at: string;
+            /** Format: int64 */
+            database_bytes: number;
+            /** Format: int64 */
+            file_count: number;
+            fingerprint?: string;
+            id?: string;
+            kind: string;
+            last_verified_at?: string;
+            name: string;
+            /** Format: int64 */
+            size_bytes: number;
+            status?: string;
         };
         AttachmentDTO: {
             created_at: string;
@@ -2314,6 +2619,8 @@ export interface components {
         BackupInfo: {
             /** @description RFC3339 UTC timestamp parsed from the file name */
             created_at: string;
+            /** @description DB, FILES or BOTH */
+            kind?: string;
             /** @description Archive file name */
             name: string;
             /**
@@ -2497,6 +2804,26 @@ export interface components {
             parent_id: string | null;
             /** Format: int64 */
             sort_no: number;
+        };
+        ChannelDTO: {
+            code: string;
+            config: {
+                [key: string]: unknown;
+            };
+            configured: boolean;
+            created_at: string;
+            enabled: boolean;
+            name: string;
+            type: string;
+            updated_at: string;
+        };
+        ChannelUpdateRequestBody: {
+            /** @description Provider settings; secret values returned as ****** must be echoed back to keep them */
+            config?: {
+                [key: string]: unknown;
+            };
+            enabled: boolean;
+            name?: string;
         };
         Column: {
             align?: string;
@@ -2919,10 +3246,6 @@ export interface components {
             data: components["schemas"]["BOMExplosionDTO"];
             meta: components["schemas"]["Meta"];
         };
-        EnvelopeBackupInfo: {
-            data: components["schemas"]["BackupInfo"];
-            meta: components["schemas"]["Meta"];
-        };
         EnvelopeBatchRenderDTO: {
             data: components["schemas"]["BatchRenderDTO"];
             meta: components["schemas"]["Meta"];
@@ -2937,6 +3260,10 @@ export interface components {
         };
         EnvelopeCategoryDTO: {
             data: components["schemas"]["CategoryDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeChannelDTO: {
+            data: components["schemas"]["ChannelDTO"];
             meta: components["schemas"]["Meta"];
         };
         EnvelopeCompanyAssetDTO: {
@@ -2999,6 +3326,10 @@ export interface components {
             data: components["schemas"]["JobDTO"];
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeLatestArchives: {
+            data: components["schemas"]["LatestArchives"];
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeLedgerChainDTO: {
             data: components["schemas"]["LedgerChainDTO"];
             meta: components["schemas"]["Meta"];
@@ -3027,12 +3358,20 @@ export interface components {
             data: components["schemas"]["CategoryDTO"][] | null;
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeListChannelDTO: {
+            data: components["schemas"]["ChannelDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeListCompanyAssetDTO: {
             data: components["schemas"]["CompanyAssetDTO"][] | null;
             meta: components["schemas"]["Meta"];
         };
         EnvelopeListDocumentType: {
             data: components["schemas"]["DocumentType"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeListEventDTO: {
+            data: components["schemas"]["EventDTO"][] | null;
             meta: components["schemas"]["Meta"];
         };
         EnvelopeListJobDTO: {
@@ -3047,12 +3386,20 @@ export interface components {
             data: components["schemas"]["MediaDTO"][] | null;
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeListNotificationDTO: {
+            data: components["schemas"]["NotificationDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeListPartnerDTO: {
             data: components["schemas"]["PartnerDTO"][] | null;
             meta: components["schemas"]["Meta"];
         };
         EnvelopeListPartnerStatementSummaryDTO: {
             data: components["schemas"]["PartnerStatementSummaryDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeListPolicyDTO: {
+            data: components["schemas"]["PolicyDTO"][] | null;
             meta: components["schemas"]["Meta"];
         };
         EnvelopeListPrinterDTO: {
@@ -3101,6 +3448,10 @@ export interface components {
         };
         EnvelopeListRoleSummary: {
             data: components["schemas"]["RoleSummary"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeListRunDTO: {
+            data: components["schemas"]["RunDTO"][] | null;
             meta: components["schemas"]["Meta"];
         };
         EnvelopeListShortageRowDTO: {
@@ -3205,8 +3556,16 @@ export interface components {
             data: components["schemas"]["ProductDetailDTO"];
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeReadAllDTO: {
+            data: components["schemas"]["ReadAllDTO"];
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeRenderDTO: {
             data: components["schemas"]["RenderDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeRestoreResult: {
+            data: components["schemas"]["RestoreResult"];
             meta: components["schemas"]["Meta"];
         };
         EnvelopeRetailDailyCloseDTO: {
@@ -3215,6 +3574,26 @@ export interface components {
         };
         EnvelopeRoleDetail: {
             data: components["schemas"]["RoleDetail"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeRuleDTO: {
+            data: components["schemas"]["RuleDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeRuleListDTO: {
+            data: components["schemas"]["RuleListDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeRunBatch: {
+            data: components["schemas"]["RunBatch"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeRunNowResult: {
+            data: components["schemas"]["RunNowResult"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeStatus: {
+            data: components["schemas"]["Status"];
             meta: components["schemas"]["Meta"];
         };
         EnvelopeSummaryDTO: {
@@ -3227,6 +3606,10 @@ export interface components {
         };
         EnvelopeTermsDTO: {
             data: components["schemas"]["TermsDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeTicketDTO: {
+            data: components["schemas"]["TicketDTO"];
             meta: components["schemas"]["Meta"];
         };
         EnvelopeTodosDTO: {
@@ -3243,6 +3626,10 @@ export interface components {
         };
         EnvelopeUnitDTO: {
             data: components["schemas"]["UnitDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeUnreadCountDTO: {
+            data: components["schemas"]["UnreadCountDTO"];
             meta: components["schemas"]["Meta"];
         };
         EnvelopeUserAdmin: {
@@ -3270,6 +3657,22 @@ export interface components {
         ErrorDetail: {
             field?: string;
             message: string;
+        };
+        EventDTO: {
+            action: string;
+            actor_id?: string;
+            actor_name?: string;
+            created_at: string;
+            entity_id?: string;
+            entity_type: string;
+            event_key: string;
+            id: string;
+            payload?: {
+                [key: string]: unknown;
+            };
+            processed_at?: string;
+            source_audit_id?: string;
+            summary?: string;
         };
         FieldDef: {
             computed?: string;
@@ -3372,6 +3775,10 @@ export interface components {
             started_at?: string;
             status: string;
             template_id: string | null;
+        };
+        LatestArchives: {
+            db: components["schemas"]["ArchiveDTO"];
+            files: components["schemas"]["ArchiveDTO"];
         };
         LedgerChainAccountDTO: {
             account_type: string;
@@ -3574,6 +3981,19 @@ export interface components {
             /** Format: int64 */
             total?: number;
             trace_id?: string;
+        };
+        NotificationDTO: {
+            body: string;
+            created_at: string;
+            delivered_at?: string;
+            event_id?: string;
+            id: string;
+            kind: string;
+            link?: string;
+            read_at?: string;
+            severity: string;
+            title: string;
+            unread: boolean;
         };
         OptionDef: {
             label: string;
@@ -3811,6 +4231,45 @@ export interface components {
             id: string;
             name: string;
         };
+        PoliciesInputBody: {
+            db?: components["schemas"]["PolicyBody"];
+            files?: components["schemas"]["PolicyBody"];
+        };
+        PolicyBody: {
+            /** @description Local server time HH:MM */
+            at_time?: string;
+            enabled?: boolean;
+            /** Format: int64 */
+            interval_hours?: number;
+            /** Format: int64 */
+            retention_days?: number;
+            /** @description HOURLY, DAILY or WEEKLY */
+            schedule?: string;
+            /**
+             * Format: int64
+             * @description 0=Sunday .. 6=Saturday
+             */
+            weekday?: number;
+        };
+        PolicyDTO: {
+            /** @description Local server time HH:MM */
+            at_time: string;
+            enabled: boolean;
+            /** Format: int64 */
+            interval_hours: number;
+            /** @description DB or FILES */
+            kind: string;
+            /** Format: int64 */
+            retention_days: number;
+            /** @description HOURLY, DAILY or WEEKLY */
+            schedule: string;
+            updated_at?: string;
+            /**
+             * Format: int64
+             * @description 0=Sunday .. 6=Saturday
+             */
+            weekday: number;
+        };
         PreviewDTO: {
             content_type: string;
             file_name: string;
@@ -3969,6 +4428,14 @@ export interface components {
             doc_count: number;
             return_amount: string;
         };
+        ReadAllDTO: {
+            /** Format: int64 */
+            updated: number;
+        };
+        Recipients: {
+            all?: boolean;
+            user_ids?: string[] | null;
+        };
         RefreshRequestBody: {
             device_id?: string;
             device_name?: string;
@@ -4029,6 +4496,18 @@ export interface components {
         };
         ResetRequest: {
             password: string;
+        };
+        RestoreInputBody: {
+            /** @description Must be RESTORE */
+            confirm: string;
+        };
+        RestoreResult: {
+            archive_name: string;
+            message?: string;
+            restart_required: boolean;
+            /** @description DB and/or FILES */
+            restored: string[] | null;
+            safety_archives?: string[] | null;
         };
         RetailDailyCloseDTO: {
             date: string;
@@ -4115,6 +4594,77 @@ export interface components {
             Description: string;
             Name: string;
         };
+        RuleDTO: {
+            action: string;
+            body_template: string;
+            broadcast_enabled: boolean;
+            channels: string[] | null;
+            defaults: components["schemas"]["RuleDefaults"];
+            description?: string;
+            entity_type: string;
+            event_key: string;
+            label: string;
+            recipients: components["schemas"]["Recipients"];
+            record_enabled: boolean;
+            severity: string;
+            title_template: string;
+            updated_at?: string;
+        };
+        RuleDefaults: {
+            body_template: string;
+            broadcast_enabled: boolean;
+            channels: string[] | null;
+            recipients: components["schemas"]["Recipients"];
+            record_enabled: boolean;
+            severity: string;
+            title_template: string;
+        };
+        RuleListDTO: {
+            /** Format: int64 */
+            catalog_version: number;
+            items: components["schemas"]["RuleDTO"][] | null;
+        };
+        RuleUpdateRequestBody: {
+            body_template?: string;
+            /** @description Create notifications for the resolved recipients */
+            broadcast_enabled: boolean;
+            /** @description Channel codes, e.g. ["inapp"] */
+            channels: string[] | null;
+            /** @description {all:true} or {user_ids:["1","2"]} */
+            recipients: components["schemas"]["Recipients"];
+            /** @description Record matching audit rows as events */
+            record_enabled: boolean;
+            /** @description INFO / SUCCESS / WARNING / ERROR / CRITICAL */
+            severity?: string;
+            /** @description Supports {{doc_no}}, {{partner_name}}, {{actor_name}} ... */
+            title_template?: string;
+        };
+        RunBatch: {
+            runs: components["schemas"]["RunDTO"][] | null;
+        };
+        RunBody: {
+            /** @description DB, FILES or BOTH (default BOTH) */
+            kinds?: string;
+        };
+        RunDTO: {
+            archive_name?: string;
+            error_message?: string;
+            finished_at?: string;
+            id: string;
+            kind: string;
+            message?: string;
+            skipped_reason?: string;
+            started_at: string;
+            status: string;
+            trigger: string;
+        };
+        RunNowResult: {
+            created_at: string;
+            name: string;
+            runs: components["schemas"]["RunDTO"][] | null;
+            /** Format: int64 */
+            size_bytes: number;
+        };
         SalesSummary: {
             amount: string;
             debt_amount: string;
@@ -4155,6 +4705,10 @@ export interface components {
         SignatureSlot: {
             image?: string;
             label?: string;
+        };
+        Status: {
+            maintenance: boolean;
+            running: boolean;
         };
         StockDTO: {
             avg_cost: string;
@@ -4300,6 +4854,12 @@ export interface components {
             /** Format: double */
             line_height: number;
         };
+        TicketDTO: {
+            expires_at: string;
+            /** Format: int64 */
+            expires_in: number;
+            ticket: string;
+        };
         TodoItem: {
             amount: string | null;
             code: string;
@@ -4403,6 +4963,10 @@ export interface components {
             decimals: number;
             id: string;
             name: string;
+        };
+        UnreadCountDTO: {
+            /** Format: int64 */
+            count: number;
         };
         UpdateAssetRequestBody: {
             /** @description Replacement uploaded image file id (empty keeps current) */
@@ -7009,6 +7573,300 @@ export interface operations {
             };
         };
     };
+    "system.notification.channels.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListChannelDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "system.notification.channels.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Channel code, e.g. inapp */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelUpdateRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeChannelDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "system.notification.events.list": {
+        parameters: {
+            query?: {
+                /** @description Page number (default 1) */
+                page?: string;
+                /** @description Page size (default 20, max 200) */
+                page_size?: string;
+                event_key?: string;
+                entity_type?: string;
+                action?: string;
+                actor_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListEventDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "system.notification.rules.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeRuleListDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "system.notification.rules.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Event key, e.g. biz_document.APPROVE */
+                eventKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleUpdateRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeRuleDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "system.notification.list": {
+        parameters: {
+            query?: {
+                /** @description Page number (default 1) */
+                page?: string;
+                /** @description Page size (default 20, max 200) */
+                page_size?: string;
+                /** @description Only return unread notifications */
+                unread?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListNotificationDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "system.notification.read_all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeReadAllDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "system.notification.unread_count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeUnreadCountDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "system.notification.read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Notification id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEmpty"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
     "partner-price.list": {
         parameters: {
             query?: {
@@ -9156,7 +10014,7 @@ export interface operations {
             };
         };
     };
-    "system.backup.run": {
+    "system.backup.latest": {
         parameters: {
             query?: never;
             header?: never;
@@ -9171,7 +10029,236 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EnvelopeBackupInfo"];
+                    "application/json": components["schemas"]["EnvelopeLatestArchives"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "system.backup.policies.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListPolicyDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "system.backup.policies.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PoliciesInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListPolicyDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "system.backup.restore.upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** @description Must be RESTORE */
+                    confirm: string;
+                    /**
+                     * Format: binary
+                     * @description Backup zip to restore
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeRestoreResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "system.backup.run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RunBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeRunBatch"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "system.backup.run.now": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RunBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeRunNowResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "system.backup.runs": {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListRunDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "system.backup.status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeStatus"];
                 };
             };
             /** @description Error */
@@ -9203,6 +10290,42 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "system.backup.restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Backup archive file name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeRestoreResult"];
+                };
             };
             /** @description Error */
             default: {
@@ -10011,6 +11134,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeWorkOrderDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "system.notification.ws_ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeTicketDTO"];
                 };
             };
             /** @description Error */

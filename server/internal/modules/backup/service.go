@@ -1,44 +1,60 @@
 // Package backup creates scheduled archives of the database and uploaded
-// documents. Archives are plain zip files containing database.sql, files/...,
-// and a small manifest.json, which makes a backup restorable without the
-// StockForge server itself.
+// documents. DB archives and files archives are independent: each has its own
+// policy, schedule, archive name and retention.
+//
+// Database-only archives contain database.sql and manifest.json. Files-only
+// archives contain files/... and a manifest with per-file checksums. Legacy
+// combined archives (stockforge-backup-*.zip) stay readable and restorable.
 package backup
 
 import (
-	"archive/zip"
 	"context"
-	"encoding/json"
+	"database/sql"
 	"errors"
 	"fmt"
-	"io"
-	"io/fs"
 	"log/slog"
-	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-sql-driver/mysql"
+
+	"stockforge/server/internal/core/audit"
+	"stockforge/server/internal/core/clock"
+	"stockforge/server/internal/core/idgen"
 )
 
 const (
 	backupNamePrefix = "stockforge-backup-"
 	backupNameSuffix = ".zip"
 	backupTimeLayout = "20060102-150405"
+
+	dbNamePrefix    = "stockforge-db-"
+	filesNamePrefix = "stockforge-files-"
+
+	// DefaultRestoreMaxBytes caps an uploaded restore archive (2 GiB).
+	DefaultRestoreMaxBytes int64 = 2 << 30
 )
 
 var (
-	backupNamePattern = regexp.MustCompile(`^stockforge-backup-\d{8}-\d{6}\.zip$`)
+	backupNamePattern = regexp.MustCompile(`^stockforge-(db|files|backup)-(\d{8}-\d{6})\.zip$`)
 
-	// ErrAlreadyRunning means another backup is still in progress.
+	// ErrAlreadyRunning means another backup or restore is still in progress.
 	ErrAlreadyRunning = errors.New("backup: a backup is already running")
 	// ErrInvalidName means the requested archive name is not a backup name.
 	ErrInvalidName = errors.New("backup: invalid backup name")
 	// ErrNotFound means the requested archive does not exist.
 	ErrNotFound = errors.New("backup: backup not found")
+	// ErrNotConfigured means the persistence store was not wired.
+	ErrNotConfigured = errors.New("backup: backup persistence is not configured")
+	// ErrPolicyInvalid means a policy value failed validation.
+	ErrPolicyInvalid = errors.New("backup: invalid policy")
+
+	fallbackIDs atomic.Int64
 )
 
 // Options configures a Service.
@@ -50,16 +66,34 @@ type Options struct {
 	Interval      time.Duration
 	Retention     time.Duration
 	MysqldumpPath string
+	MysqlPath     string
 	Version       string
 	Logger        *slog.Logger
 	Enabled       bool
 	// Dump overrides mysqldump; tests inject a fake.
 	Dump DumpFunc
+	// Restore overrides the mysql client; tests inject a fake.
+	Restore RestoreFunc
 	// Now overrides the clock; tests pin it for deterministic names.
 	Now func() time.Time
+	// Local is the server-local timezone used for DAILY/WEEKLY policies.
+	Local *time.Location
+	// Tick overrides the policy scheduler interval (default one minute).
+	Tick time.Duration
+	// RestoreMaxBytes caps restore uploads (default 2 GiB).
+	RestoreMaxBytes int64
+
+	// Store, when non-nil, overrides DB. Tests inject a fake store.
+	Store Store
+	// DB enables the policy scheduler and archive/run persistence.
+	DB *sql.DB
+	// IDs supplies snowflake ids for archive and run rows.
+	IDs *idgen.Generator
+	// Audit receives run success/failure and restore audit entries.
+	Audit *audit.Writer
 }
 
-// Service creates, lists and prunes backup archives.
+// Service creates, lists, prunes and restores backup archives.
 type Service struct {
 	dir        string
 	storageDir string
@@ -70,8 +104,29 @@ type Service struct {
 	enabled    bool
 	logger     *slog.Logger
 	dump       DumpFunc
+	restore    RestoreFunc
 	now        func() time.Time
-	runMu      sync.Mutex
+	local      *time.Location
+	tick       time.Duration
+
+	store      Store
+	db         *sql.DB
+	ids        *idgen.Generator
+	audit      *audit.Writer
+	restoreMax int64
+
+	// runMu guards the legacy combined Run. It is kept for compatibility with
+	// callers that still invoke Run directly.
+	runMu sync.Mutex
+
+	lockMu    sync.Mutex
+	kindLocks map[Kind]*sync.Mutex
+
+	ctxMu  sync.RWMutex
+	runCtx context.Context
+
+	restarterMu sync.RWMutex
+	restarter   func()
 }
 
 // New validates options and builds the service. Directories are created
@@ -111,6 +166,18 @@ func New(opts Options) (*Service, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
+	local := opts.Local
+	if local == nil {
+		local = time.Local
+	}
+	tick := opts.Tick
+	if tick <= 0 {
+		tick = time.Minute
+	}
+	restoreMax := opts.RestoreMaxBytes
+	if restoreMax <= 0 {
+		restoreMax = DefaultRestoreMaxBytes
+	}
 
 	dbName := strings.TrimSpace(opts.DatabaseName)
 	if dbName == "" && strings.TrimSpace(opts.DSN) != "" {
@@ -123,6 +190,19 @@ func New(opts Options) (*Service, error) {
 	if dump == nil {
 		dump = NewMySQLDumper(opts.DSN, opts.MysqldumpPath).Dump
 	}
+	restore := opts.Restore
+	if restore == nil {
+		restore = NewMySQLRestorer(opts.DSN, opts.MysqlPath).Restore
+	}
+
+	store := opts.Store
+	if store == nil {
+		store = NewSQLStore(opts.DB)
+	}
+	auditWriter := opts.Audit
+	if auditWriter == nil && opts.IDs != nil {
+		auditWriter = audit.New(opts.IDs, clock.Func(func() time.Time { return now() }))
+	}
 
 	return &Service{
 		dir:        absDir,
@@ -134,7 +214,19 @@ func New(opts Options) (*Service, error) {
 		enabled:    opts.Enabled,
 		logger:     logger,
 		dump:       dump,
+		restore:    restore,
 		now:        now,
+		local:      local,
+		tick:       tick,
+		store:      store,
+		db:         opts.DB,
+		ids:        opts.IDs,
+		audit:      auditWriter,
+		restoreMax: restoreMax,
+		kindLocks: map[Kind]*sync.Mutex{
+			KindDB:    {},
+			KindFiles: {},
+		},
 	}, nil
 }
 
@@ -146,13 +238,59 @@ func (s *Service) LogError(err error) {
 	}
 }
 
-// Start runs one backup immediately when enabled, then repeats every interval
-// until ctx is cancelled. Calls never overlap.
+// MaxRestoreBytes reports the upload cap for restore-upload.
+func (s *Service) MaxRestoreBytes() int64 { return s.restoreMax }
+
+// SetRestarter installs the process restart hook invoked after a successful
+// restore. Wiring lives in main.go; the backup module never restarts itself.
+func (s *Service) SetRestarter(fn func()) {
+	s.restarterMu.Lock()
+	s.restarter = fn
+	s.restarterMu.Unlock()
+}
+
+// BackgroundContext returns the service lifetime context so HTTP-triggered
+// runs survive a client disconnect. Falls back to context.Background when the
+// service was not started (tests, manual embedding).
+func (s *Service) BackgroundContext() context.Context {
+	s.ctxMu.RLock()
+	ctx := s.runCtx
+	s.ctxMu.RUnlock()
+	if ctx == nil {
+		return context.Background()
+	}
+	return ctx
+}
+
+func (s *Service) setRunContext(ctx context.Context) {
+	s.ctxMu.Lock()
+	s.runCtx = ctx
+	s.ctxMu.Unlock()
+}
+
+// Start enables the scheduler. With a store it uses the 1-minute policy
+// ticker; without one it keeps the legacy fixed-interval loop so embedding
+// tests and pre-migration deployments still work.
 func (s *Service) Start(ctx context.Context) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	s.setRunContext(ctx)
+	// Seed defaults even when scheduling is disabled so the settings page and
+	// manual runs see policies from the first request.
+	if s.store != nil {
+		if err := s.seedPolicies(ctx); err != nil {
+			s.logger.Warn("seed backup policies failed", "error", err)
+		}
+	}
 	if !s.enabled {
 		return
 	}
-	go s.runLoop(ctx)
+	if s.store == nil {
+		go s.runLoop(ctx)
+		return
+	}
+	go s.policyLoop(ctx)
 }
 
 func (s *Service) runLoop(ctx context.Context) {
@@ -188,321 +326,409 @@ func (s *Service) runScheduled(ctx context.Context) {
 		"name", info.Name, "size_bytes", info.SizeBytes)
 }
 
-// Run creates one archive. A failed dump or file copy removes the temp file,
-// so a partial archive is never visible under the final name.
-func (s *Service) Run(ctx context.Context) (*BackupInfo, error) {
-	if !s.runMu.TryLock() {
-		return nil, ErrAlreadyRunning
-	}
-	defer s.runMu.Unlock()
+// --- policy scheduler -------------------------------------------------------
 
-	if err := os.MkdirAll(s.dir, 0o755); err != nil {
-		return nil, fmt.Errorf("create backup dir: %w", err)
-	}
+func (s *Service) policyLoop(ctx context.Context) {
+	s.evaluatePolicies(ctx)
 
-	now := s.now().UTC()
-	name := backupNamePrefix + now.Format(backupTimeLayout) + backupNameSuffix
-	finalPath := filepath.Join(s.dir, name)
-	if _, err := os.Stat(finalPath); err == nil {
-		return nil, fmt.Errorf("backup: %s already exists", name)
+	ticker := time.NewTicker(s.tick)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			s.evaluatePolicies(ctx)
+		}
 	}
-
-	tmp, err := os.CreateTemp(s.dir, ".backup-*.tmp")
-	if err != nil {
-		return nil, fmt.Errorf("create backup temp file: %w", err)
-	}
-	tmpPath := tmp.Name()
-	cleanup := func() {
-		_ = tmp.Close()
-		_ = os.Remove(tmpPath)
-	}
-
-	zw := zip.NewWriter(tmp)
-	dbBytes, err := s.writeDatabase(ctx, zw, now)
-	if err != nil {
-		_ = zw.Close()
-		cleanup()
-		return nil, err
-	}
-	fileCount, fileBytes, err := s.writeFiles(ctx, zw)
-	if err != nil {
-		_ = zw.Close()
-		cleanup()
-		return nil, err
-	}
-
-	manifestData := manifest{
-		CreatedAt:     now.Format(time.RFC3339),
-		Database:      s.dbName,
-		AppVersion:    s.version,
-		FileCount:     fileCount,
-		FileBytes:     fileBytes,
-		DatabaseBytes: dbBytes,
-	}
-	if err := writeManifest(zw, manifestData); err != nil {
-		_ = zw.Close()
-		cleanup()
-		return nil, err
-	}
-	if err := zw.Close(); err != nil {
-		cleanup()
-		return nil, fmt.Errorf("finalize backup zip: %w", err)
-	}
-	if err := tmp.Sync(); err != nil {
-		cleanup()
-		return nil, fmt.Errorf("sync backup zip: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		_ = os.Remove(tmpPath)
-		return nil, fmt.Errorf("close backup zip: %w", err)
-	}
-	if err := os.Rename(tmpPath, finalPath); err != nil {
-		_ = os.Remove(tmpPath)
-		return nil, fmt.Errorf("commit backup zip: %w", err)
-	}
-	_ = os.Chmod(finalPath, 0o644)
-
-	s.prune(now)
-
-	stat, err := os.Stat(finalPath)
-	if err != nil {
-		return nil, fmt.Errorf("stat backup zip: %w", err)
-	}
-	return &BackupInfo{
-		Name:      name,
-		SizeBytes: stat.Size(),
-		CreatedAt: now.Format(time.RFC3339),
-	}, nil
 }
 
-func (s *Service) writeDatabase(ctx context.Context, zw *zip.Writer, now time.Time) (int64, error) {
-	header := &zip.FileHeader{Name: "database.sql", Method: zip.Deflate, Modified: now}
-	w, err := zw.CreateHeader(header)
-	if err != nil {
-		return 0, fmt.Errorf("create database.sql entry: %w", err)
+// DefaultPolicies derives the initial policies from config.
+func (s *Service) DefaultPolicies() []Policy {
+	intervalHours := int(s.interval / time.Hour)
+	if intervalHours < 1 {
+		intervalHours = 24
 	}
-	counter := &countingWriter{w: w}
-	if err := s.dump(ctx, counter); err != nil {
-		return counter.n, err
+	retentionDays := int(s.retention / (24 * time.Hour))
+	if retentionDays < 1 {
+		retentionDays = 30
 	}
-	return counter.n, nil
+	return []Policy{
+		{Kind: KindDB, Enabled: s.enabled, Schedule: ScheduleDaily, IntervalHours: intervalHours, AtTime: DefaultAtTime, Weekday: 1, RetentionDays: retentionDays},
+		{Kind: KindFiles, Enabled: s.enabled, Schedule: ScheduleDaily, IntervalHours: intervalHours, AtTime: DefaultAtTime, Weekday: 1, RetentionDays: retentionDays},
+	}
 }
 
-func (s *Service) writeFiles(ctx context.Context, zw *zip.Writer) (int, int64, error) {
-	if s.storageDir == "" {
-		return 0, 0, nil
-	}
-	info, err := os.Stat(s.storageDir)
-	if errors.Is(err, os.ErrNotExist) {
-		return 0, 0, nil
-	}
-	if err != nil {
-		return 0, 0, fmt.Errorf("stat storage dir: %w", err)
-	}
-	if !info.IsDir() {
-		return 0, 0, fmt.Errorf("storage dir %s is not a directory", s.storageDir)
-	}
-
-	count := 0
-	var total int64
-	err = filepath.WalkDir(s.storageDir, func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return ctxErr
-		}
-		if d.IsDir() {
-			// Never archive the backup directory itself (it may be nested under
-			// the storage root), and never follow into a nested backup output.
-			if samePath(path, s.dir) {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !d.Type().IsRegular() {
-			return nil
-		}
-		rel, err := filepath.Rel(s.storageDir, path)
-		if err != nil {
-			return err
-		}
-		if rel == "." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
-			return nil
-		}
-		n, err := appendFile(zw, path, "files/"+filepath.ToSlash(rel))
-		if err != nil {
-			return err
-		}
-		count++
-		total += n
+func (s *Service) seedPolicies(ctx context.Context) error {
+	if s.store == nil {
 		return nil
-	})
-	if err != nil {
-		return count, total, fmt.Errorf("archive storage files: %w", err)
 	}
-	return count, total, nil
+	return s.store.SeedPolicies(ctx, s.DefaultPolicies())
 }
 
-func appendFile(zw *zip.Writer, path, name string) (int64, error) {
-	file, err := os.Open(path)
+func (s *Service) evaluatePolicies(ctx context.Context) {
+	if s.store == nil || ctx.Err() != nil {
+		return
+	}
+	tenants, err := s.store.TenantIDs(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("open %s: %w", name, err)
+		s.logger.Warn("backup scheduler: list tenants failed", "error", err)
+		return
 	}
-	defer func() { _ = file.Close() }()
-
-	info, err := file.Stat()
-	if err != nil {
-		return 0, fmt.Errorf("stat %s: %w", name, err)
-	}
-	header, err := zip.FileInfoHeader(info)
-	if err != nil {
-		return 0, fmt.Errorf("zip header %s: %w", name, err)
-	}
-	header.Name = name
-	header.Method = zip.Deflate
-
-	w, err := zw.CreateHeader(header)
-	if err != nil {
-		return 0, fmt.Errorf("create %s entry: %w", name, err)
-	}
-	n, err := io.Copy(w, file)
-	if err != nil {
-		return n, fmt.Errorf("write %s entry: %w", name, err)
-	}
-	return n, nil
-}
-
-func writeManifest(zw *zip.Writer, m manifest) error {
-	data, err := json.MarshalIndent(m, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshal backup manifest: %w", err)
-	}
-	w, err := zw.Create("manifest.json")
-	if err != nil {
-		return fmt.Errorf("create manifest entry: %w", err)
-	}
-	if _, err := w.Write(data); err != nil {
-		return fmt.Errorf("write manifest entry: %w", err)
-	}
-	return nil
-}
-
-// List returns archives newest first and ignores unrelated files.
-func (s *Service) List() ([]BackupInfo, error) {
-	entries, err := os.ReadDir(s.dir)
-	if errors.Is(err, os.ErrNotExist) {
-		return []BackupInfo{}, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("read backup dir: %w", err)
-	}
-
-	out := make([]BackupInfo, 0, len(entries))
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		created, ok := parseBackupTime(entry.Name())
-		if !ok {
-			continue
-		}
-		info, err := entry.Info()
+	now := s.now()
+	for _, tenantID := range tenants {
+		policies, err := s.store.ListPolicies(ctx, tenantID)
 		if err != nil {
+			s.logger.Warn("backup scheduler: list policies failed", "tenant", tenantID, "error", err)
 			continue
 		}
-		out = append(out, BackupInfo{
-			Name:      entry.Name(),
-			SizeBytes: info.Size(),
-			CreatedAt: created.Format(time.RFC3339),
-		})
+		for _, p := range policies {
+			if !p.Enabled || (p.Kind != KindDB && p.Kind != KindFiles) {
+				continue
+			}
+			last, err := s.store.LastRun(ctx, tenantID, p.Kind)
+			if err != nil {
+				s.logger.Warn("backup scheduler: last run failed", "tenant", tenantID, "kind", p.Kind, "error", err)
+				continue
+			}
+			var lastAt *time.Time
+			if last != nil {
+				lastAt = &last.StartedAt
+			}
+			if !PolicyDueAt(p, lastAt, now, s.local) {
+				continue
+			}
+			if _, err := s.startRun(ctx, tenantID, p.Kind, TriggerSchedule,
+				audit.Actor{TenantID: tenantID}, true); err != nil {
+				if !errors.Is(err, ErrAlreadyRunning) {
+					s.logger.Warn("backup scheduler: start failed",
+						"tenant", tenantID, "kind", p.Kind, "error", err)
+				}
+				continue
+			}
+			s.logger.Info("scheduled backup started", "tenant", tenantID, "kind", p.Kind)
+		}
 	}
-	sort.Slice(out, func(i, j int) bool {
-		return out[i].CreatedAt > out[j].CreatedAt
-	})
+}
+
+// --- run engine -------------------------------------------------------------
+
+// Run creates one legacy combined archive. It is retained for compatibility
+// with pre-upgrade callers and the no-store fallback scheduler.
+func (s *Service) StartRunAsync(tenantID int64, kinds Kind, trigger Trigger, actor audit.Actor) ([]RunDTO, error) {
+	if tenantID <= 0 {
+		return nil, errors.New("backup: tenant is required")
+	}
+	if !trigger.valid() {
+		return nil, fmt.Errorf("backup: invalid trigger %q", trigger)
+	}
+	planned, err := expandKinds(kinds)
+	if err != nil {
+		return nil, err
+	}
+	release, err := s.tryLockKinds(planned)
+	if err != nil {
+		return nil, err
+	}
+	runs := make([]*Run, 0, len(planned))
+	now := s.now().UTC()
+	for _, kind := range planned {
+		run := &Run{
+			ID:        s.nextID(),
+			TenantID:  tenantID,
+			Kind:      kind,
+			Trigger:   trigger,
+			Status:    RunRunning,
+			StartedAt: now,
+		}
+		if s.store != nil {
+			if err := s.store.InsertRun(context.Background(), run); err != nil {
+				for _, started := range runs {
+					s.finishRun(started, RunFailed, "", "", err.Error(), "")
+				}
+				release()
+				return nil, err
+			}
+		}
+		runs = append(runs, run)
+	}
+	go func() {
+		defer release()
+		for _, run := range runs {
+			_ = s.executeRun(s.BackgroundContext(), run, actor)
+		}
+	}()
+	out := make([]RunDTO, 0, len(runs))
+	for _, run := range runs {
+		out = append(out, runDTO(*run))
+	}
 	return out, nil
 }
 
-// Open resolves a backup file name to an absolute path, rejecting traversal
-// and any name that is not a generated archive name.
-func (s *Service) Open(name string) (string, error) {
-	raw := strings.TrimSpace(name)
-	if raw == "" || filepath.Base(raw) != raw || !backupNamePattern.MatchString(raw) {
-		return "", ErrInvalidName
-	}
-	path := filepath.Join(s.dir, raw)
-	rel, err := filepath.Rel(s.dir, path)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
-		return "", ErrInvalidName
-	}
-	info, err := os.Stat(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return "", ErrNotFound
-	}
+// RunNow executes DB and/or FILES runs synchronously for the legacy run-now
+// endpoint. It still uses a detached context; callers pass BackgroundContext.
+func (s *Service) RunNow(ctx context.Context, tenantID int64, kinds Kind, trigger Trigger, actor audit.Actor) ([]RunDTO, error) {
+	planned, err := expandKinds(kinds)
 	if err != nil {
-		return "", fmt.Errorf("stat backup: %w", err)
+		return nil, err
 	}
-	if !info.Mode().IsRegular() {
-		return "", ErrNotFound
+	release, err := s.tryLockKinds(planned)
+	if err != nil {
+		return nil, err
 	}
-	return path, nil
+	defer release()
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	var out []RunDTO
+	var firstErr error
+	now := s.now().UTC()
+	for _, kind := range planned {
+		run := &Run{
+			ID:        s.nextID(),
+			TenantID:  tenantID,
+			Kind:      kind,
+			Trigger:   trigger,
+			Status:    RunRunning,
+			StartedAt: now,
+		}
+		if s.store != nil {
+			if err := s.store.InsertRun(ctx, run); err != nil {
+				if firstErr == nil {
+					firstErr = err
+				}
+				continue
+			}
+		}
+		if err := s.executeRun(ctx, run, actor); err != nil && firstErr == nil {
+			firstErr = err
+		}
+		out = append(out, runDTO(*run))
+	}
+	return out, firstErr
 }
 
-// prune deletes matching archives older than the retention window. Files that
-// do not match the generated name pattern are never touched.
-func (s *Service) prune(now time.Time) {
-	if s.retention <= 0 {
+func (s *Service) startRun(ctx context.Context, tenantID int64, kind Kind, trigger Trigger, actor audit.Actor, async bool) (*Run, error) {
+	if kind != KindDB && kind != KindFiles {
+		return nil, fmt.Errorf("backup: kind must be DB or FILES")
+	}
+	release, err := s.tryLockKinds([]Kind{kind})
+	if err != nil {
+		return nil, err
+	}
+	run := &Run{
+		ID:        s.nextID(),
+		TenantID:  tenantID,
+		Kind:      kind,
+		Trigger:   trigger,
+		Status:    RunRunning,
+		StartedAt: s.now().UTC(),
+	}
+	if s.store != nil {
+		if err := s.store.InsertRun(ctx, run); err != nil {
+			release()
+			return nil, err
+		}
+	}
+	if async {
+		go func() {
+			defer release()
+			_ = s.executeRun(ctx, run, actor)
+		}()
+		return run, nil
+	}
+	err = s.executeRun(ctx, run, actor)
+	release()
+	return run, err
+}
+
+// executeRun assumes the process-level kind lock is held. It takes the DB-level
+// named lock, performs the dump, records the run and prunes old archives.
+func (s *Service) executeRun(ctx context.Context, run *Run, actor audit.Actor) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if s.store != nil {
+		key := lockName(run.TenantID, run.Kind)
+		release, acquired, err := s.store.AcquireLock(ctx, key)
+		if err != nil {
+			s.finishRun(run, RunFailed, "", "", err.Error(), "")
+			return err
+		}
+		if !acquired {
+			s.finishRun(run, RunSkipped, "", "", "", "上一次备份仍在进行中")
+			return nil
+		}
+		defer release()
+	}
+	if err := ctx.Err(); err != nil {
+		s.finishRun(run, RunFailed, "", "", "备份已取消", "")
+		return err
+	}
+
+	var archive *Archive
+	var skipReason string
+	var err error
+	switch run.Kind {
+	case KindDB:
+		archive, err = s.createDBArchive(ctx, run.TenantID, run.Trigger)
+	case KindFiles:
+		archive, skipReason, err = s.createFilesArchive(ctx, run.TenantID, run.Trigger, false)
+	default:
+		err = fmt.Errorf("backup: unsupported run kind %q", run.Kind)
+	}
+	if err != nil {
+		s.finishRun(run, RunFailed, "", "", err.Error(), "")
+		s.auditRun(ctx, actor, run, false)
+		return err
+	}
+	if skipReason != "" {
+		s.finishRun(run, RunSkipped, "", "", "", skipReason)
+		s.auditRun(ctx, actor, run, true)
+		s.pruneArchives(ctx, run.TenantID, run.Kind)
+		return nil
+	}
+	name := ""
+	if archive != nil {
+		name = archive.Name
+	}
+	s.finishRun(run, RunSuccess, name, "备份完成", "", "")
+	s.auditRun(ctx, actor, run, true)
+	s.pruneArchives(ctx, run.TenantID, run.Kind)
+	return nil
+}
+
+func (s *Service) finishRun(run *Run, status RunStatus, archiveName, message, errorMessage, skippedReason string) {
+	now := s.now().UTC()
+	run.Status = status
+	run.FinishedAt = &now
+	run.ArchiveName = archiveName
+	run.Message = message
+	run.ErrorMessage = errorMessage
+	run.SkippedReason = skippedReason
+	if s.store == nil {
 		return
 	}
-	entries, err := os.ReadDir(s.dir)
-	if err != nil {
-		s.logger.Warn("backup retention scan failed", "error", err)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := s.store.FinishRun(ctx, run); err != nil {
+		s.logger.Warn("update backup run failed", "id", run.ID, "error", err)
+	}
+}
+
+func (s *Service) auditRun(ctx context.Context, actor audit.Actor, run *Run, ok bool) {
+	if s.audit == nil || s.db == nil {
 		return
 	}
-	cutoff := now.Add(-s.retention)
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		created, ok := parseBackupTime(entry.Name())
-		if !ok || !created.Before(cutoff) {
-			continue
-		}
-		if err := os.Remove(filepath.Join(s.dir, entry.Name())); err != nil {
-			s.logger.Warn("backup retention delete failed",
-				"name", entry.Name(), "error", err)
-		}
+	if actor.TenantID == 0 {
+		actor.TenantID = run.TenantID
+	}
+	entry := audit.Entry{
+		Action:     audit.ActionCreate,
+		EntityType: "sys_backup_run",
+		EntityID:   run.ID,
+		After: map[string]any{
+			"kind":           string(run.Kind),
+			"trigger":        string(run.Trigger),
+			"status":         string(run.Status),
+			"archive_name":   run.ArchiveName,
+			"skipped_reason": run.SkippedReason,
+			"error":          run.ErrorMessage,
+			"success":        ok,
+		},
+	}
+	writeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := s.audit.Write(writeCtx, s.db, actor, entry); err != nil {
+		s.logger.Warn("write backup audit failed", "run", run.ID, "error", err)
 	}
 }
 
-func parseBackupTime(name string) (time.Time, bool) {
-	match := backupNamePattern.FindStringSubmatch(name)
-	if match == nil {
-		return time.Time{}, false
+func (s *Service) auditRestore(ctx context.Context, actor audit.Actor, tenantID int64, result *RestoreResult, err error) {
+	if s.audit == nil || s.db == nil {
+		return
 	}
-	stamp := strings.TrimPrefix(match[0], backupNamePrefix)
-	stamp = strings.TrimSuffix(stamp, backupNameSuffix)
-	parsed, err := time.Parse(backupTimeLayout, stamp)
+	if actor.TenantID == 0 {
+		actor.TenantID = tenantID
+	}
+	status := "SUCCESS"
+	var message any = result
 	if err != nil {
-		return time.Time{}, false
+		status = "FAILED"
+		message = map[string]any{"archive": result.ArchiveName, "error": err.Error()}
 	}
-	return parsed.UTC(), true
-}
-
-func samePath(left, right string) bool {
-	if left == "" || right == "" {
-		return false
+	writeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if writeErr := s.audit.Write(writeCtx, s.db, actor, audit.Entry{
+		Action:     audit.ActionCreate,
+		EntityType: "sys_backup_restore",
+		EntityID:   tenantID,
+		After:      map[string]any{"status": status, "result": message},
+	}); writeErr != nil {
+		s.logger.Warn("write restore audit failed", "error", writeErr)
 	}
-	return filepath.Clean(left) == filepath.Clean(right)
 }
 
-type countingWriter struct {
-	w io.Writer
-	n int64
+func expandKinds(kinds Kind) ([]Kind, error) {
+	switch kinds {
+	case "", KindBoth:
+		return []Kind{KindDB, KindFiles}, nil
+	case KindDB:
+		return []Kind{KindDB}, nil
+	case KindFiles:
+		return []Kind{KindFiles}, nil
+	default:
+		return nil, fmt.Errorf("backup: kinds must be DB, FILES or BOTH")
+	}
 }
 
-func (c *countingWriter) Write(p []byte) (int, error) {
-	n, err := c.w.Write(p)
-	c.n += int64(n)
-	return n, err
+func (s *Service) kindLock(kind Kind) *sync.Mutex {
+	s.lockMu.Lock()
+	defer s.lockMu.Unlock()
+	mu := s.kindLocks[kind]
+	if mu == nil {
+		mu = &sync.Mutex{}
+		s.kindLocks[kind] = mu
+	}
+	return mu
+}
+
+func (s *Service) tryLockKinds(kinds []Kind) (func(), error) {
+	seen := make(map[Kind]bool, len(kinds))
+	var acquired []*sync.Mutex
+	for _, kind := range kinds {
+		if seen[kind] {
+			continue
+		}
+		seen[kind] = true
+		mu := s.kindLock(kind)
+		if !mu.TryLock() {
+			for i := len(acquired) - 1; i >= 0; i-- {
+				acquired[i].Unlock()
+			}
+			return nil, ErrAlreadyRunning
+		}
+		acquired = append(acquired, mu)
+	}
+	return func() {
+		for i := len(acquired) - 1; i >= 0; i-- {
+			acquired[i].Unlock()
+		}
+	}, nil
+}
+
+func (s *Service) nextID() int64 {
+	if s.ids != nil {
+		return s.ids.Next()
+	}
+	for {
+		id := time.Now().UnixNano() + fallbackIDs.Add(1)
+		if id > 0 {
+			return id
+		}
+	}
+}
+
+func lockName(tenantID int64, kind Kind) string {
+	return "sf_backup_" + strconv.FormatInt(tenantID, 10) + "_" + string(kind)
 }

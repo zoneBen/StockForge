@@ -91,7 +91,11 @@ func (s *Service) CreateWorkOrder(ctx context.Context, actor audit.Actor, caps *
 	if err := tx.Commit(); err != nil {
 		return nil, internal(err)
 	}
-	return s.getWorkOrder(ctx, actor.TenantID, caps, w.ID)
+	out, err := s.getWorkOrder(ctx, actor.TenantID, caps, w.ID)
+	if err == nil {
+		s.RecordAudit(ctx, actor, audit.ActionCreate, "mfg_work_order", w.ID, out)
+	}
+	return out, err
 }
 
 func (s *Service) prepareWorkOrder(ctx context.Context, actor audit.Actor, caps *authx.Capabilities, in WorkOrderInput) (*WorkOrder, error) {
@@ -575,7 +579,15 @@ func (s *Service) moveMaterials(ctx context.Context, actor audit.Actor, caps *au
 	if err := tx.Commit(); err != nil {
 		return nil, internal(err)
 	}
-	return s.getWorkOrder(ctx, actor.TenantID, caps, id)
+	out, err := s.getWorkOrder(ctx, actor.TenantID, caps, id)
+	if err == nil {
+		action := "RETURN"
+		if issue {
+			action = "ISSUE"
+		}
+		s.RecordAudit(ctx, actor, action, "mfg_work_order", id, out)
+	}
+	return out, err
 }
 
 /* ------------------------------------------------------------------ */
@@ -816,7 +828,11 @@ func (s *Service) CompleteWorkOrder(ctx context.Context, actor audit.Actor, caps
 	if err := tx.Commit(); err != nil {
 		return nil, internal(err)
 	}
-	return s.getWorkOrder(ctx, actor.TenantID, caps, id)
+	out, err := s.getWorkOrder(ctx, actor.TenantID, caps, id)
+	if err == nil {
+		s.RecordAudit(ctx, actor, "COMPLETE", "mfg_work_order", id, out)
+	}
+	return out, err
 }
 
 /* ------------------------------------------------------------------ */

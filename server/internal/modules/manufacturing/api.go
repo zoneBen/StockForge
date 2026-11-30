@@ -515,6 +515,8 @@ func registerWorkOrders(api huma.API, svc *Service) {
 		if err := svc.DeleteWorkOrder(ctx, tenantID, authx.CapabilitiesFrom(ctx), id); err != nil {
 			return nil, err
 		}
+		svc.RecordAudit(ctx, audit.Actor{TenantID: tenantID, UserID: authx.CapabilitiesFrom(ctx).UserID, TraceID: httpx.TraceFrom(ctx)},
+			"DELETE", "mfg_work_order", id, map[string]string{"id": idString(id)})
 		return httpx.NewItem(httpx.TraceFrom(ctx), map[string]string{"id": idString(id)}), nil
 	})
 
@@ -539,6 +541,8 @@ func registerWorkOrders(api huma.API, svc *Service) {
 			if err != nil {
 				return nil, err
 			}
+			actionName := strings.ToUpper(operationID[strings.LastIndex(operationID, ".")+1:])
+			svc.RecordAudit(ctx, actor, actionName, "mfg_work_order", id, out)
 			return httpx.NewItem(httpx.TraceFrom(ctx), *out), nil
 		})
 	}

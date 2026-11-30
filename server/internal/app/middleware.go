@@ -1,7 +1,9 @@
 package app
 
 import (
+	"bufio"
 	"log/slog"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -118,6 +120,16 @@ func (r *statusRecorder) Write(b []byte) (int, error) {
 	n, err := r.ResponseWriter.Write(b)
 	r.bytes += n
 	return n, err
+}
+
+// Unwrap exposes the original writer to http.ResponseController (and to
+// libraries such as github.com/coder/websocket that follow Unwrap).
+func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
+// Hijack forwards the upgrade to the real writer so the notification WebSocket
+// survives the access-log wrapper.
+func (r *statusRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	return http.NewResponseController(r.ResponseWriter).Hijack()
 }
 
 // AccessLog emits one structured line per request.

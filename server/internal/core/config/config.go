@@ -43,6 +43,10 @@ type BackupConfig struct {
 	RetentionDays int `yaml:"retention_days"`
 	// MysqldumpPath overrides auto-detection of the mysqldump binary.
 	MysqldumpPath string `yaml:"mysqldump_path"`
+	// MysqlPath overrides auto-detection of the mysql client used by restore.
+	MysqlPath string `yaml:"mysql_path"`
+	// RestoreMaxMB caps restore archive uploads (default 2048 MiB).
+	RestoreMaxMB int `yaml:"restore_max_mb"`
 }
 
 // StorageConfig controls the tenant-scoped upload directory.
@@ -367,6 +371,8 @@ func applyEnv(cfg *Config) {
 	setInt(&cfg.Backup.IntervalHours, "BACKUP_INTERVAL_HOURS")
 	setInt(&cfg.Backup.RetentionDays, "BACKUP_RETENTION_DAYS")
 	setString(&cfg.Backup.MysqldumpPath, "BACKUP_MYSQLDUMP_PATH")
+	setString(&cfg.Backup.MysqlPath, "BACKUP_MYSQL_PATH")
+	setInt(&cfg.Backup.RestoreMaxMB, "BACKUP_RESTORE_MAX_MB")
 }
 
 func env(key string) (string, bool) {

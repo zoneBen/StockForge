@@ -411,6 +411,53 @@
         ],
         "type": "object"
       },
+      "ArchiveDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "database_bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "file_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "last_verified_at": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "size_bytes",
+          "file_count",
+          "database_bytes",
+          "created_at"
+        ],
+        "type": "object"
+      },
       "AttachmentDTO": {
         "additionalProperties": false,
         "properties": {
@@ -929,6 +976,10 @@
         "properties": {
           "created_at": {
             "description": "RFC3339 UTC timestamp parsed from the file name",
+            "type": "string"
+          },
+          "kind": {
+            "description": "DB, FILES or BOTH",
             "type": "string"
           },
           "name": {
@@ -1546,6 +1597,67 @@
           "parent_id",
           "name",
           "sort_no"
+        ],
+        "type": "object"
+      },
+      "ChannelDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "config": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "type",
+          "name",
+          "enabled",
+          "configured",
+          "config",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "ChannelUpdateRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "config": {
+            "additionalProperties": {},
+            "description": "Provider settings; secret values returned as ****** must be echoed back to keep them",
+            "type": "object"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled"
         ],
         "type": "object"
       },
@@ -3165,22 +3277,6 @@
         ],
         "type": "object"
       },
-      "EnvelopeBackupInfo": {
-        "additionalProperties": false,
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/BackupInfo"
-          },
-          "meta": {
-            "$ref": "#/components/schemas/Meta"
-          }
-        },
-        "required": [
-          "data",
-          "meta"
-        ],
-        "type": "object"
-      },
       "EnvelopeBatchRenderDTO": {
         "additionalProperties": false,
         "properties": {
@@ -3234,6 +3330,22 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/CategoryDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeChannelDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ChannelDTO"
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
@@ -3485,6 +3597,22 @@
         ],
         "type": "object"
       },
+      "EnvelopeLatestArchives": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/LatestArchives"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "EnvelopeLedgerChainDTO": {
         "additionalProperties": false,
         "properties": {
@@ -3633,6 +3761,28 @@
         ],
         "type": "object"
       },
+      "EnvelopeListChannelDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "EnvelopeListCompanyAssetDTO": {
         "additionalProperties": false,
         "properties": {
@@ -3661,6 +3811,28 @@
           "data": {
             "items": {
               "$ref": "#/components/schemas/DocumentType"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeListEventDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/EventDTO"
             },
             "type": [
               "array",
@@ -3743,6 +3915,28 @@
         ],
         "type": "object"
       },
+      "EnvelopeListNotificationDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "EnvelopeListPartnerDTO": {
         "additionalProperties": false,
         "properties": {
@@ -3771,6 +3965,28 @@
           "data": {
             "items": {
               "$ref": "#/components/schemas/PartnerStatementSummaryDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeListPolicyDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/PolicyDTO"
             },
             "type": [
               "array",
@@ -4035,6 +4251,28 @@
           "data": {
             "items": {
               "$ref": "#/components/schemas/RoleSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeListRunDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/RunDTO"
             },
             "type": [
               "array",
@@ -4502,11 +4740,43 @@
         ],
         "type": "object"
       },
+      "EnvelopeReadAllDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ReadAllDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "EnvelopeRenderDTO": {
         "additionalProperties": false,
         "properties": {
           "data": {
             "$ref": "#/components/schemas/RenderDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeRestoreResult": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RestoreResult"
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
@@ -4539,6 +4809,86 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/RoleDetail"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeRuleDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RuleDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeRuleListDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RuleListDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeRunBatch": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RunBatch"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeRunNowResult": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RunNowResult"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Status"
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
@@ -4587,6 +4937,22 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/TermsDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeTicketDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TicketDTO"
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
@@ -4651,6 +5017,22 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/UnitDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeUnreadCountDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/UnreadCountDTO"
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
@@ -4766,6 +5148,56 @@
         },
         "required": [
           "message"
+        ],
+        "type": "object"
+      },
+      "EventDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actor_id": {
+            "type": "string"
+          },
+          "actor_name": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "entity_id": {
+            "type": "string"
+          },
+          "entity_type": {
+            "type": "string"
+          },
+          "event_key": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "payload": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "processed_at": {
+            "type": "string"
+          },
+          "source_audit_id": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "event_key",
+          "entity_type",
+          "action",
+          "created_at"
         ],
         "type": "object"
       },
@@ -5152,6 +5584,22 @@
           "sha256",
           "size_bytes",
           "created_at"
+        ],
+        "type": "object"
+      },
+      "LatestArchives": {
+        "additionalProperties": false,
+        "properties": {
+          "db": {
+            "$ref": "#/components/schemas/ArchiveDTO"
+          },
+          "files": {
+            "$ref": "#/components/schemas/ArchiveDTO"
+          }
+        },
+        "required": [
+          "db",
+          "files"
         ],
         "type": "object"
       },
@@ -5870,6 +6318,54 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "NotificationDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "delivered_at": {
+            "type": "string"
+          },
+          "event_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string"
+          },
+          "read_at": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "unread": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "body",
+          "severity",
+          "created_at",
+          "unread"
+        ],
         "type": "object"
       },
       "OptionDef": {
@@ -6797,6 +7293,94 @@
         ],
         "type": "object"
       },
+      "PoliciesInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "db": {
+            "$ref": "#/components/schemas/PolicyBody"
+          },
+          "files": {
+            "$ref": "#/components/schemas/PolicyBody"
+          }
+        },
+        "type": "object"
+      },
+      "PolicyBody": {
+        "additionalProperties": false,
+        "properties": {
+          "at_time": {
+            "description": "Local server time HH:MM",
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "interval_hours": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "retention_days": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "schedule": {
+            "description": "HOURLY, DAILY or WEEKLY",
+            "type": "string"
+          },
+          "weekday": {
+            "description": "0=Sunday .. 6=Saturday",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PolicyDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "at_time": {
+            "description": "Local server time HH:MM",
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "interval_hours": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "DB or FILES",
+            "type": "string"
+          },
+          "retention_days": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "schedule": {
+            "description": "HOURLY, DAILY or WEEKLY",
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "weekday": {
+            "description": "0=Sunday .. 6=Saturday",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "enabled",
+          "schedule",
+          "interval_hours",
+          "at_time",
+          "weekday",
+          "retention_days"
+        ],
+        "type": "object"
+      },
       "PreviewDTO": {
         "additionalProperties": false,
         "properties": {
@@ -7446,6 +8030,37 @@
         ],
         "type": "object"
       },
+      "ReadAllDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "updated": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "updated"
+        ],
+        "type": "object"
+      },
+      "Recipients": {
+        "additionalProperties": false,
+        "properties": {
+          "all": {
+            "type": "boolean"
+          },
+          "user_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "RefreshRequestBody": {
         "additionalProperties": false,
         "properties": {
@@ -7662,6 +8277,58 @@
         },
         "required": [
           "password"
+        ],
+        "type": "object"
+      },
+      "RestoreInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "description": "Must be RESTORE",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "RestoreResult": {
+        "additionalProperties": false,
+        "properties": {
+          "archive_name": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "restart_required": {
+            "type": "boolean"
+          },
+          "restored": {
+            "description": "DB and/or FILES",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "safety_archives": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "archive_name",
+          "restored",
+          "restart_required"
         ],
         "type": "object"
       },
@@ -8016,6 +8683,286 @@
         ],
         "type": "object"
       },
+      "RuleDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "body_template": {
+            "type": "string"
+          },
+          "broadcast_enabled": {
+            "type": "boolean"
+          },
+          "channels": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/RuleDefaults"
+          },
+          "description": {
+            "type": "string"
+          },
+          "entity_type": {
+            "type": "string"
+          },
+          "event_key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "recipients": {
+            "$ref": "#/components/schemas/Recipients"
+          },
+          "record_enabled": {
+            "type": "boolean"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "title_template": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_key",
+          "entity_type",
+          "action",
+          "label",
+          "record_enabled",
+          "broadcast_enabled",
+          "recipients",
+          "channels",
+          "title_template",
+          "body_template",
+          "severity",
+          "defaults"
+        ],
+        "type": "object"
+      },
+      "RuleDefaults": {
+        "additionalProperties": false,
+        "properties": {
+          "body_template": {
+            "type": "string"
+          },
+          "broadcast_enabled": {
+            "type": "boolean"
+          },
+          "channels": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "recipients": {
+            "$ref": "#/components/schemas/Recipients"
+          },
+          "record_enabled": {
+            "type": "boolean"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "title_template": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "record_enabled",
+          "broadcast_enabled",
+          "recipients",
+          "channels",
+          "title_template",
+          "body_template",
+          "severity"
+        ],
+        "type": "object"
+      },
+      "RuleListDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "catalog_version": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RuleDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "catalog_version",
+          "items"
+        ],
+        "type": "object"
+      },
+      "RuleUpdateRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "body_template": {
+            "type": "string"
+          },
+          "broadcast_enabled": {
+            "description": "Create notifications for the resolved recipients",
+            "type": "boolean"
+          },
+          "channels": {
+            "description": "Channel codes, e.g. [\"inapp\"]",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "recipients": {
+            "$ref": "#/components/schemas/Recipients",
+            "description": "{all:true} or {user_ids:[\"1\",\"2\"]}"
+          },
+          "record_enabled": {
+            "description": "Record matching audit rows as events",
+            "type": "boolean"
+          },
+          "severity": {
+            "description": "INFO / SUCCESS / WARNING / ERROR / CRITICAL",
+            "type": "string"
+          },
+          "title_template": {
+            "description": "Supports {{doc_no}}, {{partner_name}}, {{actor_name}} ...",
+            "type": "string"
+          }
+        },
+        "required": [
+          "record_enabled",
+          "broadcast_enabled",
+          "recipients",
+          "channels"
+        ],
+        "type": "object"
+      },
+      "RunBatch": {
+        "additionalProperties": false,
+        "properties": {
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/RunDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "runs"
+        ],
+        "type": "object"
+      },
+      "RunBody": {
+        "additionalProperties": false,
+        "properties": {
+          "kinds": {
+            "description": "DB, FILES or BOTH (default BOTH)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RunDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "archive_name": {
+            "type": "string"
+          },
+          "error_message": {
+            "type": "string"
+          },
+          "finished_at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "skipped_reason": {
+            "type": "string"
+          },
+          "started_at": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "trigger": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "trigger",
+          "status",
+          "started_at"
+        ],
+        "type": "object"
+      },
+      "RunNowResult": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/RunDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "size_bytes": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "size_bytes",
+          "created_at",
+          "runs"
+        ],
+        "type": "object"
+      },
       "SalesSummary": {
         "additionalProperties": false,
         "properties": {
@@ -8153,6 +9100,22 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "Status": {
+        "additionalProperties": false,
+        "properties": {
+          "maintenance": {
+            "type": "boolean"
+          },
+          "running": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "maintenance",
+          "running"
+        ],
         "type": "object"
       },
       "StockDTO": {
@@ -8674,6 +9637,27 @@
         ],
         "type": "object"
       },
+      "TicketDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "type": "string"
+          },
+          "expires_in": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ticket": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticket",
+          "expires_at",
+          "expires_in"
+        ],
+        "type": "object"
+      },
       "TodoItem": {
         "additionalProperties": false,
         "properties": {
@@ -9111,6 +10095,19 @@
           "id",
           "name",
           "decimals"
+        ],
+        "type": "object"
+      },
+      "UnreadCountDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
         ],
         "type": "object"
       },
@@ -13983,6 +14980,472 @@
         ]
       }
     },
+    "/api/v1/notification-channels": {
+      "get": {
+        "operationId": "system.notification.channels.list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeListChannelDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List notification channels (secrets masked)",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/v1/notification-channels/{code}": {
+      "put": {
+        "operationId": "system.notification.channels.update",
+        "parameters": [
+          {
+            "description": "Channel code, e.g. inapp",
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "description": "Channel code, e.g. inapp",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelUpdateRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeChannelDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Update a notification channel",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/v1/notification-events": {
+      "get": {
+        "operationId": "system.notification.events.list",
+        "parameters": [
+          {
+            "description": "Page number (default 1)",
+            "explode": false,
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "description": "Page number (default 1)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size (default 20, max 200)",
+            "explode": false,
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "description": "Page size (default 20, max 200)",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "event_key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "entity_type",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "action",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "actor_id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeListEventDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List recorded notification events",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/v1/notification-rules": {
+      "get": {
+        "operationId": "system.notification.rules.list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeRuleListDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List the event catalog merged with tenant rules",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/v1/notification-rules/{eventKey}": {
+      "put": {
+        "operationId": "system.notification.rules.update",
+        "parameters": [
+          {
+            "description": "Event key, e.g. biz_document.APPROVE",
+            "in": "path",
+            "name": "eventKey",
+            "required": true,
+            "schema": {
+              "description": "Event key, e.g. biz_document.APPROVE",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleUpdateRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeRuleDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Update one event rule",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/v1/notifications": {
+      "get": {
+        "operationId": "system.notification.list",
+        "parameters": [
+          {
+            "description": "Page number (default 1)",
+            "explode": false,
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "description": "Page number (default 1)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size (default 20, max 200)",
+            "explode": false,
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "description": "Page size (default 20, max 200)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only return unread notifications",
+            "explode": false,
+            "in": "query",
+            "name": "unread",
+            "schema": {
+              "description": "Only return unread notifications",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeListNotificationDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List the current user's notifications",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/v1/notifications/read-all": {
+      "post": {
+        "operationId": "system.notification.read_all",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeReadAllDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Mark all notifications read for the current user",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/v1/notifications/unread-count": {
+      "get": {
+        "operationId": "system.notification.unread_count",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeUnreadCountDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Count the current user's unread notifications",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/v1/notifications/{id}/read": {
+      "post": {
+        "operationId": "system.notification.read",
+        "parameters": [
+          {
+            "description": "Notification id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Notification id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeEmpty"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Mark one notification read",
+        "tags": [
+          "system"
+        ]
+      }
+    },
     "/api/v1/partner-prices": {
       "get": {
         "operationId": "partner-price.list",
@@ -17398,15 +18861,15 @@
         ]
       }
     },
-    "/api/v1/system/backups/run-now": {
-      "post": {
-        "operationId": "system.backup.run",
+    "/api/v1/system/backups/latest": {
+      "get": {
+        "operationId": "system.backup.latest",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EnvelopeBackupInfo"
+                  "$ref": "#/components/schemas/EnvelopeLatestArchives"
                 }
               }
             },
@@ -17428,7 +18891,333 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Create a backup archive immediately",
+        "summary": "Return the newest DB and files archive for client auto-pull",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/v1/system/backups/policies": {
+      "get": {
+        "operationId": "system.backup.policies.get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeListPolicyDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get DB and files backup policies",
+        "tags": [
+          "system"
+        ]
+      },
+      "put": {
+        "operationId": "system.backup.policies.update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PoliciesInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeListPolicyDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Update DB and files backup schedules and retention",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/v1/system/backups/restore-upload": {
+      "post": {
+        "operationId": "system.backup.restore.upload",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "encoding": {
+                "confirm": {
+                  "contentType": "text/plain"
+                },
+                "file": {
+                  "contentType": "application/octet-stream"
+                }
+              },
+              "schema": {
+                "properties": {
+                  "confirm": {
+                    "description": "Must be RESTORE",
+                    "type": "string"
+                  },
+                  "file": {
+                    "contentEncoding": "binary",
+                    "contentMediaType": "application/octet-stream",
+                    "description": "Backup zip to restore",
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file",
+                  "confirm"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeRestoreResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Restore an uploaded backup zip (DB and/or files)",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/v1/system/backups/run": {
+      "post": {
+        "operationId": "system.backup.run",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeRunBatch"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Start DB and/or files backups in the background",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/v1/system/backups/run-now": {
+      "post": {
+        "operationId": "system.backup.run.now",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeRunNowResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Create DB and/or files archives immediately",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/v1/system/backups/runs": {
+      "get": {
+        "operationId": "system.backup.runs",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "format": "int64",
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeListRunDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List recent backup and restore runs",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/v1/system/backups/status": {
+      "get": {
+        "operationId": "system.backup.status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Report maintenance mode and active backup/restore state",
         "tags": [
           "system"
         ]
@@ -17470,6 +19259,64 @@
           }
         ],
         "summary": "Download a backup archive",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/v1/system/backups/{name}/restore": {
+      "post": {
+        "operationId": "system.backup.restore",
+        "parameters": [
+          {
+            "description": "Backup archive file name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "Backup archive file name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeRestoreResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Restore an existing server archive (DB and/or files)",
         "tags": [
           "system"
         ]
@@ -18764,6 +20611,42 @@
         "summary": "manufacturing.work_orders.start",
         "tags": [
           "manufacturing"
+        ]
+      }
+    },
+    "/api/v1/ws-ticket": {
+      "post": {
+        "operationId": "system.notification.ws_ticket",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeTicketDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Issue a short-lived WebSocket ticket",
+        "tags": [
+          "system"
         ]
       }
     }

@@ -20,9 +20,16 @@ var ErrDatabaseName = errors.New("backup: database name is empty")
 // ErrMysqldumpNotFound means no usable mysqldump binary could be resolved.
 var ErrMysqldumpNotFound = errors.New("backup: mysqldump not found")
 
+// ErrMysqlNotFound means no usable mysql client binary could be resolved.
+var ErrMysqlNotFound = errors.New("backup: mysql client not found")
+
 // DumpFunc streams a SQL dump into dest. It is injected so tests never need a
 // real mysqldump binary or database.
 type DumpFunc func(ctx context.Context, dest io.Writer) error
+
+// RestoreFunc streams a SQL dump from src into the configured database. It is
+// injected so restore tests never need a real mysql client or database.
+type RestoreFunc func(ctx context.Context, src io.Reader) error
 
 // MySQLDumper shells out to the MySQL command-line client. The password is
 // passed through MYSQL_PWD and never appears in argv.
@@ -117,6 +124,121 @@ func BuildDumpArgs(cfg *mysql.Config) ([]string, error) {
 	}
 	args = append(args, "--databases", dbName)
 	return args, nil
+}
+
+// BuildRestoreArgs renders the mysql argv for a parsed DSN. The password is
+// passed via MYSQL_PWD and never appears in argv.
+func BuildRestoreArgs(cfg *mysql.Config) ([]string, error) {
+	if cfg == nil {
+		return nil, errors.New("backup: nil mysql config")
+	}
+	dbName := strings.TrimSpace(cfg.DBName)
+	if dbName == "" {
+		return nil, ErrDatabaseName
+	}
+
+	args := []string{"--default-character-set=utf8mb4"}
+	if cfg.Net == "unix" {
+		if addr := strings.TrimSpace(cfg.Addr); addr != "" {
+			args = append(args, "--socket="+addr)
+		}
+	} else {
+		host, port := splitHostPort(cfg.Addr)
+		if host != "" {
+			args = append(args, "--host="+host)
+		}
+		if port != "" {
+			args = append(args, "--port="+port)
+		}
+	}
+	if user := strings.TrimSpace(cfg.User); user != "" {
+		args = append(args, "--user="+user)
+	}
+	args = append(args, "--database="+dbName)
+	return args, nil
+}
+
+// MySQLRestorer shells out to the mysql command-line client to replay a SQL
+// dump. The password is passed through MYSQL_PWD and never appears in argv.
+type MySQLRestorer struct {
+	dsn  string
+	path string
+}
+
+// NewMySQLRestorer builds a restorer for the given DSN. An empty path enables
+// auto-detection.
+func NewMySQLRestorer(dsn, path string) *MySQLRestorer {
+	return &MySQLRestorer{dsn: dsn, path: path}
+}
+
+// Restore replays the SQL stream from src.
+func (r *MySQLRestorer) Restore(ctx context.Context, src io.Reader) error {
+	cfg, err := mysql.ParseDSN(r.dsn)
+	if err != nil {
+		return fmt.Errorf("parse database dsn: %w", err)
+	}
+	if strings.TrimSpace(cfg.DBName) == "" {
+		return ErrDatabaseName
+	}
+	binary, err := ResolveMysqlPath(r.path)
+	if err != nil {
+		return err
+	}
+	args, err := BuildRestoreArgs(cfg)
+	if err != nil {
+		return err
+	}
+
+	cmd := exec.CommandContext(ctx, binary, args...)
+	cmd.Env = withMySQLPassword(os.Environ(), cfg.Passwd)
+	cmd.Stdin = src
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		if detail := strings.TrimSpace(stderr.String()); detail != "" {
+			return fmt.Errorf("mysql restore failed: %w: %s", err, detail)
+		}
+		return fmt.Errorf("mysql restore failed: %w", err)
+	}
+	return nil
+}
+
+// ResolveMysqlPath returns the first usable mysql client binary: the explicit
+// configuration, PATH, then the Windows embedded layout next to the server.
+func ResolveMysqlPath(configured string) (string, error) {
+	if configured = strings.TrimSpace(configured); configured != "" {
+		if isRegularFile(configured) {
+			return configured, nil
+		}
+		if resolved, err := exec.LookPath(configured); err == nil {
+			return resolved, nil
+		}
+		return "", fmt.Errorf("%w: configured path %q does not exist", ErrMysqlNotFound, configured)
+	}
+
+	if resolved, err := exec.LookPath("mysql"); err == nil {
+		return resolved, nil
+	}
+
+	exe, err := os.Executable()
+	if err == nil {
+		dir := filepath.Dir(exe)
+		candidates := []string{
+			filepath.Join(dir, "mysql.exe"),
+			filepath.Join(dir, "mysql"),
+			filepath.Join(dir, "mysql", "bin", "mysql.exe"),
+			filepath.Join(dir, "..", "mysql", "bin", "mysql.exe"),
+		}
+		for _, candidate := range candidates {
+			if isRegularFile(candidate) {
+				if abs, absErr := filepath.Abs(candidate); absErr == nil {
+					return abs, nil
+				}
+				return candidate, nil
+			}
+		}
+	}
+	return "", ErrMysqlNotFound
 }
 
 // ResolveMysqldumpPath returns the first usable mysqldump binary: the explicit

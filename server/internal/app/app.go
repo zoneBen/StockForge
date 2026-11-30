@@ -19,6 +19,7 @@ import (
 	"stockforge/server/internal/core/database"
 	"stockforge/server/internal/core/httpx"
 	"stockforge/server/internal/core/logging"
+	"stockforge/server/internal/core/maintenance"
 	"stockforge/server/internal/core/policy"
 	"stockforge/server/internal/meta"
 	"stockforge/server/internal/modules/backup"
@@ -30,6 +31,7 @@ import (
 	"stockforge/server/internal/modules/inventory"
 	"stockforge/server/internal/modules/manufacturing"
 	"stockforge/server/internal/modules/masterdata"
+	"stockforge/server/internal/modules/notify"
 	"stockforge/server/internal/modules/printing"
 	"stockforge/server/internal/modules/printjobs"
 	"stockforge/server/internal/modules/purchasing"
@@ -54,6 +56,7 @@ type Options struct {
 	PrintJobs         *printjobs.Service
 	Files             *files.Service
 	Backup            *backup.Service
+	Notify            *notify.Service
 	ServerVersion     string
 	MinClientVersions map[string]string
 }
@@ -99,6 +102,12 @@ func Build(opts Options) *App {
 				if r.Method == http.MethodPost && r.URL.Path == "/api/v1/files" {
 					limit = uploadLimit
 				}
+				if r.Method == http.MethodPost && r.URL.Path == "/api/v1/system/backups/restore-upload" {
+					limit = 2<<30 + 1<<20
+					if opts.Backup != nil {
+						limit = opts.Backup.MaxRestoreBytes() + 1<<20
+					}
+				}
 				r.Body = http.MaxBytesReader(w, r.Body, limit)
 			}
 			next.ServeHTTP(w, r)
@@ -106,6 +115,7 @@ func Build(opts Options) *App {
 	})
 	router.Use(Recover(logger))
 	router.Use(Trace)
+	router.Use(maintenance.Middleware)
 	router.Use(AccessLog(logger))
 	router.Use(CORS(cfg.Server.AllowedOrigins))
 	if opts.JWT != nil && opts.CapabilityLoader != nil {
@@ -157,6 +167,8 @@ func Build(opts Options) *App {
 	printing.Register(api, opts.Printing)
 	printjobs.Register(api, opts.PrintJobs)
 	backup.Register(api, opts.Backup)
+	notify.Register(api, opts.Notify)
+	notify.MountRaw(router, opts.Notify)
 
 	a := &App{router: router, api: api, logger: logger, db: opts.DB}
 	router.Get("/healthz", a.healthz)

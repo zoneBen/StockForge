@@ -17,6 +17,7 @@ import (
 
 	"stockforge/server/internal/app"
 	"stockforge/server/internal/core/apperr"
+	"stockforge/server/internal/core/audit"
 	"stockforge/server/internal/core/authx"
 	"stockforge/server/internal/core/clock"
 	"stockforge/server/internal/core/config"
@@ -25,6 +26,7 @@ import (
 	"stockforge/server/internal/core/filestore"
 	"stockforge/server/internal/core/idgen"
 	"stockforge/server/internal/core/logging"
+	"stockforge/server/internal/core/restart"
 	"stockforge/server/internal/demo"
 	"stockforge/server/internal/meta"
 	"stockforge/server/internal/modules/backup"
@@ -36,6 +38,7 @@ import (
 	"stockforge/server/internal/modules/inventory"
 	"stockforge/server/internal/modules/manufacturing"
 	"stockforge/server/internal/modules/masterdata"
+	"stockforge/server/internal/modules/notify"
 	"stockforge/server/internal/modules/printing"
 	"stockforge/server/internal/modules/printjobs"
 	"stockforge/server/internal/modules/purchasing"
@@ -210,6 +213,7 @@ func run(args []string) error {
 		inventoryPosting,
 		clock.System{},
 	)
+	manufacturingService.SetAudit(audit.New(ids, clock.System{}))
 
 	if err := printing.Seed(rootCtx, db, ids, logger); err != nil {
 		return err
@@ -285,14 +289,36 @@ func run(args []string) error {
 		Interval:      time.Duration(cfg.Backup.IntervalHours) * time.Hour,
 		Retention:     time.Duration(cfg.Backup.RetentionDays) * 24 * time.Hour,
 		MysqldumpPath: cfg.Backup.MysqldumpPath,
-		Version:       cfg.App.ServerVersion,
-		Logger:        logger,
-		Enabled:       cfg.Backup.Enabled,
+		MysqlPath:     cfg.Backup.MysqlPath,
+		RestoreMaxBytes: func() int64 {
+			if cfg.Backup.RestoreMaxMB > 0 {
+				return int64(cfg.Backup.RestoreMaxMB) << 20
+			}
+			return 0
+		}(),
+		Version: cfg.App.ServerVersion,
+		Logger:  logger,
+		Enabled: cfg.Backup.Enabled,
+		DB:      db,
+		IDs:     ids,
 	})
 	if err != nil {
 		return fmt.Errorf("init backup service: %w", err)
 	}
+	backupService.SetRestarter(restart.Self)
 	backupService.Start(rootCtx)
+
+	notifyService := notify.New(notify.Options{
+		DB:             db,
+		IDs:            ids,
+		Now:            clock.System{},
+		Logger:         logger,
+		JWTSecret:      cfg.Auth.JWTSecret,
+		AllowedOrigins: cfg.Server.AllowedOrigins,
+		PollInterval:   2 * time.Second,
+		TicketTTL:      60 * time.Second,
+	})
+	notifyService.Start(rootCtx)
 
 	a := app.Build(app.Options{
 		Config:            cfg,
@@ -312,6 +338,7 @@ func run(args []string) error {
 		PrintJobs:         printJobService,
 		Files:             fileService,
 		Backup:            backupService,
+		Notify:            notifyService,
 		ServerVersion:     cfg.App.ServerVersion,
 		MinClientVersions: cfg.App.MinClientVersions,
 	})

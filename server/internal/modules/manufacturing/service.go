@@ -39,6 +39,7 @@ type Service struct {
 	docs    SalesOrders
 	posting *inventory.PostingService
 	now     clock.Clock
+	audit   *audit.Writer
 }
 
 // NewService builds the manufacturing service.
@@ -47,6 +48,21 @@ func NewService(store *Store, catalog Catalog, docs SalesOrders, posting *invent
 		now = clock.System{}
 	}
 	return &Service{store: store, catalog: catalog, docs: docs, posting: posting, now: now}
+}
+
+// SetAudit wires the audit writer used to publish BOM/work-order events to the
+// notification centre. Audit failures never fail the business operation.
+func (s *Service) SetAudit(writer *audit.Writer) { s.audit = writer }
+
+// RecordAudit appends one event row. Callers invoke it after a successful
+// business operation; failures are intentionally best-effort.
+func (s *Service) RecordAudit(ctx context.Context, actor audit.Actor, action, entityType string, entityID int64, after any) {
+	if s == nil || s.audit == nil {
+		return
+	}
+	_ = s.audit.Write(ctx, s.store.db, actor, audit.Entry{
+		Action: action, EntityType: entityType, EntityID: entityID, After: after,
+	})
 }
 
 /* ------------------------------------------------------------------ */
@@ -112,6 +128,7 @@ func (s *Service) CreateBOM(ctx context.Context, actor audit.Actor, in BOMInput)
 		return nil, internal(err)
 	}
 	out := toBOMDTO(*created)
+	s.RecordAudit(ctx, actor, audit.ActionCreate, "mfg_bom", bom.ID, out)
 	return &out, nil
 }
 
@@ -154,6 +171,7 @@ func (s *Service) UpdateBOM(ctx context.Context, actor audit.Actor, id int64, in
 		return nil, internal(err)
 	}
 	out := toBOMDTO(*updated)
+	s.RecordAudit(ctx, actor, audit.ActionUpdate, "mfg_bom", id, out)
 	return &out, nil
 }
 
