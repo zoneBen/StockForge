@@ -74,15 +74,25 @@ const margins = computed(() => {
 });
 
 const flowStyle = computed<Record<string, string>>(() => ({
+  marginTop: `${margins.value.top}px`,
+  marginRight: `${margins.value.right}px`,
+  marginBottom: `${margins.value.bottom}px`,
+  marginLeft: `${margins.value.left}px`,
+  minHeight: `${Math.max(0, pageHeightPx.value - margins.value.top - margins.value.bottom)}px`,
+}));
+
+const guideStyle = computed<Record<string, string>>(() => ({
   top: `${margins.value.top}px`,
   right: `${margins.value.right}px`,
-  bottom: `${margins.value.bottom}px`,
   left: `${margins.value.left}px`,
+  height: `${Math.max(0, pageHeightPx.value - margins.value.top - margins.value.bottom)}px`,
 }));
 
 const stage = ref<HTMLElement | null>(null);
 const stageWidth = ref(0);
+const paper = ref<HTMLElement | null>(null);
 let observer: ResizeObserver | null = null;
+let paperObserver: ResizeObserver | null = null;
 
 onMounted(() => {
   const host = stage.value;
@@ -98,12 +108,26 @@ onMounted(() => {
       }
     });
     observer.observe(host);
+
+    const sheet = paper.value;
+    if (sheet) {
+      contentHeight.value = sheet.scrollHeight;
+      paperObserver = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        if (entry) {
+          contentHeight.value = Math.max(entry.contentRect.height, sheet.scrollHeight);
+        }
+      });
+      paperObserver.observe(sheet);
+    }
   }
 });
 
 onBeforeUnmount(() => {
   observer?.disconnect();
   observer = null;
+  paperObserver?.disconnect();
+  paperObserver = null;
 });
 
 const fitScale = computed(() => {
@@ -117,16 +141,21 @@ const fitScale = computed(() => {
 
 const scale = computed(() => (props.zoom === 'fit' ? fitScale.value : props.zoom));
 
+const contentHeight = ref(0);
 const scaledSize = computed(() => ({
   width: `${Math.round(pageWidthPx.value * scale.value)}px`,
-  height: `${Math.round(pageHeightPx.value * scale.value)}px`,
+  height: `${Math.round(Math.max(pageHeightPx.value, contentHeight.value) * scale.value)}px`,
 }));
 
 const paperStyle = computed(() => ({
   width: `${pageWidthPx.value}px`,
-  height: `${pageHeightPx.value}px`,
+  minHeight: `${pageHeightPx.value}px`,
   transform: `scale(${scale.value})`,
 }));
+
+/** The page boundary stays at the real paper height while flow content may
+ * extend below it, so every visual element remains reachable for editing. */
+const pageBoundaryTop = computed(() => `${pageHeightPx.value}px`);
 
 const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
 
@@ -183,8 +212,11 @@ function onLayerCancel(): void {
   <div class="canvas-shell">
     <div ref="stage" class="canvas-viewport" @click.self="clearSelection">
       <div class="canvas-scaled" :style="scaledSize">
-        <div class="paper" :style="paperStyle" @click="onPaperClick">
-          <div class="margin-guide" :style="flowStyle" aria-hidden="true" />
+        <div ref="paper" class="paper" :style="paperStyle" @click="onPaperClick">
+          <div class="margin-guide" :style="guideStyle" aria-hidden="true" />
+          <div class="page-boundary" :style="{ top: pageBoundaryTop }" aria-hidden="true">
+            <span>第 1 页边界 · 下方内容仍可编辑</span>
+          </div>
 
           <div class="page-flow" :style="flowStyle" @click.self="clearSelection">
             <BlockListView
@@ -261,7 +293,7 @@ function onLayerCancel(): void {
   min-height: 0;
   flex: 1;
   align-items: flex-start;
-  justify-content: center;
+  justify-content: safe center;
   padding: 28px 24px 44px;
   overflow: auto;
 }
@@ -282,7 +314,7 @@ function onLayerCancel(): void {
     0 1px 2px rgba(15, 23, 42, 0.08),
     0 18px 38px rgba(15, 23, 42, 0.12);
   transform-origin: top left;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .margin-guide {
@@ -293,8 +325,28 @@ function onLayerCancel(): void {
 }
 
 .page-flow {
+  position: relative;
+  overflow: visible;
+}
+
+.page-boundary {
   position: absolute;
-  overflow: hidden;
+  right: 0;
+  left: 0;
+  border-top: 1px dashed rgba(43, 90, 156, 0.38);
+  pointer-events: none;
+}
+
+.page-boundary span {
+  position: absolute;
+  top: 4px;
+  right: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(43, 90, 156, 0.08);
+  color: rgba(43, 90, 156, 0.72);
+  font-size: 0.52rem;
+  white-space: nowrap;
 }
 
 .canvas-meta {
