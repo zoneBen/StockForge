@@ -9,6 +9,8 @@ import '../../core/permissions/permissions.dart';
 import '../../data/models/capabilities.dart';
 import '../../data/models/document_spec.dart';
 import '../../core/i18n/i18n.dart';
+import '../../features/notifications/notification_bell.dart';
+import '../../features/notifications/notification_realtime_controller.dart';
 
 /// Shell scaffold with permission-filtered primary navigation.
 class AppScaffold extends ConsumerWidget {
@@ -96,6 +98,9 @@ class AppScaffold extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(sessionControllerProvider);
+    // Keep the realtime notification subscription alive for the authenticated
+    // shell. Its failures are retried in the background and never block UI.
+    ref.watch(notificationRealtimeProvider);
     final items = _visibleItems(session.capabilities);
     final strings = ref.watch(stringsProvider);
     final index = _indexFor(items);
@@ -109,6 +114,7 @@ class AppScaffold extends ConsumerWidget {
         location.startsWith('/retail/') ||
         location.startsWith('/products/') ||
         location.startsWith('/todos') ||
+        location.startsWith('/notifications') ||
         _isFinanceDetail(location) ||
         _isDashboardDetail(location) ||
         _isManufacturingDetail(location);
@@ -118,6 +124,9 @@ class AppScaffold extends ConsumerWidget {
         ? '待办中心'
         : documentSpec?.label ??
               _productionDocumentTitle(location) ??
+              (location.startsWith('/notifications')
+                  ? strings('notifications.title')
+                  : null) ??
               _manufacturingTitleFor(location) ??
               _retailTitleFor(location) ??
               _dashboardTitleFor(location) ??
@@ -142,6 +151,7 @@ class AppScaffold extends ConsumerWidget {
                   } else if (location.startsWith('/retail/')) {
                     context.go('/retail');
                   } else if (location.startsWith('/todos') ||
+                      location.startsWith('/notifications') ||
                       location.startsWith('/dashboard/')) {
                     context.go('/');
                   } else if (location.startsWith('/finance/partner-')) {
@@ -170,6 +180,7 @@ class AppScaffold extends ConsumerWidget {
           ],
         ),
         actions: [
+          if (session.can(Perm.notificationView)) const NotificationBell(),
           Padding(
             padding: const EdgeInsets.only(right: 16),
             child: CircleAvatar(

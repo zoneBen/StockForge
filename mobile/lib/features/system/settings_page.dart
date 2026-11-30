@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/auth/session_controller.dart';
 import '../../core/config/app_config.dart';
@@ -9,6 +10,7 @@ import '../../core/permissions/permissions.dart';
 import '../../data/models/company_profile.dart';
 import '../../data/repositories/company_repository.dart';
 import '../../shared/widgets/lan_server_picker.dart';
+import '../notifications/notification_center_controller.dart';
 
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
@@ -22,6 +24,11 @@ class SettingsPage extends ConsumerWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final roles = capabilities?.user.roles ?? const <String>[];
+    final canViewNotifications =
+        capabilities?.can(Perm.notificationView) ?? false;
+    final notificationsConnected = ref.watch(
+      notificationCenterProvider.select((state) => state.wsConnected),
+    );
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
@@ -62,6 +69,61 @@ class SettingsPage extends ConsumerWidget {
           const SizedBox(height: 20),
           _CompanyProfileCard(
             canManage: capabilities?.can(Perm.companyManage) ?? false,
+          ),
+        ],
+        if (canViewNotifications) ...[
+          const SizedBox(height: 20),
+          _SectionLabel(strings('settings.notifications')),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  key: const ValueKey('settings_notification_center'),
+                  leading: Icon(
+                    Icons.notifications_outlined,
+                    color: scheme.primary,
+                  ),
+                  title: Text(strings('settings.notificationCenter')),
+                  subtitle: Text(strings('settings.notificationCenterHint')),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.go('/notifications'),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(
+                    Icons.shield_outlined,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                  title: Text(strings('settings.notificationRules')),
+                  subtitle: Text(strings('settings.notificationRulesHint')),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Card(
+            child: ListTile(
+              leading: Icon(
+                notificationsConnected
+                    ? Icons.wifi_tethering
+                    : Icons.wifi_tethering_off_outlined,
+                color: notificationsConnected
+                    ? scheme.primary
+                    : scheme.onSurfaceVariant,
+              ),
+              title: Text(strings('settings.notificationRealtime')),
+              subtitle: Text(strings('settings.notificationRealtimeHint')),
+              trailing: Text(
+                notificationsConnected
+                    ? strings('notifications.realtimeOn')
+                    : strings('notifications.realtimeOff'),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: notificationsConnected
+                      ? scheme.primary
+                      : scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
           ),
         ],
         const SizedBox(height: 20),

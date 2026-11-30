@@ -84,6 +84,10 @@ abstract final class Perm {
   static const String companyView = 'system.company.view';
   static const String companyManage = 'system.company.manage';
 
+  // Notification centre (docs/10 通知中心). Rules and channels are managed by
+  // the desktop admin; mobile only reads and acknowledges notifications.
+  static const String notificationView = 'system.notification.view';
+
   // M2-C printing (docs/05 打印, docs/08 §8).
   static const String printingTemplateView = 'printing.template.view';
   static const String printingTemplateEdit = 'printing.template.edit';
