@@ -42,6 +42,11 @@ const navSections: NavSection[] = [
         code: '26',
         permission: 'reporting.dashboard.view',
       },
+      {
+        labelKey: 'nav.notifications',
+        path: '/notifications',
+        code: '31',
+      },
     ],
   },
   {
@@ -255,6 +260,12 @@ const navSections: NavSection[] = [
         path: '/system/roles',
         code: '18',
         permission: 'system.role.view',
+      },
+      {
+        labelKey: 'nav.notificationSettings',
+        path: '/system/notifications',
+        code: '32',
+        permission: 'system.notification.view',
       },
       {
         labelKey: 'nav.system',

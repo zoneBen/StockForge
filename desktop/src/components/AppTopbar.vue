@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 import { useSessionStore } from '@/stores/session';
 import { formatDate, weekdayLabel } from '@/utils/date';
 import { availableLocales, locale, setLocale, t, type Locale } from '@/i18n';
+import NotificationBell from './NotificationBell.vue';
 
 interface Props {
   pageTitle: string;
@@ -90,6 +91,8 @@ onMounted(() => {
       >
         {{ capabilityLabel }}
       </span>
+
+      <NotificationBell />
 
       <details class="user-menu">
         <summary>

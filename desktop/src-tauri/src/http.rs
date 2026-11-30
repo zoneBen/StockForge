@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 use std::fmt;
+use std::io::Write as _;
+use std::path::Path;
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -281,6 +283,153 @@ async fn download_once(
     Err(error_from_response(status, payload))
 }
 
+/// Streams a binary response straight into `destination`.
+///
+/// Backup archives can be several gigabytes, so this bypasses the base64
+/// round-trip used by `download` and the shared 45-second client timeout. The
+/// destination is written through a `.part` sibling and renamed only after the
+/// whole body arrived, so a failed transfer never leaves a truncated archive.
+pub async fn download_to_path(
+    state: &ClientState,
+    path: &str,
+    access_token: Option<String>,
+    destination: &Path,
+) -> ClientResult<u64> {
+    validate_path(path)?;
+    let base_url = state.base_url()?;
+    let url = format!("{base_url}{path}");
+
+    if let Some(parent) = destination.parent() {
+        std::fs::create_dir_all(parent).map_err(io_failure)?;
+    }
+
+    let mut temp_name = destination.as_os_str().to_os_string();
+    temp_name.push(".part");
+    let temp_path = std::path::PathBuf::from(temp_name);
+    let _ = std::fs::remove_file(&temp_path);
+    let mut file = std::fs::File::create(&temp_path).map_err(io_failure)?;
+
+    let mut builder = state
+        .http
+        .get(&url)
+        // Overrides the shared 45s JSON timeout for multi-gigabyte archives.
+        .timeout(Duration::from_secs(3600))
+        .header("X-Client", "stockforge-desktop");
+    if let Some(token) = access_token.as_deref() {
+        builder = builder.bearer_auth(token);
+    }
+
+    let mut response = match builder.send().await {
+        Ok(response) => response,
+        Err(error) => {
+            let _ = std::fs::remove_file(&temp_path);
+            return Err(transport_failure(error));
+        }
+    };
+
+    let status = response.status();
+    if !status.is_success() {
+        let bytes = response.bytes().await.unwrap_or_default();
+        let payload = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(error_from_response(status, payload));
+    }
+
+    let mut written: u64 = 0;
+    loop {
+        let chunk = match response.chunk().await {
+            Ok(Some(chunk)) => chunk,
+            Ok(None) => break,
+            Err(error) => {
+                let _ = std::fs::remove_file(&temp_path);
+                let mut failure = transport_failure(error);
+                failure.retryable = true;
+                return Err(failure);
+            }
+        };
+        if let Err(error) = file.write_all(&chunk) {
+            let _ = std::fs::remove_file(&temp_path);
+            return Err(io_failure(error));
+        }
+        written = written.saturating_add(chunk.len() as u64);
+    }
+
+    if let Err(error) = file.flush() {
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(io_failure(error));
+    }
+    drop(file);
+
+    if let Err(error) = std::fs::rename(&temp_path, destination) {
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(io_failure(error));
+    }
+    Ok(written)
+}
+
+/// Uploads a restore zip as `multipart/form-data` with the `confirm` field the
+/// server requires. `data` is reference-counted so the caller can retry after a
+/// 401 without copying the archive again.
+pub async fn upload_restore(
+    state: &ClientState,
+    path: &str,
+    file_name: &str,
+    confirm: &str,
+    data: &Bytes,
+    access_token: Option<String>,
+) -> ClientResult<Value> {
+    validate_path(path)?;
+    let base_url = state.base_url()?;
+    let url = format!("{base_url}{path}");
+
+    let part = Part::stream_with_length(
+        reqwest::Body::from(Bytes::clone(data)),
+        data.len() as u64,
+    )
+    .file_name(sanitize_upload_name(file_name))
+    .mime_str("application/zip")
+    .map_err(|_| ClientError::validation("备份文件类型不正确"))?;
+    let form = Form::new()
+        .part("file", part)
+        .text("confirm", confirm.to_string());
+
+    let mut builder = state
+        .http
+        .post(url)
+        .timeout(Duration::from_secs(3600))
+        .header(reqwest::header::ACCEPT, "application/json")
+        .header("X-Client", "stockforge-desktop")
+        .multipart(form);
+    if let Some(token) = access_token.as_deref() {
+        builder = builder.bearer_auth(token);
+    }
+
+    let response = builder.send().await.map_err(transport_failure)?;
+    let status = response.status();
+    let text = response.text().await.map_err(|error| {
+        let mut failure = transport_failure(error);
+        failure.retryable = true;
+        failure
+    })?;
+
+    if status.is_success() {
+        if text.trim().is_empty() {
+            return Ok(Value::Null);
+        }
+        return serde_json::from_str(&text).map_err(|_| {
+            ClientError::new("INVALID_RESPONSE", "服务器返回了无法解析的响应")
+                .with_status(status)
+        });
+    }
+
+    let payload = serde_json::from_str::<Value>(&text).unwrap_or(Value::Null);
+    Err(error_from_response(status, payload))
+}
+
+fn io_failure(error: std::io::Error) -> ClientError {
+    ClientError::new("IO_ERROR", format!("本地文件写入失败：{error}"))
+}
+
 async fn send_once(
     state: &ClientState,
     method: &Method,
@@ -331,7 +480,7 @@ async fn send_once(
     Err(error_from_response(status, payload))
 }
 
-fn validate_path(path: &str) -> ClientResult<()> {
+pub(crate) fn validate_path(path: &str) -> ClientResult<()> {
     let invalid = !path.starts_with("/api/")
         || path.starts_with("//")
         || path.contains("://")

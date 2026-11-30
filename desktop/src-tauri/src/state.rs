@@ -1,9 +1,55 @@
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::RwLock;
 use std::time::Duration;
 
 use reqwest::Client;
 
 use crate::http::{ClientError, ClientResult};
+
+/// Cancellation handle for the one native notification WebSocket. The
+/// generation counter invalidates a background task after stop/start, and the
+/// active flag prevents duplicate sockets.
+pub struct NotificationStreamControl {
+    active: AtomicBool,
+    generation: AtomicU64,
+}
+
+impl NotificationStreamControl {
+    fn new() -> Self {
+        Self {
+            active: AtomicBool::new(false),
+            generation: AtomicU64::new(0),
+        }
+    }
+
+    pub fn is_active(&self) -> bool {
+        self.active.load(Ordering::SeqCst)
+    }
+
+    /// Claims the stream. Returns `None` when another task already owns it.
+    pub fn begin(&self) -> Option<u64> {
+        if self.active.swap(true, Ordering::SeqCst) {
+            return None;
+        }
+        Some(self.generation.fetch_add(1, Ordering::SeqCst) + 1)
+    }
+
+    pub fn stop(&self) {
+        self.active.store(false, Ordering::SeqCst);
+        self.generation.fetch_add(1, Ordering::SeqCst);
+    }
+
+    pub fn is_current(&self, generation: u64) -> bool {
+        self.generation.load(Ordering::SeqCst) == generation
+    }
+
+    /// Releases the stream only if this task is still the owner.
+    pub fn finish(&self, generation: u64) {
+        if self.is_current(generation) {
+            self.active.store(false, Ordering::SeqCst);
+        }
+    }
+}
 
 /// Shared desktop client state.
 ///
@@ -15,6 +61,7 @@ pub struct ClientState {
     access_token: RwLock<Option<String>>,
     pub http: Client,
     pub refresh_lock: tokio::sync::Mutex<()>,
+    notification_stream: NotificationStreamControl,
 }
 
 impl ClientState {
@@ -36,7 +83,12 @@ impl ClientState {
             access_token: RwLock::new(None),
             http,
             refresh_lock: tokio::sync::Mutex::new(()),
+            notification_stream: NotificationStreamControl::new(),
         })
+    }
+
+    pub fn notification_stream(&self) -> &NotificationStreamControl {
+        &self.notification_stream
     }
 
     pub fn set_base_url(&self, raw: &str) -> ClientResult<String> {

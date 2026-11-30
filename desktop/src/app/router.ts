@@ -41,6 +41,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '待办中心', permission: 'reporting.dashboard.view' },
       },
       {
+        path: 'notifications',
+        name: 'notifications',
+        component: () => import('@/features/notifications/NotificationsPage.vue'),
+        meta: { title: '通知中心' },
+      },
+      {
         path: 'documents',
         name: 'documents',
         component: () => import('@/features/documents/DocumentListPage.vue'),
@@ -159,6 +165,16 @@ const routes: RouteRecordRaw[] = [
         name: 'system-company',
         component: () => import('@/features/system/CompanySettingsPage.vue'),
         meta: { title: '公司信息', permission: 'system.company.view' },
+      },
+      {
+        path: 'system/notifications',
+        name: 'system-notifications',
+        component: () =>
+          import('@/features/system/NotificationSettingsPage.vue'),
+        meta: {
+          title: '通知设置',
+          permission: 'system.notification.view',
+        },
       },
       {
         path: 'system/roles',

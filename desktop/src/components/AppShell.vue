@@ -6,11 +6,13 @@ import AppTopbar from './AppTopbar.vue';
 import { requestData } from '@/api/client';
 import { useSessionStore } from '@/stores/session';
 import { useCapabilitiesStore } from '@/stores/capabilities';
+import { useNotificationsStore } from '@/stores/notifications';
 
 const route = useRoute();
 const router = useRouter();
 const session = useSessionStore();
 const capabilities = useCapabilitiesStore();
+const notifications = useNotificationsStore();
 
 const menuOpen = ref(false);
 const sidebarCollapsed = ref(false);
@@ -33,6 +35,22 @@ watch(
       method: 'POST',
       path: '/api/v1/finance/partner-statements/ensure',
     }).catch(() => undefined);
+  },
+  { immediate: true },
+);
+
+// Realtime notifications follow the session: start after a login or session
+// restore, and stop before the next user can see a stale unread badge.
+watch(
+  () => session.authenticated,
+  (authenticated) => {
+    if (authenticated) {
+      void notifications.startRealtime();
+      void notifications.loadUnread();
+    } else {
+      void notifications.stopRealtime();
+      notifications.reset();
+    }
   },
   { immediate: true },
 );
