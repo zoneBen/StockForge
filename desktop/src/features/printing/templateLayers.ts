@@ -371,20 +371,32 @@ function migrateLegacyLayers(
   return layers;
 }
 
+export interface ApplyLayersOptions {
+  /**
+   * Keep the legacy `seal` spec and top-level barcode/qrcode/image blocks in
+   * the model. The visual editor passes `true` on save so flow blocks that
+   * still render server-side are not stripped unexpectedly.
+   */
+  keepLegacyBlocks?: boolean;
+}
+
 /**
- * Applies the editor's layer list to a parsed model, removes the legacy seal
- * and the migrated top-level barcode/qrcode/image blocks, and drops `layers`
- * entirely when the list is empty.
+ * Applies the editor's layer list to a parsed model and drops `layers` when the
+ * list is empty. Legacy seal/top-level barcode/qrcode/image blocks are stripped
+ * unless `keepLegacyBlocks` (default `false`) is set; visual saves pass `true`.
  */
 export function applyLayersToModel(
   model: Record<string, unknown>,
   layers: readonly PrintLayer[],
+  options: ApplyLayersOptions = {},
 ): Record<string, unknown> {
   const next: Record<string, unknown> = { ...model };
-  delete next.seal;
 
-  if (Array.isArray(next.blocks)) {
-    next.blocks = next.blocks.filter((block) => !isMigratableLegacyBlock(block));
+  if (!options.keepLegacyBlocks) {
+    delete next.seal;
+    if (Array.isArray(next.blocks)) {
+      next.blocks = next.blocks.filter((block) => !isMigratableLegacyBlock(block));
+    }
   }
 
   if (layers.length > 0) {
@@ -393,6 +405,43 @@ export function applyLayersToModel(
     delete next.layers;
   }
   return next;
+}
+
+export interface NormalizedTemplateVisual {
+  model: Record<string, unknown>;
+  layers: PrintLayer[];
+}
+
+/**
+ * Prepares a stored model for visual editing: explicit `model.layers` take
+ * precedence; otherwise legacy seal/top-level barcode/qrcode/image blocks are
+ * migrated once and removed. Layers are written back so a second call is a
+ * no-op.
+ */
+export function normalizeTemplateForVisualEditing(
+  raw: Record<string, unknown> | null | undefined,
+): NormalizedTemplateVisual {
+  if (!raw) {
+    return { model: {}, layers: [] };
+  }
+
+  const model: Record<string, unknown> = { ...raw };
+  const hasExplicitLayers = Array.isArray(raw.layers);
+  const layers = hasExplicitLayers
+    ? readLayers(raw.layers)
+    : migrateLegacyLayers(raw, []);
+
+  delete model.seal;
+  if (Array.isArray(model.blocks)) {
+    model.blocks = model.blocks.filter((block) => !isMigratableLegacyBlock(block));
+  }
+  if (layers.length > 0) {
+    model.layers = layers.map(serializeLayer);
+  } else {
+    delete model.layers;
+  }
+
+  return { model, layers };
 }
 
 export function isMigratableLegacyBlock(block: unknown): boolean {
@@ -520,6 +569,119 @@ export function pxToMm(px: number): number {
     return 0;
   }
   return Math.round(((px * 25.4) / 96) * 10) / 10;
+}
+
+/** Millimetres to 96 CSS-DPI pixels, rounded to 0.01 px. Inverse of pxToMm. */
+export function mmToPx(mm: number): number {
+  if (!Number.isFinite(mm) || mm <= 0) {
+    return 0;
+  }
+  return Math.round(((mm * 96) / 25.4) * 100) / 100;
+}
+
+/** Axis-aligned rectangle in millimetres from the page top-left. */
+export interface LayerRectMm {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Clamps a layer to the page and per-type size limits (image/seal keep 0 = natural). */
+export function clampLayerRect(
+  rect: LayerRectMm,
+  bounds: PageBoundsMm,
+  type: PrintLayerType,
+): LayerRectMm {
+  const maxWidth = Math.max(0, Math.min(MAX_LAYER_SIZE_MM, bounds.width));
+  const maxHeight = Math.max(0, Math.min(MAX_LAYER_SIZE_MM, bounds.height));
+  const width = clampLayerSize(rect.width, maxWidth, type);
+  const height = clampLayerSize(rect.height, maxHeight, type);
+  return {
+    x: clampAxis(rect.x, bounds.width, width),
+    y: clampAxis(rect.y, bounds.height, height),
+    width,
+    height,
+  };
+}
+
+function clampLayerSize(value: number, max: number, type: PrintLayerType): number {
+  const allowsNatural = type === 'image' || type === 'seal';
+  if (!Number.isFinite(value)) {
+    return allowsNatural ? 0 : MIN_LAYER_SIZE_MM;
+  }
+  if (allowsNatural && value <= 0) {
+    return 0;
+  }
+  return Math.min(max, Math.max(MIN_LAYER_SIZE_MM, value));
+}
+
+function clampAxis(value: number, limit: number, size: number): number {
+  const max = size > 0 ? Math.max(0, limit - size) : limit;
+  const parsed = Number.isFinite(value) ? value : 0;
+  return Math.min(max, Math.max(0, parsed));
+}
+
+export interface LayerBoxMm {
+  width: number;
+  height: number;
+}
+
+/**
+ * Resolves the box actually drawn/stamped for a layer in millimetres.
+ *
+ * Barcode/QR use their stored size or the server defaults; image/seal use a
+ * stored size, otherwise `naturalMm` (intrinsic image size) while preserving
+ * the aspect ratio.
+ */
+export function effectiveLayerBoxMm(
+  layer: PrintLayer,
+  naturalMm?: LayerBoxMm,
+): LayerBoxMm {
+  const natural =
+    naturalMm && Number.isFinite(naturalMm.width) && naturalMm.width > 0
+      ? naturalMm
+      : undefined;
+
+  switch (layer.type) {
+    case 'barcode':
+      return {
+        width: positiveOr(layer.width, 50),
+        height: positiveOr(layer.height, 15),
+      };
+    case 'qrcode': {
+      const width = positiveOr(layer.width, 25);
+      return { width, height: positiveOr(layer.height, width) };
+    }
+    case 'seal': {
+      const width = positiveOr(layer.width, 42);
+      if (layer.height > 0) {
+        return { width, height: layer.height };
+      }
+      return {
+        width,
+        height: natural ? roundMmPrecise((width * natural.height) / natural.width) : width,
+      };
+    }
+    case 'image':
+    default: {
+      const width = layer.width > 0 ? layer.width : (natural?.width ?? 0);
+      if (layer.height > 0) {
+        return { width, height: layer.height };
+      }
+      if (natural && natural.width > 0) {
+        return {
+          width,
+          height: roundMmPrecise((width * natural.height) / natural.width),
+        };
+      }
+      return { width, height: 0 };
+    }
+  }
+}
+
+function roundMmPrecise(value: number): number {
+  return Number.isFinite(value) ? Math.round(value * 100) / 100 : 0;
 }
 
 function parseLayer(raw: unknown, used: Set<string>): PrintLayer | null {

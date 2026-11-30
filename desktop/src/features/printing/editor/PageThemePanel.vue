@@ -1,0 +1,445 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import {
+  FONT_PRESET_OPTIONS,
+  ORIENTATION_OPTIONS,
+  PAGE_SIZE_OPTIONS,
+  type FontPresetValue,
+  type OrientationValue,
+} from './templateCatalog';
+import {
+  colorError,
+  fontFamilyError,
+  numberError,
+  parseNumber,
+  readNumber,
+} from './inspector/fieldValidation';
+
+const props = withDefaults(
+  defineProps<{
+    page: Record<string, unknown>;
+    theme: Record<string, unknown>;
+    readonly?: boolean;
+  }>(),
+  { readonly: false },
+);
+
+const emit = defineEmits<{
+  'update-page': [patch: Record<string, unknown>];
+  'update-theme': [patch: Record<string, unknown>];
+}>();
+
+const MARGIN_SIDES = [
+  { key: 'top', label: '上' },
+  { key: 'right', label: '右' },
+  { key: 'bottom', label: '下' },
+  { key: 'left', label: '左' },
+] as const;
+
+function stringOf(record: Record<string, unknown>, key: string, fallback = ''): string {
+  const value = record[key];
+  return typeof value === 'string' ? value : fallback;
+}
+
+function recordOf(record: Record<string, unknown>, key: string): Record<string, unknown> {
+  const value = record[key];
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+const margin = computed(() => recordOf(props.page, 'margin'));
+const size = computed(() => stringOf(props.page, 'size', 'A4'));
+const orientation = computed(() =>
+  stringOf(props.page, 'orientation', 'PORTRAIT'),
+);
+const headerHeight = computed(() => readNumber(props.page.header_height, 0));
+const footerHeight = computed(() => readNumber(props.page.footer_height, 0));
+
+const defaultFontFamily = FONT_PRESET_OPTIONS[0]?.fontFamily ?? 'sans-serif';
+const fontFamily = computed(() =>
+  stringOf(props.theme, 'font_family', defaultFontFamily),
+);
+const fontSize = computed(() => readNumber(props.theme.font_size, 10.5));
+const lineHeight = computed(() => readNumber(props.theme.line_height, 1.5));
+const textColor = computed(() => stringOf(props.theme, 'color', '#1f2328'));
+const accentColor = computed(() =>
+  stringOf(props.theme, 'accent_color', '#1a5fb4'),
+);
+
+const customFont = ref(false);
+
+const presetValue = computed<FontPresetValue | 'custom'>(() => {
+  if (customFont.value) {
+    return 'custom';
+  }
+  return FONT_PRESET_OPTIONS.find((preset) => preset.fontFamily === fontFamily.value)
+    ?.value ?? 'custom';
+});
+
+const showCustomFont = computed(() => presetValue.value === 'custom');
+
+const fontSizeError = computed(() =>
+  numberError(fontSize.value, { min: 5, max: 72, label: '字号', unit: ' pt' }),
+);
+const lineHeightError = computed(() =>
+  numberError(lineHeight.value, { min: 1, max: 3, label: '行高' }),
+);
+const fontFamilyIssue = computed(() => fontFamilyError(fontFamily.value));
+const textColorError = computed(() =>
+  colorError(textColor.value, { label: '正文颜色', required: true }),
+);
+const accentColorError = computed(() =>
+  colorError(accentColor.value, { label: '强调色', required: true }),
+);
+
+function marginError(side: string): string | null {
+  return numberError(readNumber(margin.value[side], 0), {
+    min: 0,
+    max: 100,
+    label: '页边距',
+    unit: ' mm',
+  });
+}
+
+function reserveError(value: number, label: string): string | null {
+  return numberError(value, { min: 0, max: 100, label, unit: ' mm' });
+}
+
+function updatePage(patch: Record<string, unknown>): void {
+  if (props.readonly) {
+    return;
+  }
+  emit('update-page', patch);
+}
+
+function updateTheme(patch: Record<string, unknown>): void {
+  if (props.readonly) {
+    return;
+  }
+  emit('update-theme', patch);
+}
+
+function eventValue(event: Event): string {
+  return (event.target as HTMLInputElement | HTMLSelectElement).value;
+}
+
+function onSize(event: Event): void {
+  updatePage({ size: eventValue(event) as string });
+}
+
+function onOrientation(event: Event): void {
+  updatePage({ orientation: eventValue(event) as OrientationValue });
+}
+
+function onMargin(side: string, event: Event): void {
+  const parsed = parseNumber(eventValue(event));
+  if (parsed !== null) {
+    updatePage({ margin: { ...margin.value, [side]: parsed } });
+  }
+}
+
+function onReserve(field: 'header_height' | 'footer_height', event: Event): void {
+  const parsed = parseNumber(eventValue(event));
+  if (parsed !== null) {
+    updatePage({ [field]: parsed });
+  }
+}
+
+function onThemeNumber(field: 'font_size' | 'line_height', event: Event): void {
+  const parsed = parseNumber(eventValue(event));
+  if (parsed !== null) {
+    updateTheme({ [field]: parsed });
+  }
+}
+
+function onThemeColor(field: 'color' | 'accent_color', event: Event): void {
+  updateTheme({ [field]: eventValue(event) });
+}
+
+function onPreset(event: Event): void {
+  const value = eventValue(event);
+  if (value === 'custom') {
+    customFont.value = true;
+    return;
+  }
+  const preset = FONT_PRESET_OPTIONS.find((entry) => entry.value === value);
+  if (preset) {
+    customFont.value = false;
+    updateTheme({ font_family: preset.fontFamily });
+  }
+}
+
+function onFontInput(event: Event): void {
+  updateTheme({ font_family: eventValue(event) });
+}
+</script>
+
+<template>
+  <section class="page-theme-panel">
+    <div class="pt-section">
+      <h3>纸张</h3>
+      <div class="form-grid">
+        <label class="form-field">
+          <span>纸张尺寸</span>
+          <select :value="size" :disabled="readonly" @change="onSize">
+            <option v-for="option in PAGE_SIZE_OPTIONS" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+        </label>
+        <label class="form-field">
+          <span>方向</span>
+          <select :value="orientation" :disabled="readonly" @change="onOrientation">
+            <option v-for="option in ORIENTATION_OPTIONS" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <div class="pt-section">
+      <h3>页边距（mm）</h3>
+      <div class="form-grid pt-grid-4">
+        <label v-for="side in MARGIN_SIDES" :key="side.key" class="form-field">
+          <span>{{ side.label }}</span>
+          <input
+            type="number"
+            min="0"
+            max="100"
+            step="1"
+            :value="readNumber(margin[side.key], 0)"
+            :disabled="readonly"
+            :aria-invalid="marginError(side.key) ? 'true' : undefined"
+            @input="onMargin(side.key, $event)"
+          />
+          <small v-if="marginError(side.key)" class="form-error" role="alert">
+            {{ marginError(side.key) }}
+          </small>
+        </label>
+      </div>
+
+      <div class="form-grid">
+        <label class="form-field">
+          <span>页眉预留参考线（mm）</span>
+          <input
+            type="number"
+            min="0"
+            max="100"
+            step="1"
+            :value="headerHeight"
+            :disabled="readonly"
+            @input="onReserve('header_height', $event)"
+          />
+          <small v-if="reserveError(headerHeight, '页眉预留')" class="form-error" role="alert">
+            {{ reserveError(headerHeight, '页眉预留') }}
+          </small>
+        </label>
+        <label class="form-field">
+          <span>页脚预留参考线（mm）</span>
+          <input
+            type="number"
+            min="0"
+            max="100"
+            step="1"
+            :value="footerHeight"
+            :disabled="readonly"
+            @input="onReserve('footer_height', $event)"
+          />
+          <small v-if="reserveError(footerHeight, '页脚预留')" class="form-error" role="alert">
+            {{ reserveError(footerHeight, '页脚预留') }}
+          </small>
+        </label>
+      </div>
+      <p class="form-hint">预留参考线仅用于画布辅助定位，不改变纸张页边距。</p>
+    </div>
+
+    <div class="pt-section">
+      <h3>字体与颜色</h3>
+      <div class="form-grid">
+        <label class="form-field pt-full">
+          <span>字体</span>
+          <select :value="presetValue" :disabled="readonly" @change="onPreset">
+            <option
+              v-for="preset in FONT_PRESET_OPTIONS"
+              :key="preset.value"
+              :value="preset.value"
+            >
+              {{ preset.label }}
+            </option>
+            <option value="custom">自定义字体</option>
+          </select>
+        </label>
+
+        <label v-if="showCustomFont" class="form-field pt-full">
+          <span>自定义字体</span>
+          <input
+            type="text"
+            maxlength="160"
+            :value="fontFamily"
+            :disabled="readonly"
+            placeholder="字体名称，如 &quot;Microsoft YaHei&quot;, sans-serif"
+            :aria-invalid="fontFamilyIssue ? 'true' : undefined"
+            @input="onFontInput"
+          />
+          <small v-if="fontFamilyIssue" class="form-error" role="alert">
+            {{ fontFamilyIssue }}
+          </small>
+        </label>
+
+        <label class="form-field">
+          <span>字号（pt）</span>
+          <input
+            type="number"
+            min="5"
+            max="72"
+            step="0.5"
+            :value="fontSize"
+            :disabled="readonly"
+            :aria-invalid="fontSizeError ? 'true' : undefined"
+            @input="onThemeNumber('font_size', $event)"
+          />
+          <small v-if="fontSizeError" class="form-error" role="alert">{{ fontSizeError }}</small>
+        </label>
+
+        <label class="form-field">
+          <span>行高</span>
+          <input
+            type="number"
+            min="1"
+            max="3"
+            step="0.05"
+            :value="lineHeight"
+            :disabled="readonly"
+            :aria-invalid="lineHeightError ? 'true' : undefined"
+            @input="onThemeNumber('line_height', $event)"
+          />
+          <small v-if="lineHeightError" class="form-error" role="alert">
+            {{ lineHeightError }}
+          </small>
+        </label>
+
+        <label class="form-field">
+          <span>正文颜色</span>
+          <div class="pt-color">
+            <input
+              type="color"
+              class="pt-color-pick"
+              :value="textColor"
+              :disabled="readonly"
+              aria-label="选择正文颜色"
+              @input="onThemeColor('color', $event)"
+            />
+            <input
+              type="text"
+              maxlength="9"
+              :value="textColor"
+              :disabled="readonly"
+              placeholder="#1f2328"
+              :aria-invalid="textColorError ? 'true' : undefined"
+              @input="onThemeColor('color', $event)"
+            />
+          </div>
+          <small v-if="textColorError" class="form-error" role="alert">{{ textColorError }}</small>
+        </label>
+
+        <label class="form-field">
+          <span>强调色</span>
+          <div class="pt-color">
+            <input
+              type="color"
+              class="pt-color-pick"
+              :value="accentColor"
+              :disabled="readonly"
+              aria-label="选择强调色"
+              @input="onThemeColor('accent_color', $event)"
+            />
+            <input
+              type="text"
+              maxlength="9"
+              :value="accentColor"
+              :disabled="readonly"
+              placeholder="#1a5fb4"
+              :aria-invalid="accentColorError ? 'true' : undefined"
+              @input="onThemeColor('accent_color', $event)"
+            />
+          </div>
+          <small v-if="accentColorError" class="form-error" role="alert">
+            {{ accentColorError }}
+          </small>
+        </label>
+      </div>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.page-theme-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pt-section {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+}
+
+.pt-section:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.pt-section h3 {
+  margin: 0;
+  color: var(--ink-faint);
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.pt-grid-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pt-full {
+  grid-column: 1 / -1;
+}
+
+.pt-grid-4 .form-field > span {
+  font-size: 0.62rem;
+}
+
+.pt-grid-4 .form-field input {
+  height: 31px;
+  font-size: 0.73rem;
+}
+
+.pt-color {
+  display: flex;
+  gap: 6px;
+}
+
+.pt-color-pick {
+  width: 38px;
+  height: 34px;
+  flex: 0 0 auto;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface-raised);
+  cursor: pointer;
+}
+
+.pt-color input[type='text'] {
+  flex: 1;
+  min-width: 0;
+}
+</style>

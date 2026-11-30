@@ -13,6 +13,7 @@ import {
   layerRotationLabel,
   layerSizeLabel,
   layerTypeLabel,
+  pageBoundsMm,
   validateLayer,
   type PrintBarcodeType,
   type PrintLayer,
@@ -26,12 +27,19 @@ const props = defineProps<{
   companyAssets: CompanyAsset[];
   companyAssetsLoading: boolean;
   companyAssetsError?: string | null;
+  /** Optional page spec used to bound layer positions/sizes to the paper. */
+  page?: unknown;
+  /** Highlighted layer id (reported by the canvas/inspector selection). */
+  selectedId?: string;
 }>();
 
 const emit = defineEmits<{
   'update:layers': [layers: PrintLayer[]];
   change: [];
+  select: [id: string];
 }>();
+
+const bounds = computed(() => pageBoundsMm(props.page));
 
 /**
  * The modal edits a draft with required string fields; `fromDraft` drops the
@@ -166,7 +174,7 @@ function commit(next: PrintLayer[]): void {
 
 function saveLayerDraft(): void {
   const layer = fromDraft(layerDraft.value);
-  const validation = validateLayer(layer);
+  const validation = validateLayer(layer, bounds.value);
   layerFieldErrors.value = validation.errors;
   if (!validation.ok) {
     layerError.value = '请修正图层字段后再保存';
@@ -186,6 +194,10 @@ function deleteLayer(index: number): void {
     return;
   }
   commit(props.layers.filter((_, itemIndex) => itemIndex !== index));
+}
+
+function selectLayer(layer: PrintLayer): void {
+  emit('select', layer.id);
 }
 </script>
 
@@ -232,7 +244,16 @@ function deleteLayer(index: number): void {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(layer, index) in layers" :key="layer.id">
+          <tr
+            v-for="(layer, index) in layers"
+            :key="layer.id"
+            :class="{ 'is-selected': layer.id === selectedId }"
+            tabindex="0"
+            :aria-selected="layer.id === selectedId"
+            @click="selectLayer(layer)"
+            @keydown.enter.prevent="selectLayer(layer)"
+            @keydown.space.prevent="selectLayer(layer)"
+          >
             <td>
               <span class="layer-badge" :class="`layer-badge--${layer.type}`">
                 {{ layerTypeLabel(layer.type) }}
@@ -254,14 +275,14 @@ function deleteLayer(index: number): void {
                 <button
                   type="button"
                   class="ghost-button small-button"
-                  @click="editLayer(index)"
+                  @click.stop="editLayer(index)"
                 >
                   编辑
                 </button>
                 <button
                   type="button"
                   class="danger-button small-button"
-                  @click="deleteLayer(index)"
+                  @click.stop="deleteLayer(index)"
                 >
                   删除
                 </button>
@@ -518,6 +539,23 @@ function deleteLayer(index: number): void {
 
 .layer-table tbody tr:hover {
   background: var(--forge-orange-wash);
+}
+
+.layer-table tbody tr {
+  cursor: pointer;
+}
+
+.layer-table tbody tr:focus-visible {
+  outline: 2px solid var(--forge-orange);
+  outline-offset: -2px;
+}
+
+.layer-table tbody tr.is-selected {
+  background: var(--forge-orange-soft);
+}
+
+.layer-table tbody tr.is-selected:hover {
+  background: var(--forge-orange-soft);
 }
 
 .layer-content {
