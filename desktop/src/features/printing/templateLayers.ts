@@ -80,9 +80,20 @@ const PAGE_SIZE_MM: Record<string, { width: number; height: number }> = {
   A4: { width: 210, height: 297 },
   A5: { width: 148, height: 210 },
   LETTER: { width: 215.9, height: 279.4 },
+  '241X279': { width: 241, height: 279.4 },
+  '241X140': { width: 241, height: 140 },
+  '241X93': { width: 241, height: 93 },
+  '381X279': { width: 381, height: 279.4 },
+  '381X140': { width: 381, height: 140 },
+  '381X93': { width: 381, height: 93 },
   '58MM': { width: 58, height: 300 },
   '80MM': { width: 80, height: 300 },
 };
+
+/** Fan-fold impact forms keep their feed orientation. */
+function isFormPaperSize(size: string): boolean {
+  return size.startsWith('241X') || size.startsWith('381X');
+}
 
 export interface PageBoundsMm {
   width: number;
@@ -97,7 +108,7 @@ export function pageBoundsMm(page: unknown): PageBoundsMm {
     typeof record.orientation === 'string' ? record.orientation.trim().toUpperCase() : 'PORTRAIT';
   const base = PAGE_SIZE_MM[size] ?? PAGE_SIZE_MM.A4;
   let { width, height } = base;
-  if (orientation === 'LANDSCAPE' && width < height) {
+  if (!isFormPaperSize(size) && orientation === 'LANDSCAPE' && width < height) {
     [width, height] = [height, width];
   }
   return { width, height };

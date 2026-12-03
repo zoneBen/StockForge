@@ -23,9 +23,10 @@ func RenderHTML(model *TemplateModel, data map[string]any) (string, error) {
 	if data == nil {
 		data = map[string]any{}
 	}
+	ctx := renderContext{data: data, dotMatrix: model.IsDotMatrix()}
 	var body strings.Builder
 	for i := range model.Blocks {
-		part, err := renderBlock(&model.Blocks[i], data, 0)
+		part, err := renderBlock(&model.Blocks[i], ctx, 0)
 		if err != nil {
 			return "", err
 		}
@@ -60,18 +61,23 @@ func RenderHTML(model *TemplateModel, data map[string]any) (string, error) {
 // spills onto additional pages (the table header repeats).
 const receiptPageHeightMM = 297
 
-// pageCSSSize returns the value of the CSS @page size declaration. Standard
-// paper sizes keep the "<size> <orientation>" form; receipt widths become
-// "<width> <long-height>" (swapped when LANDSCAPE is requested).
+// pageCSSSize returns the value of the CSS @page size declaration. Fixed paper
+// sizes become exact "<width> <height>" millimetres (swapped when LANDSCAPE is
+// requested); receipt widths become "<width> <long-height>".
 func pageCSSSize(size, orientation string) string {
-	if width, ok := continuousPageWidthsMM[strings.ToUpper(strings.TrimSpace(size))]; ok {
+	normalized := strings.ToUpper(strings.TrimSpace(size))
+	if width, ok := continuousPageWidthsMM[normalized]; ok {
 		height := float64(receiptPageHeightMM)
 		if strings.EqualFold(strings.TrimSpace(orientation), "LANDSCAPE") {
 			return mm(height) + " " + mm(width)
 		}
 		return mm(width) + " " + mm(height)
 	}
-	return strings.ToLower(size) + " " + strings.ToLower(orientation)
+	// Emit exact millimetres for fixed sizes. This keeps the generated PDF
+	// (and therefore the printer form feed) aligned with the physical sheet,
+	// including the 241/381 mm impact-printer paper.
+	width, height := pageDimensionsMM(normalized, orientation)
+	return mm(width) + " " + mm(height)
 }
 
 // pageNumberFormat finds the first page_number block and returns its format.
@@ -144,18 +150,39 @@ func cssString(value string) string {
 }
 
 func printCSS(model *TemplateModel) string {
+	dotMatrix := model.IsDotMatrix()
+	fontSize := model.Theme.FontSize
+	lineHeight := model.Theme.LineHeight
+	textColor := model.Theme.Color
+	pageNumberColor := "#555"
+	pageNumberSize := 8.0
+	if dotMatrix {
+		// An impact printer has one ink colour and no halftones. Force large,
+		// pure-black type so glyphs stay separated instead of smearing into a
+		// solid block, and make the page-number box readable as well.
+		if fontSize < dotMatrixMinFontPT {
+			fontSize = dotMatrixMinFontPT
+		}
+		if lineHeight < dotMatrixMinLineHeight {
+			lineHeight = dotMatrixMinLineHeight
+		}
+		textColor = "#000000"
+		pageNumberColor = "#000000"
+		pageNumberSize = 9
+	}
+
 	var b strings.Builder
 	b.WriteString("@page { size: " + pageCSSSize(model.Page.Size, model.Page.Orientation) + "; margin: ")
 	b.WriteString(mm(model.Page.Margin.Top) + " " + mm(model.Page.Margin.Right) + " " +
 		mm(model.Page.Margin.Bottom) + " " + mm(model.Page.Margin.Left) + "; ")
 	if format := pageNumberFormat(model.Blocks); format != "" {
-		b.WriteString("@bottom-center { content: " + pageNumberCSS(format) + "; font-size: 8pt; color: #555; } ")
+		b.WriteString("@bottom-center { content: " + pageNumberCSS(format) + "; font-size: " + pt(pageNumberSize) + "; color: " + pageNumberColor + "; } ")
 	}
 	b.WriteString("}\n")
 	b.WriteString("*, *::before, *::after { box-sizing: border-box; }\n")
 	b.WriteString("html, body { margin: 0; padding: 0; }\n")
 	b.WriteString("body { font-family: " + model.Theme.FontFamily + "; font-size: ")
-	b.WriteString(pt(model.Theme.FontSize) + "; line-height: " + formatFloat(model.Theme.LineHeight) + "; color: " + model.Theme.Color + "; }\n")
+	b.WriteString(pt(fontSize) + "; line-height: " + formatFloat(lineHeight) + "; color: " + textColor + "; }\n")
 	b.WriteString(".sf-body { width: 100%; }\n")
 	b.WriteString(".sf-header { margin-bottom: 4mm; }\n")
 	b.WriteString(".sf-footer { margin-top: 4mm; }\n")
@@ -169,18 +196,42 @@ func printCSS(model *TemplateModel) string {
 	b.WriteString(".sf-table thead.sf-norepeat { display: table-row-group; }\n")
 	b.WriteString(".sf-table tr { break-inside: avoid; }\n")
 	b.WriteString(".sf-table th, .sf-table td { border: 0.5pt solid #8a8f98; padding: 1.2mm 1.5mm; vertical-align: top; word-break: break-word; }\n")
-	b.WriteString(".sf-table th { background: #f2f4f7; font-weight: 600; }\n")
+	if dotMatrix {
+		// No fills: the only ink an impact printer has is black.
+		b.WriteString(".sf-table th { font-weight: 700; }\n")
+	} else {
+		b.WriteString(".sf-table th { background: #f2f4f7; font-weight: 600; }\n")
+	}
 	b.WriteString(".sf-sign { display: flex; justify-content: space-between; align-items: flex-start; break-inside: avoid; }\n")
 	b.WriteString(".sf-sign-side { width: 48%; }\n")
 	b.WriteString(".sf-sign-label { margin-bottom: 2mm; }\n")
-	b.WriteString(".sf-watermark { position: fixed; top: 50%; left: 50%; font-size: 48pt; font-weight: 700; color: #000; pointer-events: none; z-index: 0; white-space: nowrap; }\n")
+	if !dotMatrix {
+		b.WriteString(".sf-watermark { position: fixed; top: 50%; left: 50%; font-size: 48pt; font-weight: 700; color: #000; pointer-events: none; z-index: 0; white-space: nowrap; }\n")
+	}
 	b.WriteString(".sf-barcode, .sf-qrcode { display: inline-block; max-width: 100%; line-height: 0; }\n")
 	b.WriteString(".sf-barcode-img, .sf-qrcode-img { display: block; }\n")
 	b.WriteString(".sf-barcode-text { margin-top: 1mm; max-width: 100%; overflow: hidden; font-size: 8pt; line-height: 1.2; text-align: center; text-overflow: ellipsis; white-space: nowrap; }\n")
+	if dotMatrix {
+		// Overrides only: no filled cells (the ribbon would print a solid grey
+		// block), pure black ink and heavier rules that survive a worn ribbon.
+		b.WriteString("body, .sf-text, .sf-sign-label { color: #000000 !important; }\n")
+		b.WriteString(".sf-table { border: 0.75pt solid #000000; }\n")
+		b.WriteString(".sf-table th, .sf-table td { border: 0.75pt solid #000000 !important; padding: 1.6mm 1.5mm; color: #000000 !important; }\n")
+		b.WriteString(".sf-table th { background: transparent !important; font-weight: 700; }\n")
+		b.WriteString(".sf-divider { border-top-color: #000000 !important; }\n")
+		b.WriteString(".sf-barcode-text { font-size: " + pt(dotMatrixMinFontPT) + "; line-height: 1.3; }\n")
+	}
 	return b.String()
 }
 
-func renderBlock(b *Block, data map[string]any, depth int) (string, error) {
+// renderContext carries the print data plus output-mode flags down the block
+// tree so text sizing and colour decisions are consistent at every depth.
+type renderContext struct {
+	data      map[string]any
+	dotMatrix bool
+}
+
+func renderBlock(b *Block, ctx renderContext, depth int) (string, error) {
 	if depth > maxBlockDepth {
 		return "", fmt.Errorf("block nesting is too deep")
 	}
@@ -189,7 +240,7 @@ func renderBlock(b *Block, data map[string]any, depth int) (string, error) {
 		class := "sf-" + b.Type
 		var inner strings.Builder
 		for i := range b.Blocks {
-			part, err := renderBlock(&b.Blocks[i], data, depth+1)
+			part, err := renderBlock(&b.Blocks[i], ctx, depth+1)
 			if err != nil {
 				return "", err
 			}
@@ -202,15 +253,19 @@ func renderBlock(b *Block, data map[string]any, depth int) (string, error) {
 		}
 		return "<div class=\"" + class + "\">" + inner.String() + "</div>\n", nil
 	case BlockText:
-		content, err := renderText(b.Content, data)
+		content, err := renderText(b.Content, ctx.data)
 		if err != nil {
 			return "", err
 		}
 		style := ""
 		if b.Style != nil {
 			var parts []string
-			if b.Style.FontSize > 0 {
-				parts = append(parts, "font-size:"+pt(b.Style.FontSize))
+			fontSize := b.Style.FontSize
+			if ctx.dotMatrix && fontSize > 0 && fontSize < dotMatrixMinFontPT {
+				fontSize = dotMatrixMinFontPT
+			}
+			if fontSize > 0 {
+				parts = append(parts, "font-size:"+pt(fontSize))
 			}
 			if b.Style.Bold {
 				parts = append(parts, "font-weight:700")
@@ -221,7 +276,9 @@ func renderBlock(b *Block, data map[string]any, depth int) (string, error) {
 			if b.Style.Align != "" {
 				parts = append(parts, "text-align:"+b.Style.Align)
 			}
-			if b.Style.Color != "" {
+			// An impact printer cannot reproduce subtle colours; the CSS also
+			// forces black, but skipping the declaration keeps the output clean.
+			if b.Style.Color != "" && !ctx.dotMatrix {
 				parts = append(parts, "color:"+b.Style.Color)
 			}
 			if len(parts) > 0 {
@@ -230,7 +287,7 @@ func renderBlock(b *Block, data map[string]any, depth int) (string, error) {
 		}
 		return "<div class=\"sf-text\"" + style + ">" + content + "</div>\n", nil
 	case BlockImage:
-		src, err := resolveImageSource(data, b.Source)
+		src, err := resolveImageSource(ctx.data, b.Source)
 		if err != nil {
 			return "", err
 		}
@@ -267,7 +324,7 @@ func renderBlock(b *Block, data map[string]any, depth int) (string, error) {
 		}
 		var inner strings.Builder
 		for i := range b.Columns {
-			part, err := renderColumn(&b.Columns[i], data, depth+1)
+			part, err := renderColumn(&b.Columns[i], ctx, depth+1)
 			if err != nil {
 				return "", err
 			}
@@ -283,7 +340,7 @@ func renderBlock(b *Block, data map[string]any, depth int) (string, error) {
 		}
 		return "<div class=\"sf-row\"" + styleAttr + ">" + inner.String() + "</div>\n", nil
 	case BlockColumn:
-		return renderColumn(&Column{Width: b.WidthCSS, Blocks: b.Blocks}, data, depth+1)
+		return renderColumn(&Column{Width: b.WidthCSS, Blocks: b.Blocks}, ctx, depth+1)
 	case BlockSpacer:
 		height := b.Height
 		if height <= 0 {
@@ -299,17 +356,28 @@ func renderBlock(b *Block, data map[string]any, depth int) (string, error) {
 		if thickness <= 0 {
 			thickness = 0.5
 		}
+		if ctx.dotMatrix {
+			color = "#000000"
+			if thickness < 0.75 {
+				thickness = 0.75
+			}
+		}
 		return "<div class=\"sf-divider\" style=\"border-top:" + formatFloat(thickness) + "pt solid " + color + "\"></div>\n", nil
 	case BlockTable:
-		return renderTable(b, data)
+		return renderTable(b, ctx)
 	case BlockSignature:
-		return renderSignature(b, data)
+		return renderSignature(b, ctx)
 	case BlockPageNumber:
 		// Rendered by the @page bottom-center margin box so Chromium can use
 		// real page counters and the footer never adds flow height.
 		return "", nil
 	case BlockWatermark:
-		text, err := renderText(b.Text, data)
+		// A translucent watermark is a grey halftone; an impact printer either
+		// drops it or smears a solid block over the text underneath.
+		if ctx.dotMatrix {
+			return "", nil
+		}
+		text, err := renderText(b.Text, ctx.data)
 		if err != nil {
 			return "", err
 		}
@@ -325,9 +393,9 @@ func renderBlock(b *Block, data map[string]any, depth int) (string, error) {
 	case BlockPageBreak:
 		return "<div class=\"sf-page-break\"></div>\n", nil
 	case BlockBarcode:
-		return renderBarcodeBlock(b, data)
+		return renderBarcodeBlock(b, ctx.data)
 	case BlockQRCode:
-		return renderQRCodeBlock(b, data)
+		return renderQRCodeBlock(b, ctx.data)
 	default:
 		return "", fmt.Errorf("unsupported block type %q", b.Type)
 	}
@@ -335,10 +403,10 @@ func renderBlock(b *Block, data map[string]any, depth int) (string, error) {
 
 const modelColorDefault = "#1f2328"
 
-func renderColumn(col *Column, data map[string]any, depth int) (string, error) {
+func renderColumn(col *Column, ctx renderContext, depth int) (string, error) {
 	var inner strings.Builder
 	for i := range col.Blocks {
-		part, err := renderBlock(&col.Blocks[i], data, depth+1)
+		part, err := renderBlock(&col.Blocks[i], ctx, depth+1)
 		if err != nil {
 			return "", err
 		}
@@ -353,8 +421,8 @@ func renderColumn(col *Column, data map[string]any, depth int) (string, error) {
 	return "<div class=\"sf-column\"" + style + ">" + inner.String() + "</div>", nil
 }
 
-func renderTable(b *Block, data map[string]any) (string, error) {
-	value, ok := resolvePath(data, b.Source)
+func renderTable(b *Block, ctx renderContext) (string, error) {
+	value, ok := resolvePath(ctx.data, b.Source)
 	if !ok || value == nil {
 		return "", fmt.Errorf("table source %q is missing from the print context", b.Source)
 	}
@@ -415,7 +483,7 @@ func renderTable(b *Block, data map[string]any) (string, error) {
 	return out.String(), nil
 }
 
-func renderSignature(b *Block, data map[string]any) (string, error) {
+func renderSignature(b *Block, ctx renderContext) (string, error) {
 	// Signature labels flow naturally. A large fixed height used to reserve a
 	// stamp area but could push an otherwise fitting signature onto a blank
 	// trailing page; seals and images are now positioned as overlay layers.
@@ -423,11 +491,11 @@ func renderSignature(b *Block, data map[string]any) (string, error) {
 		if slot == nil {
 			return "", nil
 		}
-		src, err := resolveImageSource(data, slot.Image)
+		src, err := resolveImageSource(ctx.data, slot.Image)
 		if err != nil {
 			return "", err
 		}
-		label, err := renderText(slot.Label, data)
+		label, err := renderText(slot.Label, ctx.data)
 		if err != nil {
 			return "", err
 		}

@@ -322,8 +322,40 @@ export const PAGE_SIZE_OPTIONS: readonly SelectOption[] = [
   { value: 'A5', label: 'A5（148 × 210 mm）' },
   { value: 'A3', label: 'A3（297 × 420 mm）' },
   { value: 'LETTER', label: 'Letter（215.9 × 279.4 mm）' },
+  { value: '241X279', label: '241 型针式纸 · 整张（241 × 279 mm）' },
+  { value: '241X140', label: '241 型针式纸 · 二等分（241 × 140 mm）' },
+  { value: '241X93', label: '241 型针式纸 · 三等分（241 × 93 mm）' },
+  { value: '381X279', label: '381 型针式纸 · 整张（381 × 279 mm）' },
+  { value: '381X140', label: '381 型针式纸 · 二等分（381 × 140 mm）' },
+  { value: '381X93', label: '381 型针式纸 · 三等分（381 × 93 mm）' },
   { value: '58MM', label: '58 mm 热敏纸' },
   { value: '80MM', label: '80 mm 热敏纸' },
+];
+
+/** Fan-fold impact-printer forms; their feed direction is fixed. */
+export const FORM_PAGE_SIZE_VALUES: readonly string[] = [
+  '241X279',
+  '241X140',
+  '241X93',
+  '381X279',
+  '381X140',
+  '381X93',
+];
+
+export function isFormPageSize(value: string | null | undefined): boolean {
+  return FORM_PAGE_SIZE_VALUES.includes((value ?? '').trim().toUpperCase());
+}
+
+export type PrinterTypeValue = 'STANDARD' | 'DOT_MATRIX';
+
+/**
+ * Output tuning. STANDARD keeps the coloured layout for laser/inkjet printers;
+ * DOT_MATRIX produces pure-black, fill-free, larger-type output for impact
+ * (针式) printers.
+ */
+export const PRINTER_TYPE_OPTIONS: readonly SelectOption<PrinterTypeValue>[] = [
+  { value: 'STANDARD', label: '普通打印机（激光 / 喷墨）' },
+  { value: 'DOT_MATRIX', label: '针式打印机（单色高对比）' },
 ];
 
 export type OrientationValue = 'PORTRAIT' | 'LANDSCAPE';

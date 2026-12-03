@@ -131,7 +131,10 @@ export function templatePageLabel(model: PrintTemplateModel | null): string {
   const size = typeof page.size === 'string' ? page.size.toUpperCase() : 'A4';
   const orientation =
     typeof page.orientation === 'string' ? page.orientation.toUpperCase() : 'PORTRAIT';
-  return `${size} · ${orientation === 'LANDSCAPE' ? '横向' : '纵向'}`;
+  const printerType =
+    typeof page.printer_type === 'string' ? page.printer_type.toUpperCase() : 'STANDARD';
+  const printerLabel = printerType === 'DOT_MATRIX' ? ' · 针式' : '';
+  return `${size} · ${orientation === 'LANDSCAPE' ? '横向' : '纵向'}${printerLabel}`;
 }
 
 export function templateBlockCount(model: PrintTemplateModel | null): number {
@@ -148,6 +151,7 @@ export function blankTemplateModel(): PrintTemplateModel {
     page: {
       size: 'A4',
       orientation: 'PORTRAIT',
+      printer_type: 'STANDARD',
       margin: { top: 18, right: 15, bottom: 18, left: 15 },
     },
     theme: {

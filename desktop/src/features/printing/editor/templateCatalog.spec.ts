@@ -6,10 +6,12 @@ import {
   FORMAT_OPTIONS,
   ORIENTATION_OPTIONS,
   PAGE_SIZE_OPTIONS,
+  PRINTER_TYPE_OPTIONS,
   TABLE_SOURCES,
   VARIABLE_GROUPS,
   filterLabel,
   filterOptions,
+  isFormPageSize,
   isImageVariable,
   lineFieldsForSource,
   tableSources,
@@ -117,9 +119,21 @@ describe('filters and option sets', () => {
       'A5',
       'A3',
       'LETTER',
+      '241X279',
+      '241X140',
+      '241X93',
+      '381X279',
+      '381X140',
+      '381X93',
       '58MM',
       '80MM',
     ]);
+    expect(PRINTER_TYPE_OPTIONS.map((option) => option.value)).toEqual([
+      'STANDARD',
+      'DOT_MATRIX',
+    ]);
+    expect(isFormPageSize('241x140')).toBe(true);
+    expect(isFormPageSize('A4')).toBe(false);
     expect(ORIENTATION_OPTIONS.map((option) => option.value)).toEqual([
       'PORTRAIT',
       'LANDSCAPE',

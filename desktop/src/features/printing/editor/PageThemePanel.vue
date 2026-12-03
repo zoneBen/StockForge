@@ -4,8 +4,11 @@ import {
   FONT_PRESET_OPTIONS,
   ORIENTATION_OPTIONS,
   PAGE_SIZE_OPTIONS,
+  PRINTER_TYPE_OPTIONS,
+  isFormPageSize,
   type FontPresetValue,
   type OrientationValue,
+  type PrinterTypeValue,
 } from './templateCatalog';
 import {
   colorError,
@@ -53,6 +56,11 @@ const size = computed(() => stringOf(props.page, 'size', 'A4'));
 const orientation = computed(() =>
   stringOf(props.page, 'orientation', 'PORTRAIT'),
 );
+const formPaper = computed(() => isFormPageSize(size.value));
+const printerType = computed<PrinterTypeValue>(() => {
+  const value = stringOf(props.page, 'printer_type', 'STANDARD').toUpperCase();
+  return value === 'DOT_MATRIX' ? 'DOT_MATRIX' : 'STANDARD';
+});
 const headerHeight = computed(() => readNumber(props.page.header_height, 0));
 const footerHeight = computed(() => readNumber(props.page.footer_height, 0));
 
@@ -125,11 +133,21 @@ function eventValue(event: Event): string {
 }
 
 function onSize(event: Event): void {
-  updatePage({ size: eventValue(event) as string });
+  const next = eventValue(event) as string;
+  // Fan-fold forms are always fed along their fixed width.
+  if (isFormPageSize(next)) {
+    updatePage({ size: next, orientation: 'PORTRAIT' });
+    return;
+  }
+  updatePage({ size: next });
 }
 
 function onOrientation(event: Event): void {
   updatePage({ orientation: eventValue(event) as OrientationValue });
+}
+
+function onPrinterType(event: Event): void {
+  updatePage({ printer_type: eventValue(event) as PrinterTypeValue });
 }
 
 function onMargin(side: string, event: Event): void {
@@ -190,13 +208,31 @@ function onFontInput(event: Event): void {
         </label>
         <label class="form-field">
           <span>方向</span>
-          <select :value="orientation" :disabled="readonly" @change="onOrientation">
+          <select
+            :value="formPaper ? 'PORTRAIT' : orientation"
+            :disabled="readonly || formPaper"
+            @change="onOrientation"
+          >
             <option v-for="option in ORIENTATION_OPTIONS" :key="option.value" :value="option.value">
               {{ option.label }}
             </option>
           </select>
         </label>
+        <label class="form-field pt-full">
+          <span>打印机类型</span>
+          <select :value="printerType" :disabled="readonly" @change="onPrinterType">
+            <option v-for="option in PRINTER_TYPE_OPTIONS" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+        </label>
       </div>
+      <p v-if="formPaper" class="form-hint">
+        241 / 381 型连续纸固定按纵向进纸，方向已锁定。请将打印机驱动的纸张规格设置为同一尺寸，避免多张纸走纸与错位。
+      </p>
+      <p v-else-if="printerType === 'DOT_MATRIX'" class="form-hint">
+        针式打印模式会强制纯黑单色、取消表格灰底并放大小字号，请配合 241 / 381 型连续纸使用。
+      </p>
     </div>
 
     <div class="pt-section">

@@ -93,10 +93,53 @@ const (
 	maxQRCodeContent        = 1024
 )
 
-// Page sizes and orientations accepted by the model. 58MM and 80MM are the
+// Printer output modes. STANDARD keeps the coloured, styled layout for laser
+// and inkjet printers. DOT_MATRIX forces monochrome, high-contrast output that
+// survives an impact printer's 1-bit ribbon: no fills, pure black ink, heavier
+// rules and a larger minimum type size.
+const (
+	PrinterTypeStandard  = "STANDARD"
+	PrinterTypeDotMatrix = "DOT_MATRIX"
+)
+
+var allowedPrinterTypes = map[string]struct{}{
+	"": {}, PrinterTypeStandard: {}, PrinterTypeDotMatrix: {},
+}
+
+// dotMatrixMinFontPT and dotMatrixMinLineHeight keep impact-printer output
+// legible. A 10.5pt glyph rasterises to a thin, smeared shape on a 180/216 DPI
+// dot-matrix head, so dot-matrix templates never render below 12pt.
+const (
+	dotMatrixMinFontPT     = 12.0
+	dotMatrixMinLineHeight = 1.4
+)
+
+// Page sizes and orientations accepted by the model. The 241X*/381X* codes
+// describe the common Chinese continuous (fan-fold) impact-printer paper:
+// 241×279 mm full sheet, 241×140 mm two-up ("二等分") and 241×93 mm three-up
+// ("三等分"). 381 mm is the wide-carriage equivalent. 58MM and 80MM are the
 // thermal receipt-paper widths; they render as continuous (long) pages.
 var allowedPageSizes = map[string]struct{}{
 	"A4": {}, "A5": {}, "A3": {}, "LETTER": {}, "58MM": {}, "80MM": {},
+	"241X279": {}, "241X140": {}, "241X93": {},
+	"381X279": {}, "381X140": {}, "381X93": {},
+}
+
+// pageSizeMM holds the physical width/height of every fixed-size page. The
+// dimensions are the single source of truth for the CSS @page declaration and
+// for bounding seal/layer positions.
+var pageSizeMM = map[string]struct{ Width, Height float64 }{
+	"A3":     {297, 420},
+	"A4":     {210, 297},
+	"A5":     {148, 210},
+	"LETTER": {215.9, 279.4},
+
+	"241X279": {241, 279.4},
+	"241X140": {241, 140},
+	"241X93":  {241, 93},
+	"381X279": {381, 279.4},
+	"381X140": {381, 140},
+	"381X93":  {381, 93},
 }
 
 // continuousPageWidthsMM maps receipt page-size codes to the paper width in
@@ -107,8 +150,14 @@ var continuousPageWidthsMM = map[string]float64{
 	"80MM": 80,
 }
 
+// isFormPaperSize reports whether size is a fan-fold impact-printer form. These
+// sheets only make sense in their portrait (width × feed-length) orientation.
+func isFormPaperSize(size string) bool {
+	return strings.HasPrefix(size, "241X") || strings.HasPrefix(size, "381X")
+}
+
 // allowedPageSizeList is the stable, human-readable list used in errors.
-const allowedPageSizeList = "A3, A4, A5, LETTER, 58MM, 80MM"
+const allowedPageSizeList = "A3, A4, A5, LETTER, 58MM, 80MM, 241X279, 241X140, 241X93, 381X279, 381X140, 381X93"
 
 var allowedOrientations = map[string]struct{}{
 	"PORTRAIT": {}, "LANDSCAPE": {},
@@ -179,11 +228,20 @@ type SealSpec struct {
 
 // PageSpec controls @page size, orientation and margins (millimetres).
 type PageSpec struct {
-	Size         string  `json:"size"`
-	Orientation  string  `json:"orientation"`
-	Margin       Margin  `json:"margin"`
+	Size        string `json:"size"`
+	Orientation string `json:"orientation"`
+	Margin      Margin `json:"margin"`
+	// PrinterType selects the output tuning: STANDARD (default) for laser /
+	// inkjet or DOT_MATRIX for impact printers. It never changes the paper
+	// size; it only changes colours, fills and minimum type size.
+	PrinterType  string  `json:"printer_type,omitempty"`
 	HeaderHeight float64 `json:"header_height,omitempty"`
 	FooterHeight float64 `json:"footer_height,omitempty"`
+}
+
+// IsDotMatrix reports whether the model targets an impact printer.
+func (m *TemplateModel) IsDotMatrix() bool {
+	return m != nil && strings.EqualFold(strings.TrimSpace(m.Page.PrinterType), PrinterTypeDotMatrix)
 }
 
 // Margin is a four-sided margin in millimetres.
@@ -390,10 +448,25 @@ func (m *TemplateModel) Validate() error {
 		m.Page.Orientation = "PORTRAIT"
 		orient = "PORTRAIT"
 	}
-	m.Page.Orientation = orient
 	if _, ok := allowedOrientations[orient]; !ok {
 		return fmt.Errorf("page.orientation must be PORTRAIT or LANDSCAPE")
 	}
+	// Fan-fold impact paper is fed along its fixed width, so landscape would
+	// silently rotate the sheet and no longer match the form loaded in the
+	// printer. Normalise these sizes to portrait instead of rejecting old
+	// templates.
+	if isFormPaperSize(size) {
+		orient = "PORTRAIT"
+	}
+	m.Page.Orientation = orient
+	printerType := strings.ToUpper(strings.TrimSpace(m.Page.PrinterType))
+	if printerType == "" {
+		printerType = PrinterTypeStandard
+	}
+	if _, ok := allowedPrinterTypes[printerType]; !ok {
+		return fmt.Errorf("page.printer_type must be STANDARD or DOT_MATRIX")
+	}
+	m.Page.PrinterType = printerType
 	if err := validateMargin(m.Page.Margin); err != nil {
 		return err
 	}
@@ -597,20 +670,22 @@ func validateLayer(l *TemplateLayer, page PageSpec, widthMM, heightMM float64) e
 }
 
 func pageDimensionsMM(size, orientation string) (float64, float64) {
+	normalized := strings.ToUpper(strings.TrimSpace(size))
 	width, height := 210.0, 297.0
-	switch strings.ToUpper(strings.TrimSpace(size)) {
-	case "A3":
-		width, height = 297, 420
-	case "A5":
-		width, height = 148, 210
-	case "LETTER":
-		width, height = 215.9, 279.4
-	case "58MM":
-		width, height = 58, 300
-	case "80MM":
-		width, height = 80, 300
+	if dims, ok := pageSizeMM[normalized]; ok {
+		width, height = dims.Width, dims.Height
+	} else {
+		switch normalized {
+		case "58MM":
+			width, height = 58, 300
+		case "80MM":
+			width, height = 80, 300
+		}
 	}
-	if strings.EqualFold(strings.TrimSpace(orientation), "LANDSCAPE") && width < height {
+	// Fan-fold forms keep their feed orientation; rotating them would no
+	// longer match the paper loaded in the printer.
+	if !isFormPaperSize(normalized) &&
+		strings.EqualFold(strings.TrimSpace(orientation), "LANDSCAPE") && width < height {
 		width, height = height, width
 	}
 	return width, height

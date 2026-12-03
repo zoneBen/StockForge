@@ -37,8 +37,20 @@ class PrintTemplate {
 
   bool get isActive => status.toUpperCase() == 'ACTIVE';
 
-  String get paperLabel =>
-      '${pageSize.toUpperCase()} · ${orientation.toUpperCase() == 'LANDSCAPE' ? '横向' : '纵向'}';
+  static const Map<String, String> _paperLabels = <String, String>{
+    '241X279': '241 整张',
+    '241X140': '241 二等分',
+    '241X93': '241 三等分',
+    '381X279': '381 整张',
+    '381X140': '381 二等分',
+    '381X93': '381 三等分',
+  };
+
+  String get paperLabel {
+    final code = pageSize.toUpperCase();
+    final label = _paperLabels[code] ?? code;
+    return '$label · ${orientation.toUpperCase() == 'LANDSCAPE' ? '横向' : '纵向'}';
+  }
 
   factory PrintTemplate.fromJson(Object? json) {
     final map = asJsonMap(json);

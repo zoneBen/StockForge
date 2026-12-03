@@ -18,23 +18,25 @@ import (
 // Built-in template codes. Seeding is idempotent: an existing code is never
 // overwritten, so user edits survive server restarts.
 const (
-	BuiltinSalesOrderCode        = "BUILTIN_SALES_ORDER"
-	BuiltinSalesContractCode     = "BUILTIN_SALES_CONTRACT"
-	BuiltinSalesDeliveryCode     = "BUILTIN_SALES_DELIVERY"
-	BuiltinPurchaseReceiptCode   = "BUILTIN_PURCHASE_RECEIPT"
-	BuiltinProductionIssueCode   = "BUILTIN_PRODUCTION_ISSUE"
-	BuiltinProductionReturnCode  = "BUILTIN_PRODUCTION_RETURN"
-	BuiltinProductionReceiptCode = "BUILTIN_PRODUCTION_RECEIPT"
-	BuiltinRetailSaleCode        = "BUILTIN_RETAIL_SALE"
-	BuiltinRetailReturnCode      = "BUILTIN_RETAIL_RETURN"
-	BuiltinSalesReturnCode       = "BUILTIN_SALES_RETURN"
-	BuiltinPurchaseReturnCode    = "BUILTIN_PURCHASE_RETURN"
-	BuiltinTransferCode          = "BUILTIN_TRANSFER"
-	BuiltinStocktakeEntryCode    = "BUILTIN_STOCKTAKE_ENTRY"
-	BuiltinStocktakeAdjustCode   = "BUILTIN_STOCKTAKE_ADJUST"
-	BuiltinOtherInCode           = "BUILTIN_OTHER_IN"
-	BuiltinOtherOutCode          = "BUILTIN_OTHER_OUT"
-	BuiltinPartnerStatementCode  = "BUILTIN_PARTNER_STATEMENT"
+	BuiltinSalesOrderCode         = "BUILTIN_SALES_ORDER"
+	BuiltinSalesOrderDotCode      = "BUILTIN_SALES_ORDER_241_DOT"
+	BuiltinSalesOrderDotThirdCode = "BUILTIN_SALES_ORDER_241_DOT3"
+	BuiltinSalesContractCode      = "BUILTIN_SALES_CONTRACT"
+	BuiltinSalesDeliveryCode      = "BUILTIN_SALES_DELIVERY"
+	BuiltinPurchaseReceiptCode    = "BUILTIN_PURCHASE_RECEIPT"
+	BuiltinProductionIssueCode    = "BUILTIN_PRODUCTION_ISSUE"
+	BuiltinProductionReturnCode   = "BUILTIN_PRODUCTION_RETURN"
+	BuiltinProductionReceiptCode  = "BUILTIN_PRODUCTION_RECEIPT"
+	BuiltinRetailSaleCode         = "BUILTIN_RETAIL_SALE"
+	BuiltinRetailReturnCode       = "BUILTIN_RETAIL_RETURN"
+	BuiltinSalesReturnCode        = "BUILTIN_SALES_RETURN"
+	BuiltinPurchaseReturnCode     = "BUILTIN_PURCHASE_RETURN"
+	BuiltinTransferCode           = "BUILTIN_TRANSFER"
+	BuiltinStocktakeEntryCode     = "BUILTIN_STOCKTAKE_ENTRY"
+	BuiltinStocktakeAdjustCode    = "BUILTIN_STOCKTAKE_ADJUST"
+	BuiltinOtherInCode            = "BUILTIN_OTHER_IN"
+	BuiltinOtherOutCode           = "BUILTIN_OTHER_OUT"
+	BuiltinPartnerStatementCode   = "BUILTIN_PARTNER_STATEMENT"
 )
 
 // Seed installs the built-in templates, their version 1 snapshots and a
@@ -138,6 +140,8 @@ type builtinTemplate struct {
 func builtinTemplates() []builtinTemplate {
 	return []builtinTemplate{
 		{BuiltinSalesOrderCode, "销售订单（内置）", purchasing.DocTypeSalesOrder, TermsSalesCode, businessModel("销售订单")},
+		{BuiltinSalesOrderDotCode, "销售订单（针式 241 二等分）", purchasing.DocTypeSalesOrder, "", salesOrderDotMatrixModel("销售订单", "241X140")},
+		{BuiltinSalesOrderDotThirdCode, "销售订单（针式 241 三等分）", purchasing.DocTypeSalesOrder, "", salesOrderDotMatrixModel("销售订单", "241X93")},
 		{BuiltinSalesContractCode, "销售合同（内置）", purchasing.DocTypeSalesOrder, TermsSalesCode, contractModel("销售合同")},
 		{BuiltinSalesDeliveryCode, "送货单（内置）", purchasing.DocTypeSalesDelivery, TermsSalesCode, businessModel("送货单")},
 		{BuiltinSalesReturnCode, "销售退货单（内置）", purchasing.DocTypeSalesReturn, TermsReturnCode, businessModel("销售退货单")},
@@ -245,6 +249,123 @@ func businessModel(title string) TemplateModel {
 						Height: 45,
 						Left:   &SignatureSlot{Label: "客户签收：", Image: "partner.seal"},
 						Right:  &SignatureSlot{Label: "制单：{{document.created_by_name | default(\"-\")}}"},
+					},
+				},
+			},
+			{
+				Type: BlockFooter,
+				Blocks: []Block{
+					{Type: BlockPageNumber, Format: "第 {{page.current}} 页"},
+				},
+			},
+		},
+	}
+}
+
+// salesOrderDotMatrixModel is a compact 241 mm fan-fold sales order for impact
+// printers. size selects the two-up ("241 二等分", 241×140 mm) or three-up
+// ("241 三等分", 241×93 mm) form. It is tuned for a single continuous sheet: no
+// logo, no grey fills and no long clause section, with the 12pt monochrome body
+// that the DOT_MATRIX renderer enforces.
+func salesOrderDotMatrixModel(title, size string) TemplateModel {
+	return TemplateModel{
+		SchemaVersion: SchemaVersion,
+		Page: PageSpec{
+			Size:        size,
+			Orientation: "PORTRAIT",
+			PrinterType: PrinterTypeDotMatrix,
+			// 241 mm fan-fold paper has roughly 203 mm of printable width, so
+			// keep the 20 mm side margins and stay inside it. The tight
+			// vertical margins leave room for a few table rows on a third-cut
+			// (93 mm) form.
+			Margin: Margin{Top: 5, Right: 20, Bottom: 5, Left: 20},
+		},
+		Theme: ThemeSpec{
+			FontFamily:  `"Microsoft YaHei", "SimHei", "Noto Sans CJK SC", sans-serif`,
+			FontSize:    12,
+			LineHeight:  1.4,
+			Color:       "#000000",
+			AccentColor: "#000000",
+		},
+		Blocks: []Block{
+			{
+				Type: BlockHeader,
+				Blocks: []Block{
+					{
+						Type:  BlockRow,
+						Align: "justify",
+						Columns: []Column{
+							{Width: "62%", Blocks: []Block{
+								textBlock("{{company.name}}", &TextStyle{FontSize: 13, Bold: true}),
+							}},
+							{Width: "38%", Blocks: []Block{
+								textBlock(title, &TextStyle{FontSize: 16, Bold: true, Align: "right"}),
+							}},
+						},
+					},
+					{
+						Type:  BlockRow,
+						Align: "justify",
+						Columns: []Column{
+							{Width: "55%", Blocks: []Block{
+								textBlock("单号：{{document.no}}", nil),
+							}},
+							{Width: "45%", Blocks: []Block{
+								textBlock("日期：{{document.doc_date | date}}", &TextStyle{Align: "right"}),
+							}},
+						},
+					},
+					{Type: BlockDivider, Thickness: 0.75, Color: "#000000"},
+				},
+			},
+			{
+				Type: BlockBody,
+				Blocks: []Block{
+					textBlock("客户：{{partner.name}}　联系人：{{partner.contact | default(\"-\")}}　电话：{{partner.phone | default(\"-\")}}", nil),
+					{
+						Type:  BlockRow,
+						Align: "justify",
+						Columns: []Column{
+							{Width: "72%", Blocks: []Block{
+								textBlock("地址：{{partner.address | default(\"-\")}}", nil),
+							}},
+							{Width: "28%", Blocks: []Block{
+								textBlock("仓库：{{document.warehouse_name | default(\"-\")}}", &TextStyle{Align: "right"}),
+							}},
+						},
+					},
+					{
+						Type:         BlockTable,
+						Source:       "document.lines",
+						HeaderRepeat: true,
+						RowHeight:    6,
+						Columns: []Column{
+							{Field: "line_no", Title: "序号", Width: "6%", Align: "center"},
+							{Field: "product_name", Title: "商品名称", Width: "26%"},
+							{Field: "spec", Title: "规格型号", Width: "18%"},
+							{Field: "quantity", Title: "数量", Width: "10%", Align: "right", Format: "number"},
+							{Field: "unit_name", Title: "单位", Width: "8%", Align: "center"},
+							{Field: "unit_price", Title: "单价", Width: "15%", Align: "right", Format: "money"},
+							{Field: "amount", Title: "金额", Width: "17%", Align: "right", Format: "money"},
+						},
+					},
+					{
+						Type:  BlockRow,
+						Align: "justify",
+						Columns: []Column{
+							{Width: "68%", Blocks: []Block{
+								textBlock("合计（大写）：{{document.total_amount | amount_cn}}", nil),
+							}},
+							{Width: "32%", Blocks: []Block{
+								textBlock("￥{{document.total_amount | money}}", &TextStyle{Bold: true, Align: "right"}),
+							}},
+						},
+					},
+					textBlock("备注：{{document.remark | default(\"-\")}}", nil),
+					{
+						Type:  BlockSignature,
+						Left:  &SignatureSlot{Label: "客户签收："},
+						Right: &SignatureSlot{Label: "制单：{{document.created_by_name | default(\"-\")}}"},
 					},
 				},
 			},
