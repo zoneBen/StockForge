@@ -61,7 +61,15 @@ func (l *SystemPrinterLister) List(ctx context.Context) ([]PrinterDTO, error) {
 
 // windowsPrinterScript is a fixed PowerShell program. It never interpolates
 // caller input; the only variable is the local default printer name.
+//
+// It deliberately uses System.Drawing's InstalledPrinters rather than
+// Get-Printer: a per-user network connection can be listed by Get-Printer
+// under a friendly name (e.g. "EpsonLQ630K") while GDI/winspool — and
+// therefore SumatraPDF, `-print-to` and OpenPrinter — only accepts the
+// connection name (e.g. "\\192.168.0.28\EpsonLQ630K"). Returning the GDI name
+// keeps the server's printer list usable for actual printing.
 const windowsPrinterScript = `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+try { Add-Type -AssemblyName System.Drawing } catch {}
 $defaultName = ''
 try {
   $default = Get-CimInstance Win32_Printer -Filter "Default=True" -ErrorAction Stop | Select-Object -First 1
@@ -69,8 +77,9 @@ try {
 } catch {}
 $printers = @()
 try {
-  $printers = @(Get-Printer -ErrorAction Stop | ForEach-Object { [string]$_.Name })
-} catch {
+  $printers = @([System.Drawing.Printing.PrinterSettings]::InstalledPrinters | ForEach-Object { [string]$_ })
+} catch {}
+if ($printers.Count -eq 0) {
   try {
     $printers = @(Get-CimInstance Win32_Printer -ErrorAction Stop | ForEach-Object { [string]$_.Name })
   } catch {}

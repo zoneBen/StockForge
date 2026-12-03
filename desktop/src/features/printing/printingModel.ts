@@ -120,6 +120,26 @@ export function parseTemplateModelJson(text: string): TemplateModelParseResult {
   return { ok: true, model: parsed, error: null };
 }
 
+/**
+ * Friendly printer label. Windows network connections are reported to
+ * GDI/winspool as `\\host\queue`; show the queue name plus the host while
+ * keeping the original value for printing.
+ */
+export function printerDisplayName(name: string | null | undefined): string {
+  const raw = (name ?? '').trim();
+  if (!raw.startsWith('\\\\')) {
+    return raw;
+  }
+  const withoutPrefix = raw.slice(2);
+  const slash = withoutPrefix.indexOf('\\');
+  if (slash <= 0 || slash === withoutPrefix.length - 1) {
+    return raw;
+  }
+  const host = withoutPrefix.slice(0, slash);
+  const queue = withoutPrefix.slice(slash + 1);
+  return `${queue}（${host}）`;
+}
+
 export function templatePageLabel(model: PrintTemplateModel | null): string {
   if (!model) {
     return '—';

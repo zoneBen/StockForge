@@ -268,20 +268,81 @@ func businessModel(title string) TemplateModel {
 // logo, no grey fills and no long clause section, with the 12pt monochrome body
 // that the DOT_MATRIX renderer enforces.
 func salesOrderDotMatrixModel(title, size string) TemplateModel {
+	// The third-cut (93 mm) form only has room for a minimal order: fold the
+	// warehouse into the customer line and drop the address/remark rows that
+	// the two-up form can afford.
+	compact := size == "241X93"
+	customerLine := "客户：{{partner.name}}　联系人：{{partner.contact | default(\"-\")}}　电话：{{partner.phone | default(\"-\")}}"
+	if compact {
+		customerLine = "客户：{{partner.name}}　电话：{{partner.phone | default(\"-\")}}　仓：{{document.warehouse_name | default(\"-\")}}"
+	}
+	bodyBlocks := []Block{textBlock(customerLine, nil)}
+	if !compact {
+		bodyBlocks = append(bodyBlocks, Block{
+			Type:  BlockRow,
+			Align: "justify",
+			Columns: []Column{
+				{Width: "72%", Blocks: []Block{
+					textBlock("地址：{{partner.address | default(\"-\")}}", nil),
+				}},
+				{Width: "28%", Blocks: []Block{
+					textBlock("仓库：{{document.warehouse_name | default(\"-\")}}", &TextStyle{Align: "right"}),
+				}},
+			},
+		})
+	}
+	bodyBlocks = append(bodyBlocks, Block{
+		Type:         BlockTable,
+		Source:       "document.lines",
+		HeaderRepeat: true,
+		RowHeight:    6,
+		Columns: []Column{
+			{Field: "line_no", Title: "序号", Width: "6%", Align: "center"},
+			{Field: "product_name", Title: "商品名称", Width: "26%"},
+			{Field: "spec", Title: "规格型号", Width: "18%"},
+			{Field: "quantity", Title: "数量", Width: "10%", Align: "right", Format: "number"},
+			{Field: "unit_name", Title: "单位", Width: "8%", Align: "center"},
+			{Field: "unit_price", Title: "单价", Width: "15%", Align: "right", Format: "money"},
+			{Field: "amount", Title: "金额", Width: "17%", Align: "right", Format: "money"},
+		},
+	}, Block{
+		Type:  BlockRow,
+		Align: "justify",
+		Columns: []Column{
+			{Width: "68%", Blocks: []Block{
+				textBlock("合计（大写）：{{document.total_amount | amount_cn}}", nil),
+			}},
+			{Width: "32%", Blocks: []Block{
+				textBlock("￥{{document.total_amount | money}}", &TextStyle{Bold: true, Align: "right"}),
+			}},
+		},
+	})
+	if !compact {
+		bodyBlocks = append(bodyBlocks, textBlock("备注：{{document.remark | default(\"-\")}}", nil))
+	}
+	bodyBlocks = append(bodyBlocks, Block{
+		Type:  BlockSignature,
+		Left:  &SignatureSlot{Label: "客户签收："},
+		Right: &SignatureSlot{Label: "制单：{{document.created_by_name | default(\"-\")}}"},
+	})
+
 	return TemplateModel{
 		SchemaVersion: SchemaVersion,
 		Page: PageSpec{
 			Size:        size,
 			Orientation: "PORTRAIT",
 			PrinterType: PrinterTypeDotMatrix,
-			// 241 mm fan-fold paper has roughly 203 mm of printable width, so
-			// keep the 20 mm side margins and stay inside it. The tight
-			// vertical margins leave room for a few table rows on a third-cut
-			// (93 mm) form.
-			Margin: Margin{Top: 5, Right: 20, Bottom: 5, Left: 20},
+			// A 241 mm roll has roughly 210 mm of printable width between the
+			// tractor strips. The 25 mm side margins keep the 191 mm content
+			// clear of the right edge (users reported the last column being
+			// clipped with 20 mm margins). Tight vertical margins leave room
+			// for a few table rows on a third-cut (93 mm) form.
+			Margin: Margin{Top: 5, Right: 25, Bottom: 5, Left: 25},
 		},
 		Theme: ThemeSpec{
-			FontFamily:  `"Microsoft YaHei", "SimHei", "Noto Sans CJK SC", sans-serif`,
+			// SimHei has uniform strokes (no thin horizontals), which keeps
+			// 24-pin impact output legible after rasterisation.
+			FontFamily:  `"SimHei", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif`,
 			FontSize:    12,
 			LineHeight:  1.4,
 			Color:       "#000000",
@@ -319,55 +380,8 @@ func salesOrderDotMatrixModel(title, size string) TemplateModel {
 				},
 			},
 			{
-				Type: BlockBody,
-				Blocks: []Block{
-					textBlock("客户：{{partner.name}}　联系人：{{partner.contact | default(\"-\")}}　电话：{{partner.phone | default(\"-\")}}", nil),
-					{
-						Type:  BlockRow,
-						Align: "justify",
-						Columns: []Column{
-							{Width: "72%", Blocks: []Block{
-								textBlock("地址：{{partner.address | default(\"-\")}}", nil),
-							}},
-							{Width: "28%", Blocks: []Block{
-								textBlock("仓库：{{document.warehouse_name | default(\"-\")}}", &TextStyle{Align: "right"}),
-							}},
-						},
-					},
-					{
-						Type:         BlockTable,
-						Source:       "document.lines",
-						HeaderRepeat: true,
-						RowHeight:    6,
-						Columns: []Column{
-							{Field: "line_no", Title: "序号", Width: "6%", Align: "center"},
-							{Field: "product_name", Title: "商品名称", Width: "26%"},
-							{Field: "spec", Title: "规格型号", Width: "18%"},
-							{Field: "quantity", Title: "数量", Width: "10%", Align: "right", Format: "number"},
-							{Field: "unit_name", Title: "单位", Width: "8%", Align: "center"},
-							{Field: "unit_price", Title: "单价", Width: "15%", Align: "right", Format: "money"},
-							{Field: "amount", Title: "金额", Width: "17%", Align: "right", Format: "money"},
-						},
-					},
-					{
-						Type:  BlockRow,
-						Align: "justify",
-						Columns: []Column{
-							{Width: "68%", Blocks: []Block{
-								textBlock("合计（大写）：{{document.total_amount | amount_cn}}", nil),
-							}},
-							{Width: "32%", Blocks: []Block{
-								textBlock("￥{{document.total_amount | money}}", &TextStyle{Bold: true, Align: "right"}),
-							}},
-						},
-					},
-					textBlock("备注：{{document.remark | default(\"-\")}}", nil),
-					{
-						Type:  BlockSignature,
-						Left:  &SignatureSlot{Label: "客户签收："},
-						Right: &SignatureSlot{Label: "制单：{{document.created_by_name | default(\"-\")}}"},
-					},
-				},
+				Type:   BlockBody,
+				Blocks: bodyBlocks,
 			},
 			{
 				Type: BlockFooter,

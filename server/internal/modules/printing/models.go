@@ -117,8 +117,10 @@ const (
 // Page sizes and orientations accepted by the model. The 241X*/381X* codes
 // describe the common Chinese continuous (fan-fold) impact-printer paper:
 // 241×279 mm full sheet, 241×140 mm two-up ("二等分") and 241×93 mm three-up
-// ("三等分"). 381 mm is the wide-carriage equivalent. 58MM and 80MM are the
-// thermal receipt-paper widths; they render as continuous (long) pages.
+// ("三等分"). 381 mm is the wide-carriage equivalent. The page uses the full
+// paper width; the preset templates reserve wider side margins for the
+// tractor strips. 58MM and 80MM are the thermal receipt-paper widths; they
+// render as continuous (long) pages.
 var allowedPageSizes = map[string]struct{}{
 	"A4": {}, "A5": {}, "A3": {}, "LETTER": {}, "58MM": {}, "80MM": {},
 	"241X279": {}, "241X140": {}, "241X93": {},
@@ -127,7 +129,9 @@ var allowedPageSizes = map[string]struct{}{
 
 // pageSizeMM holds the physical width/height of every fixed-size page. The
 // dimensions are the single source of truth for the CSS @page declaration and
-// for bounding seal/layer positions.
+// for bounding seal/layer positions. Fan-fold codes use the full paper width
+// (241/381 mm); the built-in impact presets keep wider side margins so the
+// content stays inside the tractor/printable limits.
 var pageSizeMM = map[string]struct{ Width, Height float64 }{
 	"A3":     {297, 420},
 	"A4":     {210, 297},

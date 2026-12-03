@@ -119,12 +119,15 @@ type NativeDispatcher struct {
 	goos       string
 	timeout    time.Duration
 	sumatraPDF string
+
+	pageSize pageSizeFunc
 }
 
 // NewNativeDispatcher builds the OS-native dispatcher.
 func NewNativeDispatcher(lister PrinterLister) *NativeDispatcher {
 	return &NativeDispatcher{
 		lister: lister, goos: runtime.GOOS, timeout: 60 * time.Second,
+		pageSize: pdfPageSizeMM,
 	}
 }
 
@@ -140,8 +143,9 @@ func (d *NativeDispatcher) Print(ctx context.Context, file string, copies int, p
 			return fmt.Errorf("no printer is configured on the server")
 		}
 	}
+	settings := d.printSettings(file)
 	for copyIndex := 0; copyIndex < copies; copyIndex++ {
-		args := d.buildArgs(file, printer)
+		args := d.buildArgsWithSettings(file, printer, settings)
 		binary := args[0]
 		if d.goos == "windows" {
 			if d.sumatraPDF == "" {
@@ -169,10 +173,33 @@ func (d *NativeDispatcher) Print(ctx context.Context, file string, copies int, p
 	return nil
 }
 
+// printSettings returns SumatraPDF -print-settings for fan-fold impact paper.
+// Passing the custom paper size directly avoids depending on a pre-created
+// Windows form and prevents the driver from falling back to A4, which rotates
+// the page and feeds several continuous forms per page.
+func (d *NativeDispatcher) printSettings(file string) string {
+	if d.goos != "windows" {
+		return ""
+	}
+	pageSize := d.pageSize
+	if pageSize == nil {
+		pageSize = pdfPageSizeMM
+	}
+	widthMM, heightMM, err := pageSize(file)
+	if err != nil || !isImpactFormPaper(widthMM, heightMM) {
+		return ""
+	}
+	return formPaperSettings(widthMM, heightMM)
+}
+
 // buildArgs returns argv for one copy. The first element is the command on
 // Unix and a placeholder on Windows (where the resolved SumatraPDF path is
 // used instead).
 func (d *NativeDispatcher) buildArgs(file, printer string) []string {
+	return d.buildArgsWithSettings(file, printer, "")
+}
+
+func (d *NativeDispatcher) buildArgsWithSettings(file, printer, settings string) []string {
 	printer = strings.TrimSpace(printer)
 	if d.goos == "windows" {
 		args := []string{"SumatraPDF.exe", "-silent", "-exit-when-done"}
@@ -180,6 +207,9 @@ func (d *NativeDispatcher) buildArgs(file, printer string) []string {
 			args = append(args, "-print-to-default")
 		} else {
 			args = append(args, "-print-to", printer)
+		}
+		if settings != "" {
+			args = append(args, "-print-settings", settings)
 		}
 		return append(args, file)
 	}

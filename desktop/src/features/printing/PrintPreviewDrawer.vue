@@ -16,6 +16,7 @@ import {
   downloadBlob,
   formatBytes,
   pdfBlobFromBase64,
+  printerDisplayName,
   renderFileName,
   templateStatusLabel,
 } from './printingModel';
@@ -525,7 +526,7 @@ function openForPrint(): void {
               :key="printer.name"
               :value="printer.name"
             >
-              {{ printer.name }}{{ printer.is_default ? ' · 默认' : '' }}
+              {{ printerDisplayName(printer.name) }}{{ printer.is_default ? ' · 默认' : '' }}
             </option>
           </select>
         </label>

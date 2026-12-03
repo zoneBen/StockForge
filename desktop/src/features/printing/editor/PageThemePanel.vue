@@ -228,7 +228,7 @@ function onFontInput(event: Event): void {
         </label>
       </div>
       <p v-if="formPaper" class="form-hint">
-        241 / 381 型连续纸固定按纵向进纸，方向已锁定。请将打印机驱动的纸张规格设置为同一尺寸，避免多张纸走纸与错位。
+        241 / 381 型连续纸固定按纵向进纸，方向已锁定。请在打印机原生驱动中创建并选择 241×140 / 241×93 等纸张（通用 IPP/WSD 驱动通常只有 A4，会旋转、缩放并多张走纸）；模板已预留 25 mm 侧边距，避免右侧缺字。
       </p>
       <p v-else-if="printerType === 'DOT_MATRIX'" class="form-hint">
         针式打印模式会强制纯黑单色、取消表格灰底并放大小字号，请配合 241 / 381 型连续纸使用。

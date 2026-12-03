@@ -8,6 +8,7 @@
 import {
   PRINT_DOC_TYPE_OPTIONS,
   TEMPLATE_STATUS_OPTIONS,
+  printerDisplayName,
 } from '../printingModel';
 import type { TemplateMeta } from './useTemplateDraft';
 import type { PrintTemplate, PrintTerms, ServerPrinter } from '@/api/types';
@@ -155,7 +156,7 @@ function onCopyFrom(event: Event): void {
         >
           <option value="">服务器默认打印机</option>
           <option v-for="printer in printers" :key="printer.name" :value="printer.name">
-            {{ printer.name }}{{ printer.is_default ? ' · 默认' : '' }}
+            {{ printerDisplayName(printer.name) }}{{ printer.is_default ? ' · 默认' : '' }}
           </option>
         </select>
         <small class="form-hint">
