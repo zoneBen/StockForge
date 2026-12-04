@@ -332,3 +332,41 @@ func TestSalesOrderDotMatrixPresetsFitOneForm(t *testing.T) {
 		}
 	}
 }
+
+func TestDotMatrixMarginsReservePrintableStrip(t *testing.T) {
+	model := baseModel(Block{Type: BlockText, Content: "x"})
+	model.Page.Size = "241X140"
+	model.Page.Margin = Margin{Top: 5, Right: 25, Bottom: 5, Left: 25}
+	// Standard output keeps the template margins.
+	if left, right := dotMatrixMargins(&model); left != 25 || right != 25 {
+		t.Fatalf("standard margins = %v/%v, want 25/25", left, right)
+	}
+	// Dot-matrix output shifts content left, keeping its 191 mm width, so the
+	// right edge stops at 201 mm inside the 203 mm printable strip.
+	model.Page.PrinterType = PrinterTypeDotMatrix
+	if left, right := dotMatrixMargins(&model); left != 10 || right != 40 {
+		t.Fatalf("dot-matrix margins = %v/%v, want 10/40", left, right)
+	}
+	out, err := RenderHTML(&model, nil)
+	if err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	if !strings.Contains(out, "margin: 5mm 40mm 5mm 10mm") {
+		t.Fatalf("dot-matrix page margin missing from CSS:\n%s", out)
+	}
+}
+
+func TestDotMatrixMarginsNarrowTemplate(t *testing.T) {
+	model := baseModel(Block{Type: BlockText, Content: "x"})
+	model.Page.Size = "241X93"
+	model.Page.PrinterType = PrinterTypeDotMatrix
+	model.Page.Margin = Margin{Top: 5, Right: 5, Bottom: 5, Left: 5}
+	if left, right := dotMatrixMargins(&model); left != 5 || right != 40 {
+		t.Fatalf("narrow margins = %v/%v, want 5/40", left, right)
+	}
+	model.Page.Size = "381X140"
+	model.Page.Margin = Margin{Top: 5, Right: 25, Bottom: 5, Left: 25}
+	if left, right := dotMatrixMargins(&model); left != 12 || right != 38 {
+		t.Fatalf("381 margins = %v/%v, want 12/38", left, right)
+	}
+}
