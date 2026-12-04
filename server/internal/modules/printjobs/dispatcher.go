@@ -120,14 +120,16 @@ type NativeDispatcher struct {
 	timeout    time.Duration
 	sumatraPDF string
 
-	pageSize pageSizeFunc
+	pageSize   pageSizeFunc
+	formLister formListerFunc
 }
 
 // NewNativeDispatcher builds the OS-native dispatcher.
 func NewNativeDispatcher(lister PrinterLister) *NativeDispatcher {
 	return &NativeDispatcher{
 		lister: lister, goos: runtime.GOOS, timeout: 60 * time.Second,
-		pageSize: pdfPageSizeMM,
+		pageSize:   pdfPageSizeMM,
+		formLister: listWindowsForms,
 	}
 }
 
@@ -143,7 +145,7 @@ func (d *NativeDispatcher) Print(ctx context.Context, file string, copies int, p
 			return fmt.Errorf("no printer is configured on the server")
 		}
 	}
-	settings := d.printSettings(file)
+	settings := d.printSettings(ctx, file)
 	for copyIndex := 0; copyIndex < copies; copyIndex++ {
 		args := d.buildArgsWithSettings(file, printer, settings)
 		binary := args[0]
@@ -177,7 +179,7 @@ func (d *NativeDispatcher) Print(ctx context.Context, file string, copies int, p
 // Passing the custom paper size directly avoids depending on a pre-created
 // Windows form and prevents the driver from falling back to A4, which rotates
 // the page and feeds several continuous forms per page.
-func (d *NativeDispatcher) printSettings(file string) string {
+func (d *NativeDispatcher) printSettings(ctx context.Context, file string) string {
 	if d.goos != "windows" {
 		return ""
 	}
@@ -188,6 +190,20 @@ func (d *NativeDispatcher) printSettings(file string) string {
 	widthMM, heightMM, err := pageSize(file)
 	if err != nil || !isImpactFormPaper(widthMM, heightMM) {
 		return ""
+	}
+	// Prefer the named form the user sees in the PDF viewer. Named forms keep
+	// the driver's own orientation handling and print upright; the custom-size
+	// fallback normalises to portrait + landscape, which some drivers rotate.
+	if d.formLister != nil {
+		if forms, listErr := d.formLister(ctx); listErr == nil {
+			if name, portrait, ok := matchForm(forms, widthMM, heightMM); ok {
+				orientation := "landscape"
+				if portrait {
+					orientation = "portrait"
+				}
+				return fmt.Sprintf("paper=%s,%s,noscale,monochrome,disable-auto-rotation", name, orientation)
+			}
+		}
 	}
 	return formPaperSettings(widthMM, heightMM)
 }
