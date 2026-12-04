@@ -52,11 +52,11 @@ func ValidateAllocationAgainstBill(bill OpenBill, amount decimal.Decimal) error 
 		return apperr.Validation("allocation amount must be > 0")
 	}
 	if !bill.OpenDebt.IsPositive() {
-		return apperr.Validation("bill " + bill.DocNo + " has no open amount")
+		return apperr.Validation("账单 " + bill.DocNo + " 没有可核销的未结金额")
 	}
 	if amount.GreaterThan(bill.OpenDebt) {
-		return apperr.Validation("allocation exceeds the open amount of bill "+bill.DocNo).
-			WithField("amount", "open "+dec.FormatAmount(bill.OpenDebt)+", allocated "+dec.FormatAmount(amount))
+		return apperr.Validation("核销金额超过账单 "+bill.DocNo+" 的未结金额").
+			WithField("amount", "未结 "+dec.FormatAmount(bill.OpenDebt)+"，本次核销 "+dec.FormatAmount(amount))
 	}
 	return nil
 }
@@ -65,15 +65,15 @@ func ValidateAllocationAgainstBill(bill OpenBill, amount decimal.Decimal) error 
 // AR/AP family and is still financially effective.
 func ValidateBillMatch(bill OpenBill, partnerID int64, family string) error {
 	if bill.PartnerID != partnerID {
-		return apperr.Validation("allocation bill " + bill.DocNo + " belongs to a different partner")
+		return apperr.Validation("核销账单 " + bill.DocNo + " 不属于当前往来单位")
 	}
 	if FamilyForDocType(bill.DocType) != family {
-		return apperr.Validation("allocation bill " + bill.DocNo + " is not a " + family + " bill")
+		return apperr.Validation("核销账单 " + bill.DocNo + " 不是应收/应付账单")
 	}
 	switch bill.Status {
 	case StatusApproved, "COMPLETED", "PARTIALLY_COMPLETED":
 		return nil
 	default:
-		return apperr.Validation("allocation bill " + bill.DocNo + " is not approved")
+		return apperr.Validation("核销账单 " + bill.DocNo + " 未审核")
 	}
 }

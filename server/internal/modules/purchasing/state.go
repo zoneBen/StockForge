@@ -105,7 +105,7 @@ func ValidateSourceQuantity(ordered, fulfilled, requested decimal.Decimal) error
 	remaining := RemainingQuantity(ordered, fulfilled)
 	if requested.GreaterThan(remaining) {
 		return apperr.Validation("quantity exceeds the remaining source quantity").
-			WithField("quantity", fmt.Sprintf("remaining %s, requested %s", dec.FormatQty(remaining), dec.FormatQty(requested)))
+			WithField("quantity", fmt.Sprintf("剩余 %s，本次 %s", dec.FormatQty(remaining), dec.FormatQty(requested)))
 	}
 	return nil
 }
