@@ -28,6 +28,7 @@ type Job struct {
 	TemplateID   int64
 	Copies       int
 	PrinterName  string
+	PaperName    string
 	Status       string
 	Attempts     int
 	ErrorMessage string
@@ -40,6 +41,13 @@ type Job struct {
 	FinishedAt   *time.Time
 }
 
+// PaperFormDTO is one Windows printer form offered by the server host.
+type PaperFormDTO struct {
+	Name     string  `json:"name"`
+	WidthMM  float64 `json:"width_mm"`
+	HeightMM float64 `json:"height_mm"`
+}
+
 // CreateInput is one enqueue request.
 type CreateInput struct {
 	DocType    string
@@ -47,7 +55,10 @@ type CreateInput struct {
 	TemplateID string
 	Copies     int
 	Printer    string
-	Device     string
+	// Paper is nil to inherit the template paper, or a pointer (possibly to
+	// an empty string) to override it explicitly.
+	Paper  *string
+	Device string
 }
 
 // JobDTO is the client-facing job.
@@ -59,6 +70,7 @@ type JobDTO struct {
 	TemplateID   *string `json:"template_id"`
 	Copies       int     `json:"copies"`
 	PrinterName  string  `json:"printer_name,omitempty"`
+	PaperName    string  `json:"paper_name,omitempty"`
 	Status       string  `json:"status"`
 	Attempts     int     `json:"attempts"`
 	ErrorMessage string  `json:"error_message,omitempty"`
@@ -74,7 +86,8 @@ func toDTO(job Job) JobDTO {
 	dto := JobDTO{
 		ID: idString(job.ID), DocType: job.DocType, DocID: idString(job.DocID),
 		DocNo: job.DocNo, Copies: job.Copies, PrinterName: job.PrinterName,
-		Status: job.Status, Attempts: job.Attempts, ErrorMessage: job.ErrorMessage,
+		PaperName: job.PaperName,
+		Status:    job.Status, Attempts: job.Attempts, ErrorMessage: job.ErrorMessage,
 		SHA256: job.SHA256, SizeBytes: job.SizeBytes, Device: job.Device,
 		CreatedAt: timeString(job.CreatedAt),
 	}

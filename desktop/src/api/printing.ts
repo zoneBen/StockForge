@@ -21,6 +21,7 @@ import type {
   PrintTemplateUpdate,
   PrintTerms,
   PrintTermsInput,
+  ServerPaperForm,
   ServerPrinter,
 } from './types';
 
@@ -232,6 +233,14 @@ export async function listPrinters(): Promise<ServerPrinter[]> {
   });
 }
 
+/** Windows printer forms currently available on the server host. */
+export async function listPrintPapers(): Promise<ServerPaperForm[]> {
+  return requestData<ServerPaperForm[]>({
+    method: 'GET',
+    path: `${API_PREFIX}/print/papers`,
+  });
+}
+
 /** Queues a document on the server; the server renders and dispatches it. */
 export async function createPrintJob(input: PrintJobInput): Promise<PrintJob> {
   return requestData<PrintJob>({
@@ -243,6 +252,7 @@ export async function createPrintJob(input: PrintJobInput): Promise<PrintJob> {
       ...(input.template_id ? { template_id: input.template_id } : {}),
       ...(input.copies ? { copies: input.copies } : {}),
       ...(input.printer_name ? { printer_name: input.printer_name } : {}),
+      ...(input.paper_name !== undefined ? { paper_name: input.paper_name } : {}),
     },
   });
 }

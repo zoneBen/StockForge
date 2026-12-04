@@ -2035,6 +2035,10 @@
           "doc_type": {
             "type": "string"
           },
+          "paper_name": {
+            "description": "Optional Windows printer form; omit to inherit the template paper, send an empty string to auto-match",
+            "type": "string"
+          },
           "printer_name": {
             "description": "Optional printer name understood by the dispatch command",
             "type": "string"
@@ -3937,6 +3941,28 @@
         ],
         "type": "object"
       },
+      "EnvelopeListPaperFormDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/PaperFormDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "EnvelopeListPartnerDTO": {
         "additionalProperties": false,
         "properties": {
@@ -5549,6 +5575,9 @@
           "id": {
             "type": "string"
           },
+          "paper_name": {
+            "type": "string"
+          },
           "printer_name": {
             "type": "string"
           },
@@ -6401,6 +6430,12 @@
           "orientation": {
             "type": "string"
           },
+          "paper_name": {
+            "type": "string"
+          },
+          "printer_type": {
+            "type": "string"
+          },
           "size": {
             "type": "string"
           }
@@ -6409,6 +6444,28 @@
           "size",
           "orientation",
           "margin"
+        ],
+        "type": "object"
+      },
+      "PaperFormDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "height_mm": {
+            "format": "double",
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "width_mm": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "width_mm",
+          "height_mm"
         ],
         "type": "object"
       },
@@ -8098,6 +8155,9 @@
               "integer",
               "null"
             ]
+          },
+          "paper_name": {
+            "type": "string"
           },
           "pdf_base64": {
             "type": "string"
@@ -16870,6 +16930,54 @@
           }
         ],
         "summary": "Download an archived print PDF",
+        "tags": [
+          "printing"
+        ]
+      }
+    },
+    "/api/v1/print/papers": {
+      "get": {
+        "operationId": "print.papers.list",
+        "parameters": [
+          {
+            "description": "Optional printer name; forms are read from the Windows Forms registry",
+            "explode": false,
+            "in": "query",
+            "name": "printer",
+            "schema": {
+              "description": "Optional printer name; forms are read from the Windows Forms registry",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeListPaperFormDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List Windows printer forms available on the server host",
         "tags": [
           "printing"
         ]

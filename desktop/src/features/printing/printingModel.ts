@@ -1,5 +1,10 @@
 import { SUPPORTED_DOC_TYPES, documentTypeLabel } from '@/features/documents/documentModel';
-import type { PrintBinding, PrintRenderResult, PrintTemplateModel } from '@/api/types';
+import type {
+  PrintBinding,
+  PrintRenderResult,
+  PrintTemplateModel,
+  ServerPaperForm,
+} from '@/api/types';
 
 /**
  * Pure presentation/pre-flight rules for the printing workspace. The server
@@ -138,6 +143,16 @@ export function printerDisplayName(name: string | null | undefined): string {
   const host = withoutPrefix.slice(0, slash);
   const queue = withoutPrefix.slice(slash + 1);
   return `${queue}（${host}）`;
+}
+
+/** Human label for a Windows printer form. */
+export function paperFormLabel(paper: ServerPaperForm): string {
+  const width = Math.round(paper.width_mm * 10) / 10;
+  const height = Math.round(paper.height_mm * 10) / 10;
+  if (width > 0 && height > 0) {
+    return `${paper.name}（${width} × ${height} mm）`;
+  }
+  return paper.name;
 }
 
 export function templatePageLabel(model: PrintTemplateModel | null): string {

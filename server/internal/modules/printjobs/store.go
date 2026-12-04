@@ -37,11 +37,12 @@ func (s *Store) Insert(ctx context.Context, job *Job) error {
 	if _, err := s.db.ExecContext(ctx, `
 		INSERT INTO doc_print_job
 		    (id, tenant_id, user_id, doc_type, doc_id, doc_no, template_id, copies,
-		     printer_name, status, attempts, file_path, sha256, size_bytes, device)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
+		     printer_name, paper_name, status, attempts, file_path, sha256, size_bytes, device)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
 		job.ID, job.TenantID, job.UserID, job.DocType, job.DocID, job.DocNo,
 		nullableID(job.TemplateID), job.Copies, nullString(job.PrinterName),
-		job.Status, job.FilePath, job.SHA256, job.SizeBytes, nullString(job.Device)); err != nil {
+		nullString(job.PaperName), job.Status, job.FilePath, job.SHA256, job.SizeBytes,
+		nullString(job.Device)); err != nil {
 		return fmt.Errorf("insert print job: %w", err)
 	}
 	return nil
@@ -152,6 +153,20 @@ func (s *Store) Finish(ctx context.Context, tenantID, id int64, success bool, me
 	return nil
 }
 
+// FailNow marks a job FAILED immediately without an automatic retry. It is
+// used for terminal configuration errors such as a deleted paper form.
+func (s *Store) FailNow(ctx context.Context, tenantID, id int64, message string) error {
+	now := s.now.Now().UTC()
+	if _, err := s.db.ExecContext(ctx, `
+		UPDATE doc_print_job
+		SET status = 'FAILED', error_message = ?, finished_at = ?
+		WHERE tenant_id = ? AND id = ?`,
+		truncate(message, 500), now, tenantID, id); err != nil {
+		return fmt.Errorf("fail print job permanently: %w", err)
+	}
+	return nil
+}
+
 // TemplateDefaultPrinter returns the template's configured default printer, or
 // an empty string when the template has none or no longer exists.
 func (s *Store) TemplateDefaultPrinter(ctx context.Context, tenantID, templateID int64) (string, error) {
@@ -218,8 +233,9 @@ func (s *Store) Purge(ctx context.Context, before time.Time) ([]string, error) {
 
 const jobSelect = `
 	SELECT id, tenant_id, user_id, doc_type, doc_id, doc_no, COALESCE(template_id, 0),
-	       copies, COALESCE(printer_name, ''), status, attempts, COALESCE(error_message, ''),
-	       file_path, sha256, size_bytes, COALESCE(device, ''), created_at, started_at, finished_at
+	       copies, COALESCE(printer_name, ''), COALESCE(paper_name, ''), status, attempts,
+	       COALESCE(error_message, ''), file_path, sha256, size_bytes, COALESCE(device, ''),
+	       created_at, started_at, finished_at
 	FROM doc_print_job`
 
 type rowScanner interface {
@@ -232,9 +248,9 @@ func (s *Store) scanJob(row rowScanner) (*Job, error) {
 		started, finished sql.NullTime
 	)
 	err := row.Scan(&job.ID, &job.TenantID, &job.UserID, &job.DocType, &job.DocID,
-		&job.DocNo, &job.TemplateID, &job.Copies, &job.PrinterName, &job.Status,
-		&job.Attempts, &job.ErrorMessage, &job.FilePath, &job.SHA256, &job.SizeBytes,
-		&job.Device, &job.CreatedAt, &started, &finished)
+		&job.DocNo, &job.TemplateID, &job.Copies, &job.PrinterName, &job.PaperName,
+		&job.Status, &job.Attempts, &job.ErrorMessage, &job.FilePath, &job.SHA256,
+		&job.SizeBytes, &job.Device, &job.CreatedAt, &started, &finished)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

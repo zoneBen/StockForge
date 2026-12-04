@@ -3,6 +3,7 @@ package printjobs
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -92,9 +93,56 @@ func TestPrintSettingsPrefersNamedForm(t *testing.T) {
 			}, nil
 		},
 	}
-	settings := d.printSettings(context.Background(), "job.pdf")
+	settings, err := d.printSettings(context.Background(), "job.pdf", "")
+	if err != nil {
+		t.Fatalf("settings: %v", err)
+	}
 	if settings != "paper=241*140,portrait,noscale,monochrome,disable-auto-rotation" {
 		t.Fatalf("named form settings = %q", settings)
+	}
+}
+
+func TestPrintSettingsUsesExplicitPaper(t *testing.T) {
+	d := &NativeDispatcher{
+		goos:     "windows",
+		pageSize: func(string) (float64, float64, error) { return 241, 140, nil },
+		formLister: func(context.Context) ([]paperForm, error) {
+			return []paperForm{
+				{Name: "241*140", WidthMM: 241, HeightMM: 140},
+				{Name: "140x241", WidthMM: 140, HeightMM: 241},
+			}, nil
+		},
+	}
+	settings, err := d.printSettings(context.Background(), "job.pdf", "241*140")
+	if err != nil || settings != "paper=241*140,portrait,noscale,monochrome,disable-auto-rotation" {
+		t.Fatalf("explicit paper = %q, %v", settings, err)
+	}
+	settings, err = d.printSettings(context.Background(), "job.pdf", "140x241")
+	if err != nil || settings != "paper=140x241,landscape,noscale,monochrome,disable-auto-rotation" {
+		t.Fatalf("swapped explicit paper = %q, %v", settings, err)
+	}
+}
+
+func TestPrintSettingsRejectsDeletedPaper(t *testing.T) {
+	d := &NativeDispatcher{
+		goos:     "windows",
+		pageSize: func(string) (float64, float64, error) { return 241, 140, nil },
+		formLister: func(context.Context) ([]paperForm, error) {
+			return []paperForm{{Name: "A4", WidthMM: 210, HeightMM: 297}}, nil
+		},
+	}
+	_, err := d.printSettings(context.Background(), "job.pdf", "241*140")
+	if err == nil {
+		t.Fatal("deleted paper was accepted")
+	}
+	var unavailable *PaperUnavailableError
+	if !errors.As(err, &unavailable) {
+		t.Fatalf("error = %T, want *PaperUnavailableError", err)
+	}
+	for _, want := range []string{"241*140", "A4", "重新选择"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("error %q missing %q", err.Error(), want)
+		}
 	}
 }
 
@@ -106,15 +154,19 @@ func TestPrintSettingsFallsBackWithoutForm(t *testing.T) {
 			return []paperForm{{Name: "A4", WidthMM: 210, HeightMM: 297}}, nil
 		},
 	}
-	settings := d.printSettings(context.Background(), "job.pdf")
+	settings, err := d.printSettings(context.Background(), "job.pdf", "")
+	if err != nil {
+		t.Fatalf("settings: %v", err)
+	}
 	if settings != "paper=140mm x 241mm,landscape,noscale,monochrome,disable-auto-rotation" {
 		t.Fatalf("fallback settings = %q", settings)
 	}
 
 	// A failed form query must not block printing.
 	d.formLister = func(context.Context) ([]paperForm, error) { return nil, errors.New("boom") }
-	if settings := d.printSettings(context.Background(), "job.pdf"); settings == "" {
-		t.Fatal("form query failure must fall back to the custom paper size")
+	settings, err = d.printSettings(context.Background(), "job.pdf", "")
+	if err != nil || settings == "" {
+		t.Fatalf("form query failure settings = %q, %v", settings, err)
 	}
 }
 
@@ -127,8 +179,8 @@ func TestPrintSettingsSkipsStandardAndUnknown(t *testing.T) {
 			return nil, nil
 		},
 	}
-	if settings := d.printSettings(context.Background(), "job.pdf"); settings != "" {
-		t.Fatalf("A4 settings = %q, want empty", settings)
+	if settings, err := d.printSettings(context.Background(), "job.pdf", ""); err != nil || settings != "" {
+		t.Fatalf("A4 settings = %q, %v, want empty", settings, err)
 	}
 
 	d = &NativeDispatcher{
@@ -139,13 +191,13 @@ func TestPrintSettingsSkipsStandardAndUnknown(t *testing.T) {
 			return nil, nil
 		},
 	}
-	if settings := d.printSettings(context.Background(), "job.pdf"); settings != "" {
-		t.Fatalf("bad PDF settings = %q, want empty", settings)
+	if settings, err := d.printSettings(context.Background(), "job.pdf", ""); err != nil || settings != "" {
+		t.Fatalf("bad PDF settings = %q, %v, want empty", settings, err)
 	}
 
 	d = &NativeDispatcher{goos: "linux"}
-	if settings := d.printSettings(context.Background(), "job.pdf"); settings != "" {
-		t.Fatalf("linux settings = %q, want empty", settings)
+	if settings, err := d.printSettings(context.Background(), "job.pdf", ""); err != nil || settings != "" {
+		t.Fatalf("linux settings = %q, %v, want empty", settings, err)
 	}
 }
 

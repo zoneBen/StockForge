@@ -23,11 +23,12 @@ const (
 
 type createJobRequest struct {
 	Body struct {
-		DocType    string `json:"doc_type" required:"true"`
-		DocID      string `json:"doc_id" required:"true"`
-		TemplateID string `json:"template_id,omitempty"`
-		Copies     int    `json:"copies,omitempty" doc:"1-99, default 1"`
-		Printer    string `json:"printer_name,omitempty" doc:"Optional printer name understood by the dispatch command"`
+		DocType    string  `json:"doc_type" required:"true"`
+		DocID      string  `json:"doc_id" required:"true"`
+		TemplateID string  `json:"template_id,omitempty"`
+		Copies     int     `json:"copies,omitempty" doc:"1-99, default 1"`
+		Printer    string  `json:"printer_name,omitempty" doc:"Optional printer name understood by the dispatch command"`
+		PaperName  *string `json:"paper_name,omitempty" doc:"Optional Windows printer form; omit to inherit the template paper, send an empty string to auto-match"`
 	}
 	UserAgent string `header:"User-Agent"`
 	DeviceID  string `header:"X-Device-Id"`
@@ -43,6 +44,10 @@ type jobListRequest struct {
 }
 
 type printerListRequest struct{}
+
+type paperListRequest struct {
+	Printer string `query:"printer" doc:"Optional printer name; forms are read from the Windows Forms registry"`
+}
 
 // Register mounts print job endpoints.
 func Register(api huma.API, svc *Service) {
@@ -70,7 +75,7 @@ func Register(api huma.API, svc *Service) {
 		}, CreateInput{
 			DocType: in.Body.DocType, DocID: in.Body.DocID,
 			TemplateID: in.Body.TemplateID, Copies: in.Body.Copies,
-			Printer: in.Body.Printer, Device: device,
+			Printer: in.Body.Printer, Paper: in.Body.PaperName, Device: device,
 		})
 		if err != nil {
 			return nil, err
@@ -144,6 +149,31 @@ func Register(api huma.API, svc *Service) {
 			return nil, err
 		}
 		return httpx.NewList(httpx.TraceFrom(ctx), printers, httpx.DefaultPagination(), int64(len(printers))), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "print.papers.list", Method: http.MethodGet, Path: "/api/v1/print/papers",
+		Summary: "List Windows printer forms available on the server host", Tags: []string{"printing"},
+		Security: secured, Middlewares: huma.Middlewares{authx.RequireAuth()},
+	}, func(ctx context.Context, _ *paperListRequest) (*httpx.List[PaperFormDTO], error) {
+		if svc == nil {
+			return nil, apperr.Internal("print job service is not configured")
+		}
+		caps, _, err := caller(ctx)
+		if err != nil {
+			return nil, err
+		}
+		// Template editors need the list to pick a default paper even when
+		// they do not have permission to run prints.
+		if !caps.Has(PermPrintExecute) &&
+			!caps.Has("printing.template.view") && !caps.Has("printing.template.edit") {
+			return nil, apperr.Forbidden("missing permission: " + PermPrintExecute)
+		}
+		papers, err := svc.ListPaperForms(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewList(httpx.TraceFrom(ctx), papers, httpx.DefaultPagination(), int64(len(papers))), nil
 	})
 }
 

@@ -5,10 +5,12 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -73,6 +75,32 @@ func (s *Service) SetPrinterLister(lister PrinterLister) {
 	}
 }
 
+// ListPaperForms returns the Windows printer forms currently available on the
+// server host. The list is read live each time so a form created or deleted on
+// the computer is reflected immediately.
+func (s *Service) ListPaperForms(ctx context.Context) ([]PaperFormDTO, error) {
+	forms, err := listWindowsForms(ctx)
+	if err != nil {
+		return nil, apperr.Internal("cannot list printer paper forms").WithCause(err)
+	}
+	seen := make(map[string]struct{}, len(forms))
+	out := make([]PaperFormDTO, 0, len(forms))
+	for _, form := range forms {
+		name := strings.TrimSpace(form.Name)
+		if name == "" {
+			continue
+		}
+		key := strings.ToLower(name)
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, PaperFormDTO{Name: name, WidthMM: form.WidthMM, HeightMM: form.HeightMM})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, nil
+}
+
 // ListPrinters returns the printers installed on the server host. A missing
 // lister yields an empty list so clients can still use the default printer.
 func (s *Service) ListPrinters(ctx context.Context) ([]PrinterDTO, error) {
@@ -122,12 +150,26 @@ func (s *Service) Enqueue(ctx context.Context, tenantID int64, caps *authx.Capab
 	if err != nil {
 		return nil, err
 	}
+	paperName := ""
+	paperProvided := in.Paper != nil
+	if paperProvided {
+		paperName = strings.TrimSpace(*in.Paper)
+	}
 	templateID := strings.TrimSpace(in.TemplateID)
 	device := truncate("server-queue:"+strings.TrimSpace(in.Device), 120)
 
 	rendered, err := s.renderer.Render(ctx, tenantID, caps, actor,
 		queueRenderInput(docType, in.DocID, templateID, device))
 	if err != nil {
+		return nil, err
+	}
+	if !paperProvided {
+		// The template's default paper travels with the render result. An
+		// explicit empty paper_name overrides it and asks the dispatcher to
+		// match the PDF page size.
+		paperName = strings.TrimSpace(rendered.PaperName)
+	}
+	if paperName, err = normalizePaperName(paperName); err != nil {
 		return nil, err
 	}
 	if printer == "" {
@@ -163,7 +205,7 @@ func (s *Service) Enqueue(ctx context.Context, tenantID int64, caps *authx.Capab
 		TenantID: tenantID, UserID: actor.UserID, DocType: docType, DocID: docID,
 		DocNo:      s.store.DocNo(ctx, tenantID, docID),
 		TemplateID: templateIDValue(rendered.TemplateID), Copies: copies,
-		PrinterName: printer, Status: StatusPending, Device: device,
+		PrinterName: printer, PaperName: paperName, Status: StatusPending, Device: device,
 		SHA256: sha256Hex(data), SizeBytes: int64(len(data)),
 	}
 	dir := filepath.Join(s.spoolDir, strconv.FormatInt(tenantID, 10))
@@ -257,10 +299,17 @@ func (s *Service) DispatchOnce(ctx context.Context) {
 		return
 	}
 	dispatchCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
-	err = s.dispatcher.Print(dispatchCtx, job.FilePath, job.Copies, job.PrinterName)
+	err = s.dispatcher.Print(dispatchCtx, job.FilePath, job.Copies, job.PrinterName, job.PaperName)
 	cancel()
 	if err != nil {
 		s.logWarn("dispatch print job failed", err)
+		var paperErr *PaperUnavailableError
+		if errors.As(err, &paperErr) {
+			// Retrying cannot recreate a deleted paper form; fail immediately
+			// so the UI shows the actionable message.
+			_ = s.store.FailNow(ctx, job.TenantID, job.ID, err.Error())
+			return
+		}
 		_ = s.store.Finish(ctx, job.TenantID, job.ID, false, err.Error())
 		return
 	}
@@ -311,6 +360,22 @@ func normalizePrinterName(raw string) (string, error) {
 	for _, r := range value {
 		if unicode.IsControl(r) {
 			return "", apperr.Validation("printer_name contains invalid control characters")
+		}
+	}
+	return value, nil
+}
+
+// normalizePaperName trims a Windows printer form name and rejects control
+// characters. The name is passed to the dispatch command as one argv value, so
+// spaces, asterisks and localized text are allowed.
+func normalizePaperName(raw string) (string, error) {
+	value := strings.TrimSpace(raw)
+	if len(value) > 128 {
+		return "", apperr.Validation("paper_name must be <= 128 characters")
+	}
+	for _, r := range value {
+		if unicode.IsControl(r) {
+			return "", apperr.Validation("paper_name contains invalid control characters")
 		}
 	}
 	return value, nil

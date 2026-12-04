@@ -11,13 +11,28 @@ func TestCommandDispatcherArgs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("build dispatcher: %v", err)
 	}
-	args := dispatcher.renderArgs("/tmp/job.pdf", "Office")
+	args := dispatcher.renderArgs("/tmp/job.pdf", "Office", "")
 	want := []string{"lp", "-d", "Office", "/tmp/job.pdf"}
 	assertArgs(t, args, want)
 
-	args = dispatcher.renderArgs("/tmp/job.pdf", "")
+	args = dispatcher.renderArgs("/tmp/job.pdf", "", "")
 	want = []string{"lp", "/tmp/job.pdf"}
 	assertArgs(t, args, want)
+
+	args = dispatcher.renderArgs("/tmp/job.pdf", "Office", "241*140")
+	want = []string{"lp", "-d", "Office", "/tmp/job.pdf"}
+	assertArgs(t, args, want)
+}
+
+func TestCommandDispatcherPaperPlaceholder(t *testing.T) {
+	dispatcher, err := NewCommandDispatcher([]string{"lp", "-o", "media={paper}", "{file}"}, nil)
+	if err != nil {
+		t.Fatalf("build dispatcher: %v", err)
+	}
+	assertArgs(t, dispatcher.renderArgs("/tmp/job.pdf", "", "241*140"),
+		[]string{"lp", "-o", "media=241*140", "/tmp/job.pdf"})
+	assertArgs(t, dispatcher.renderArgs("/tmp/job.pdf", "", ""),
+		[]string{"lp", "/tmp/job.pdf"})
 }
 
 func TestCommandDispatcherRequiresFile(t *testing.T) {
@@ -77,7 +92,7 @@ func (emptyPrinterLister) List(context.Context) ([]PrinterDTO, error) {
 func TestNativeDispatcherRejectsMissingDefaultPrinter(t *testing.T) {
 	dispatcher := NewNativeDispatcher(emptyPrinterLister{})
 	dispatcher.goos = "linux"
-	err := dispatcher.Print(context.Background(), "/tmp/job.pdf", 1, "")
+	err := dispatcher.Print(context.Background(), "/tmp/job.pdf", 1, "", "")
 	if err == nil || !strings.Contains(err.Error(), "no printer is configured") {
 		t.Fatalf("Print error = %v, want no-printer error", err)
 	}

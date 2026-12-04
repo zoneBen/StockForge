@@ -215,7 +215,10 @@ type RenderDTO struct {
 	PageCount       *int   `json:"page_count"`
 	TemplateID      string `json:"template_id"`
 	TemplateVersion int    `json:"template_version"`
-	Cached          bool   `json:"cached"`
+	// PaperName is the template's default Windows printer form, if configured.
+	// The print queue uses it unless the caller overrides the paper.
+	PaperName string `json:"paper_name,omitempty"`
+	Cached    bool   `json:"cached"`
 }
 
 // PreviewDTO is returned by template preview. Exactly one of HTML/PDFBase64
@@ -879,6 +882,7 @@ func (s *Service) Render(ctx context.Context, tenantID int64, caps *authx.Capabi
 		PageCount:       &pageCount,
 		TemplateID:      idString(t.ID),
 		TemplateVersion: t.CurrentVersion,
+		PaperName:       t.Model.Page.PaperName,
 		Cached:          result.Cached,
 	}
 	if err := s.store.InsertPrintLog(ctx, PrintLog{

@@ -15,7 +15,7 @@ import (
 // Dispatcher sends a spooled PDF to a printer. Implementations must not use a
 // shell; arguments are passed as argv.
 type Dispatcher interface {
-	Print(ctx context.Context, file string, copies int, printer string) error
+	Print(ctx context.Context, file string, copies int, printer, paperName string) error
 }
 
 // CommandDispatcher invokes a configured argv template. {file} and {printer}
@@ -56,12 +56,12 @@ func NewCommandDispatcher(argv []string, logger *slog.Logger) (*CommandDispatche
 }
 
 // Print dispatches the PDF copies times.
-func (d *CommandDispatcher) Print(ctx context.Context, file string, copies int, printer string) error {
+func (d *CommandDispatcher) Print(ctx context.Context, file string, copies int, printer, paperName string) error {
 	if copies <= 0 {
 		copies = 1
 	}
 	for copyIndex := 0; copyIndex < copies; copyIndex++ {
-		args := d.renderArgs(file, printer)
+		args := d.renderArgs(file, printer, paperName)
 		runCtx, cancel := context.WithTimeout(ctx, d.timeout)
 		cmd := exec.CommandContext(runCtx, args[0], args[1:]...)
 		output, err := cmd.CombinedOutput()
@@ -79,7 +79,7 @@ func (d *CommandDispatcher) Print(ctx context.Context, file string, copies int, 
 	return nil
 }
 
-func (d *CommandDispatcher) renderArgs(file, printer string) []string {
+func (d *CommandDispatcher) renderArgs(file, printer, paperName string) []string {
 	args := make([]string, 0, len(d.argv)+2)
 	for _, arg := range d.argv {
 		if strings.Contains(arg, "{printer}") {
@@ -90,6 +90,16 @@ func (d *CommandDispatcher) renderArgs(file, printer string) []string {
 				continue
 			}
 			args = append(args, strings.ReplaceAll(arg, "{printer}", printer))
+			continue
+		}
+		if strings.Contains(arg, "{paper}") {
+			if paperName == "" {
+				if len(args) > 0 && (args[len(args)-1] == "-o" || args[len(args)-1] == "--option") {
+					args = args[:len(args)-1]
+				}
+				continue
+			}
+			args = append(args, strings.ReplaceAll(arg, "{paper}", paperName))
 			continue
 		}
 		args = append(args, strings.ReplaceAll(arg, "{file}", file))
@@ -134,18 +144,22 @@ func NewNativeDispatcher(lister PrinterLister) *NativeDispatcher {
 }
 
 // Print dispatches the PDF copies times (each copy is one native print call).
-func (d *NativeDispatcher) Print(ctx context.Context, file string, copies int, printer string) error {
+func (d *NativeDispatcher) Print(ctx context.Context, file string, copies int, printer, paperName string) error {
 	if copies <= 0 {
 		copies = 1
 	}
 	printer = strings.TrimSpace(printer)
+	paperName = strings.TrimSpace(paperName)
 	if printer == "" && d.lister != nil {
 		printers, err := d.lister.List(ctx)
 		if err == nil && len(printers) == 0 {
 			return fmt.Errorf("no printer is configured on the server")
 		}
 	}
-	settings := d.printSettings(ctx, file)
+	settings, err := d.printSettings(ctx, file, paperName)
+	if err != nil {
+		return err
+	}
 	for copyIndex := 0; copyIndex < copies; copyIndex++ {
 		args := d.buildArgsWithSettings(file, printer, settings)
 		binary := args[0]
@@ -179,33 +193,67 @@ func (d *NativeDispatcher) Print(ctx context.Context, file string, copies int, p
 // Passing the custom paper size directly avoids depending on a pre-created
 // Windows form and prevents the driver from falling back to A4, which rotates
 // the page and feeds several continuous forms per page.
-func (d *NativeDispatcher) printSettings(ctx context.Context, file string) string {
+func (d *NativeDispatcher) printSettings(ctx context.Context, file, paperName string) (string, error) {
 	if d.goos != "windows" {
-		return ""
+		return "", nil
 	}
 	pageSize := d.pageSize
 	if pageSize == nil {
 		pageSize = pdfPageSizeMM
 	}
-	widthMM, heightMM, err := pageSize(file)
-	if err != nil || !isImpactFormPaper(widthMM, heightMM) {
-		return ""
+	widthMM, heightMM, pageErr := pageSize(file)
+
+	// An explicit paper (template default or print-time override) wins. Verify
+	// it still exists so a deleted/renamed Windows form produces a clear error
+	// instead of a rotated or A4-fitted job.
+	if paperName != "" {
+		forms, listErr := d.listForms(ctx)
+		if listErr != nil {
+			return "", fmt.Errorf("verify print paper %q: %w", paperName, listErr)
+		}
+		form, ok := findForm(forms, paperName)
+		if !ok {
+			return "", &PaperUnavailableError{Paper: paperName, Available: forms}
+		}
+		portrait := true
+		if pageErr == nil {
+			if approxMM(form.WidthMM, widthMM) && approxMM(form.HeightMM, heightMM) {
+				portrait = true
+			} else if approxMM(form.WidthMM, heightMM) && approxMM(form.HeightMM, widthMM) {
+				portrait = false
+			}
+		}
+		orientation := "landscape"
+		if portrait {
+			orientation = "portrait"
+		}
+		return fmt.Sprintf("paper=%s,%s,noscale,monochrome,disable-auto-rotation", form.Name, orientation), nil
+	}
+
+	if pageErr != nil || !isImpactFormPaper(widthMM, heightMM) {
+		return "", nil
 	}
 	// Prefer the named form the user sees in the PDF viewer. Named forms keep
 	// the driver's own orientation handling and print upright; the custom-size
 	// fallback normalises to portrait + landscape, which some drivers rotate.
-	if d.formLister != nil {
-		if forms, listErr := d.formLister(ctx); listErr == nil {
-			if name, portrait, ok := matchForm(forms, widthMM, heightMM); ok {
-				orientation := "landscape"
-				if portrait {
-					orientation = "portrait"
-				}
-				return fmt.Sprintf("paper=%s,%s,noscale,monochrome,disable-auto-rotation", name, orientation)
+	if forms, listErr := d.listForms(ctx); listErr == nil {
+		if name, portrait, ok := matchForm(forms, widthMM, heightMM); ok {
+			orientation := "landscape"
+			if portrait {
+				orientation = "portrait"
 			}
+			return fmt.Sprintf("paper=%s,%s,noscale,monochrome,disable-auto-rotation", name, orientation), nil
 		}
 	}
-	return formPaperSettings(widthMM, heightMM)
+	return formPaperSettings(widthMM, heightMM), nil
+}
+
+func (d *NativeDispatcher) listForms(ctx context.Context) ([]paperForm, error) {
+	lister := d.formLister
+	if lister == nil {
+		lister = listWindowsForms
+	}
+	return lister(ctx)
 }
 
 // buildArgs returns argv for one copy. The first element is the command on

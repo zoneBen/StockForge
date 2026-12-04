@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // SchemaVersion is the only TemplateModel schema accepted by this server.
@@ -238,7 +239,12 @@ type PageSpec struct {
 	// PrinterType selects the output tuning: STANDARD (default) for laser /
 	// inkjet or DOT_MATRIX for impact printers. It never changes the paper
 	// size; it only changes colours, fills and minimum type size.
-	PrinterType  string  `json:"printer_type,omitempty"`
+	PrinterType string `json:"printer_type,omitempty"`
+	// PaperName is the default Windows printer form (e.g. "241*140") used by
+	// the server print queue. It is independent of Size: Size controls the PDF
+	// page, PaperName selects the physical driver form. An empty value lets
+	// the dispatcher match a form from Size.
+	PaperName    string  `json:"paper_name,omitempty"`
 	HeaderHeight float64 `json:"header_height,omitempty"`
 	FooterHeight float64 `json:"footer_height,omitempty"`
 }
@@ -471,6 +477,16 @@ func (m *TemplateModel) Validate() error {
 		return fmt.Errorf("page.printer_type must be STANDARD or DOT_MATRIX")
 	}
 	m.Page.PrinterType = printerType
+	paperName := strings.TrimSpace(m.Page.PaperName)
+	if len(paperName) > 128 {
+		return fmt.Errorf("page.paper_name must be at most 128 characters")
+	}
+	for _, character := range paperName {
+		if unicode.IsControl(character) {
+			return fmt.Errorf("page.paper_name contains invalid control characters")
+		}
+	}
+	m.Page.PaperName = paperName
 	if err := validateMargin(m.Page.Margin); err != nil {
 		return err
 	}

@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+import { errorMessage } from '@/api/client';
+import { listPrintPapers } from '@/api/printing';
+import type { ServerPaperForm } from '@/api/types';
+import { paperFormLabel } from '../printingModel';
 import {
   FONT_PRESET_OPTIONS,
   ORIENTATION_OPTIONS,
@@ -60,6 +64,37 @@ const formPaper = computed(() => isFormPageSize(size.value));
 const printerType = computed<PrinterTypeValue>(() => {
   const value = stringOf(props.page, 'printer_type', 'STANDARD').toUpperCase();
   return value === 'DOT_MATRIX' ? 'DOT_MATRIX' : 'STANDARD';
+});
+
+const papers = ref<ServerPaperForm[]>([]);
+const papersLoading = ref(false);
+const papersError = ref<string | null>(null);
+const paperName = computed(() => stringOf(props.page, 'paper_name', '').trim());
+const paperMissing = computed(
+  () =>
+    Boolean(paperName.value) &&
+    !papersLoading.value &&
+    papers.value.length > 0 &&
+    !papers.value.some(
+      (paper) => paper.name.trim().toLowerCase() === paperName.value.toLowerCase(),
+    ),
+);
+
+async function loadPapers(): Promise<void> {
+  papersLoading.value = true;
+  papersError.value = null;
+  try {
+    papers.value = await listPrintPapers();
+  } catch (error: unknown) {
+    papers.value = [];
+    papersError.value = errorMessage(error);
+  } finally {
+    papersLoading.value = false;
+  }
+}
+
+onMounted(() => {
+  void loadPapers();
 });
 const headerHeight = computed(() => readNumber(props.page.header_height, 0));
 const footerHeight = computed(() => readNumber(props.page.footer_height, 0));
@@ -150,6 +185,10 @@ function onPrinterType(event: Event): void {
   updatePage({ printer_type: eventValue(event) as PrinterTypeValue });
 }
 
+function onPaperName(event: Event): void {
+  updatePage({ paper_name: eventValue(event) });
+}
+
 function onMargin(side: string, event: Event): void {
   const parsed = parseNumber(eventValue(event));
   if (parsed !== null) {
@@ -226,6 +265,42 @@ function onFontInput(event: Event): void {
             </option>
           </select>
         </label>
+        <label class="form-field pt-full">
+          <span>默认打印纸张</span>
+          <select
+            :value="paperName"
+            :disabled="readonly || papersLoading"
+            @change="onPaperName"
+          >
+            <option value="">自动匹配（按纸张尺寸）</option>
+            <option v-if="paperMissing" :value="paperName">
+              {{ paperName }}（当前电脑不存在）
+            </option>
+            <option v-for="paper in papers" :key="paper.name" :value="paper.name">
+              {{ paperFormLabel(paper) }}
+            </option>
+          </select>
+          <small v-if="papersError" class="form-error">
+            纸张列表读取失败：{{ papersError }}
+          </small>
+          <small v-else-if="paperMissing" class="form-error">
+            该纸张已从当前电脑删除或改名，打印时会提示重新选择。
+          </small>
+          <small v-else class="form-hint">
+            打印时优先使用该纸张；留空则按纸张尺寸自动匹配驱动的纸张规格。
+          </small>
+        </label>
+        <div class="form-field pt-full">
+          <span>&nbsp;</span>
+          <button
+            type="button"
+            class="ghost-button small-button"
+            :disabled="readonly || papersLoading"
+            @click="loadPapers"
+          >
+            {{ papersLoading ? '读取中…' : '刷新纸张列表' }}
+          </button>
+        </div>
       </div>
       <p v-if="formPaper" class="form-hint">
         241 / 381 型连续纸固定按纵向进纸，方向已锁定。请在打印机原生驱动中创建并选择 241×140 / 241×93 等纸张（通用 IPP/WSD 驱动通常只有 A4，会旋转、缩放并多张走纸）；模板已预留 25 mm 侧边距，避免右侧缺字。

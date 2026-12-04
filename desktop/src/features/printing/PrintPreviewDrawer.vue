@@ -6,6 +6,7 @@ import { openPdf, savePdf } from '@/api/printLocal';
 import {
   createPrintJob,
   getPrintJob,
+  listPrintPapers,
   listPrinters,
   listPrintTemplates,
   renderPrintDocument,
@@ -15,6 +16,7 @@ import {
   base64ToBytes,
   downloadBlob,
   formatBytes,
+  paperFormLabel,
   pdfBlobFromBase64,
   printerDisplayName,
   renderFileName,
@@ -24,6 +26,7 @@ import type {
   PrintJob,
   PrintRenderResult,
   PrintTemplate,
+  ServerPaperForm,
   ServerPrinter,
 } from '@/api/types';
 
@@ -67,6 +70,11 @@ const printers = ref<ServerPrinter[]>([]);
 const printersLoading = ref(false);
 const printersError = ref<string | null>(null);
 const selectedPrinter = ref('');
+const papers = ref<ServerPaperForm[]>([]);
+const papersLoading = ref(false);
+const papersError = ref<string | null>(null);
+const selectedPaper = ref('');
+const paperNotice = ref<string | null>(null);
 const printing = ref(false);
 const printJob = ref<PrintJob | null>(null);
 const printNotice = ref<{
@@ -93,6 +101,27 @@ const selectedTemplate = computed(
     templates.value.find((template) => template.id === selectedTemplateId.value) ??
     null,
 );
+
+/** Default Windows printer form stored on the selected template. */
+const templateDefaultPaper = computed<string>(() => {
+  const model = selectedTemplate.value?.model;
+  if (!isRecord(model)) {
+    return '';
+  }
+  const page = model.page;
+  if (!isRecord(page)) {
+    return '';
+  }
+  return typeof page.paper_name === 'string' ? page.paper_name.trim() : '';
+});
+
+const paperNames = computed(
+  () => new Set(papers.value.map((paper) => paper.name.trim().toLowerCase())),
+);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
 
 const canRender = computed(
   () => Boolean(props.docId) && !rendering.value && copies.value >= 1 && copies.value <= 99,
@@ -138,11 +167,17 @@ async function initialise(): Promise<void> {
   printersError.value = null;
   printersLoading.value = false;
   selectedPrinter.value = '';
+  papers.value = [];
+  papersError.value = null;
+  papersLoading.value = false;
+  selectedPaper.value = '';
+  paperNotice.value = null;
   printJob.value = null;
   printNotice.value = null;
-  await Promise.all([loadTemplates(), loadPrinters()]);
+  await Promise.all([loadTemplates(), loadPrinters(), loadPapers()]);
   applyInitialTemplate();
   applyPrinterDefault();
+  applyPaperDefault();
 }
 
 /** Select the requested active template, falling back to auto matching. */
@@ -176,6 +211,58 @@ async function loadPrinters(): Promise<void> {
   }
 }
 
+/** Read the Windows forms live so a form created/deleted on the PC is seen. */
+async function loadPapers(): Promise<void> {
+  papersLoading.value = true;
+  papersError.value = null;
+  try {
+    papers.value = await listPrintPapers();
+    applyPaperDefault(false);
+  } catch (error: unknown) {
+    papers.value = [];
+    papersError.value = errorMessage(error);
+  } finally {
+    papersLoading.value = false;
+  }
+}
+
+/**
+ * Select the template's default paper. If it no longer exists on this
+ * computer, clear the selection and surface a warning instead of sending a
+ * job that would fail on the server.
+ */
+function applyPaperDefault(force = true): void {
+  const defaultPaper = templateDefaultPaper.value;
+  const selected = selectedPaper.value.trim();
+  paperNotice.value = null;
+  const listLoaded = papers.value.length > 0;
+
+  // A manual selection that disappeared (form deleted/renamed) must not be
+  // sent to the server.
+  if (selected && listLoaded && !paperNames.value.has(selected.toLowerCase())) {
+    paperNotice.value = `打印纸张「${selected}」在当前电脑上不存在或已改名，请重新选择。`;
+    selectedPaper.value = '';
+    return;
+  }
+
+  if (!defaultPaper) {
+    if (force) {
+      selectedPaper.value = '';
+    }
+    return;
+  }
+  if (listLoaded && !paperNames.value.has(defaultPaper.toLowerCase())) {
+    if (!selected || selected.toLowerCase() === defaultPaper.toLowerCase()) {
+      paperNotice.value = `模板默认纸张「${defaultPaper}」在当前电脑上不存在或已改名，请重新选择打印纸张。`;
+      selectedPaper.value = '';
+    }
+    return;
+  }
+  if (force || !selectedPaper.value) {
+    selectedPaper.value = defaultPaper;
+  }
+}
+
 /** Template default first, then the server default, then the OS default. */
 function defaultPrinterFor(template: PrintTemplate | null): string {
   const own = template?.default_printer?.trim() ?? '';
@@ -191,6 +278,7 @@ watch(selectedTemplateId, (id) => {
     templateNotice.value = null;
   }
   applyPrinterDefault();
+  applyPaperDefault();
   printNotice.value = null;
   printJob.value = null;
 });
@@ -285,11 +373,12 @@ function jobNotice(job: PrintJob): {
   }
   if (job.status === 'SUCCESS') {
     const target = job.printer_name
-      ? `打印机「${job.printer_name}」`
+      ? `打印机「${printerDisplayName(job.printer_name)}」`
       : '服务器默认打印机';
+    const paper = job.paper_name ? `，纸张「${job.paper_name}」` : '';
     return {
       tone: 'ok',
-      message: `已发送到${target}。`,
+      message: `已发送到${target}${paper}。`,
     };
   }
   return {
@@ -332,6 +421,9 @@ async function directPrint(): Promise<void> {
       template_id: selectedTemplateId.value || undefined,
       copies: copies.value,
       printer_name: selectedPrinter.value.trim() || undefined,
+      // Always send the paper (empty string means "auto match"), so choosing
+      // 自动匹配 explicitly overrides the template default.
+      paper_name: selectedPaper.value.trim(),
     });
     printJob.value = job;
     printNotice.value = jobNotice(job);
@@ -530,6 +622,23 @@ function openForPrint(): void {
             </option>
           </select>
         </label>
+        <label class="form-field print-direct__paper">
+          <span>打印纸张</span>
+          <select v-model="selectedPaper" :disabled="papersLoading || printing">
+            <option value="">自动匹配（按页面尺寸）</option>
+            <option v-for="paper in papers" :key="paper.name" :value="paper.name">
+              {{ paperFormLabel(paper) }}
+            </option>
+          </select>
+        </label>
+        <button
+          type="button"
+          class="ghost-button small-button"
+          :disabled="papersLoading || printing"
+          @click="loadPapers"
+        >
+          {{ papersLoading ? '刷新中…' : '刷新纸张' }}
+        </button>
         <button
           type="button"
           class="primary-button print-direct__action"
@@ -545,6 +654,12 @@ function openForPrint(): void {
       </p>
       <p v-else-if="printersError" class="form-hint print-direct__hint">
         {{ printersError }}
+      </p>
+      <p v-if="papersError" class="form-hint print-direct__hint">
+        纸张列表读取失败：{{ papersError }}
+      </p>
+      <p v-if="paperNotice" class="print-direct__notice is-warn" role="alert">
+        {{ paperNotice }}
       </p>
 
       <p
@@ -637,6 +752,11 @@ function openForPrint(): void {
 }
 
 .print-direct__printer {
+  flex: 1 1 220px;
+  margin: 0;
+}
+
+.print-direct__paper {
   flex: 1 1 220px;
   margin: 0;
 }

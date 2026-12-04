@@ -39,12 +39,14 @@ type recordingDispatcher struct {
 	files   []string
 	copies  int
 	printer string
+	paper   string
 }
 
-func (d *recordingDispatcher) Print(ctx context.Context, file string, copies int, printer string) error {
+func (d *recordingDispatcher) Print(ctx context.Context, file string, copies int, printer, paperName string) error {
 	d.files = append(d.files, file)
 	d.copies = copies
 	d.printer = printer
+	d.paper = paperName
 	return nil
 }
 

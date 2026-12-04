@@ -1000,6 +1000,13 @@ export interface ServerPrinter {
   is_default: boolean;
 }
 
+/** One Windows printer form reported by the server host. */
+export interface ServerPaperForm {
+  name: string;
+  width_mm: number;
+  height_mm: number;
+}
+
 /** Server print job returned by /print/jobs. */
 export interface PrintJob {
   id: string;
@@ -1009,6 +1016,7 @@ export interface PrintJob {
   template_id: string | null;
   copies: number;
   printer_name?: string;
+  paper_name?: string;
   status: string;
   attempts: number;
   error_message?: string;
@@ -1026,6 +1034,8 @@ export interface PrintJobInput {
   template_id?: string;
   copies?: number;
   printer_name?: string;
+  /** Windows printer form; defaults to the template's page.paper_name. */
+  paper_name?: string;
 }
 
 /** Reusable plain-text clause library entry for print templates. */

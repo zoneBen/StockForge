@@ -1471,6 +1471,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/print/papers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Windows printer forms available on the server host */
+        get: operations["print.papers.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/print/printers": {
         parameters: {
             query?: never;
@@ -2922,6 +2939,8 @@ export interface components {
             copies?: number;
             doc_id: string;
             doc_type: string;
+            /** @description Optional Windows printer form; omit to inherit the template paper, send an empty string to auto-match */
+            paper_name?: string;
             /** @description Optional printer name understood by the dispatch command */
             printer_name?: string;
             template_id?: string;
@@ -3390,6 +3409,10 @@ export interface components {
             data: components["schemas"]["NotificationDTO"][] | null;
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeListPaperFormDTO: {
+            data: components["schemas"]["PaperFormDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeListPartnerDTO: {
             data: components["schemas"]["PartnerDTO"][] | null;
             meta: components["schemas"]["Meta"];
@@ -3768,6 +3791,7 @@ export interface components {
             error_message?: string;
             finished_at?: string;
             id: string;
+            paper_name?: string;
             printer_name?: string;
             sha256: string;
             /** Format: int64 */
@@ -4006,7 +4030,16 @@ export interface components {
             header_height?: number;
             margin: components["schemas"]["Margin"];
             orientation: string;
+            paper_name?: string;
+            printer_type?: string;
             size: string;
+        };
+        PaperFormDTO: {
+            /** Format: double */
+            height_mm: number;
+            name: string;
+            /** Format: double */
+            width_mm: number;
         };
         PartnerAgingDTO: {
             buckets: components["schemas"]["AgingBucketsDTO"];
@@ -4448,6 +4481,7 @@ export interface components {
             file_name: string;
             /** Format: int64 */
             page_count: number | null;
+            paper_name?: string;
             pdf_base64: string;
             sha256: string;
             /** Format: int64 */
@@ -8716,6 +8750,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeRenderDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "print.papers.list": {
+        parameters: {
+            query?: {
+                /** @description Optional printer name; forms are read from the Windows Forms registry */
+                printer?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListPaperFormDTO"];
                 };
             };
             /** @description Error */
