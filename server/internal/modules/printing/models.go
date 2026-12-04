@@ -244,9 +244,36 @@ type PageSpec struct {
 	// the server print queue. It is independent of Size: Size controls the PDF
 	// page, PaperName selects the physical driver form. An empty value lets
 	// the dispatcher match a form from Size.
-	PaperName    string  `json:"paper_name,omitempty"`
+	PaperName string `json:"paper_name,omitempty"`
+	// PrintScale / PrintOffsetX / PrintOffsetY correct the rendered content at
+	// print time. They apply to every printer type (laser, inkjet and impact):
+	//   transformed = origin + (original - origin) * PrintScale + offset
+	// The origin is the page content box's top-left corner (the page margin).
+	// Offsets are millimetres and may be negative (left/up).
+	PrintScale   float64 `json:"print_scale,omitempty"`
+	PrintOffsetX float64 `json:"print_offset_x,omitempty"`
+	PrintOffsetY float64 `json:"print_offset_y,omitempty"`
 	HeaderHeight float64 `json:"header_height,omitempty"`
 	FooterHeight float64 `json:"footer_height,omitempty"`
+}
+
+// PrintTransform returns the effective print correction. Scale defaults to 1
+// and offsets default to 0; Validate normalises the stored values.
+func (p PageSpec) PrintTransform() (scale, offsetX, offsetY float64) {
+	scale = p.PrintScale
+	if scale == 0 {
+		scale = 1
+	}
+	return scale, p.PrintOffsetX, p.PrintOffsetY
+}
+
+// TransformPoint applies the print correction to a page-coordinate point.
+func (p PageSpec) TransformPoint(x, y float64) (float64, float64) {
+	scale, offsetX, offsetY := p.PrintTransform()
+	originX := p.Margin.Left
+	originY := p.Margin.Top
+	return originX + (x-originX)*scale + offsetX,
+		originY + (y-originY)*scale + offsetY
 }
 
 // IsDotMatrix reports whether the model targets an impact printer.
@@ -487,6 +514,18 @@ func (m *TemplateModel) Validate() error {
 		}
 	}
 	m.Page.PaperName = paperName
+	if m.Page.PrintScale == 0 {
+		m.Page.PrintScale = 1
+	}
+	if m.Page.PrintScale < 0.5 || m.Page.PrintScale > 2 {
+		return fmt.Errorf("page.print_scale must be between 0.5 and 2")
+	}
+	if m.Page.PrintOffsetX < -200 || m.Page.PrintOffsetX > 200 {
+		return fmt.Errorf("page.print_offset_x must be between -200 and 200 mm")
+	}
+	if m.Page.PrintOffsetY < -200 || m.Page.PrintOffsetY > 200 {
+		return fmt.Errorf("page.print_offset_y must be between -200 and 200 mm")
+	}
 	if err := validateMargin(m.Page.Margin); err != nil {
 		return err
 	}

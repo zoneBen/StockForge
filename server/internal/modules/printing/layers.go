@@ -58,9 +58,11 @@ func stampLayers(ctx context.Context, tenantID int64, model *TemplateModel, data
 		if skip {
 			continue
 		}
-		targetWidthMM := layerTargetWidthMM(layer, asset)
+		printScale, _, _ := model.Page.PrintTransform()
+		targetWidthMM := layerTargetWidthMM(layer, asset) * printScale
+		x, y := model.Page.TransformPoint(layer.X, layer.Y)
 		scale := targetWidthMM * mmToPt / float64(asset.WidthPx)
-		desc := layerWatermarkDesc(layer.X, layer.Y, scale, layerOpacity(layer), layer.Rotation)
+		desc := layerWatermarkDesc(x, y, scale, layerOpacity(layer), layer.Rotation)
 		next, err := addImageWatermark(out, asset.Data, desc, layerPageSelection(layer.Page))
 		if err != nil {
 			return nil, fmt.Errorf("layers[%d]: %w", i,

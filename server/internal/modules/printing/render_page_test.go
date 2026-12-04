@@ -262,6 +262,9 @@ func TestSalesOrderDotMatrixPresets(t *testing.T) {
 			if !builtin.model.IsDotMatrix() {
 				t.Fatalf("%s is not a dot-matrix template", tc.code)
 			}
+			if builtin.model.Page.PrintOffsetX != -15 {
+				t.Fatalf("%s print_offset_x = %v, want -15", tc.code, builtin.model.Page.PrintOffsetX)
+			}
 			if err := builtin.model.Validate(); err != nil {
 				t.Fatalf("%s does not validate: %v", tc.code, err)
 			}
@@ -333,40 +336,55 @@ func TestSalesOrderDotMatrixPresetsFitOneForm(t *testing.T) {
 	}
 }
 
-func TestDotMatrixMarginsReservePrintableStrip(t *testing.T) {
+func TestPrintTransformCSS(t *testing.T) {
 	model := baseModel(Block{Type: BlockText, Content: "x"})
-	model.Page.Size = "241X140"
-	model.Page.Margin = Margin{Top: 5, Right: 25, Bottom: 5, Left: 25}
-	// Standard output keeps the template margins.
-	if left, right := dotMatrixMargins(&model); left != 25 || right != 25 {
-		t.Fatalf("standard margins = %v/%v, want 25/25", left, right)
-	}
-	// Dot-matrix output shifts content left, keeping its 191 mm width, so the
-	// right edge stops at 201 mm inside the 203 mm printable strip.
-	model.Page.PrinterType = PrinterTypeDotMatrix
-	if left, right := dotMatrixMargins(&model); left != 10 || right != 40 {
-		t.Fatalf("dot-matrix margins = %v/%v, want 10/40", left, right)
-	}
+	model.Page.PrintScale = 0.95
+	model.Page.PrintOffsetX = -15
+	model.Page.PrintOffsetY = 3
 	out, err := RenderHTML(&model, nil)
 	if err != nil {
 		t.Fatalf("render: %v", err)
 	}
-	if !strings.Contains(out, "margin: 5mm 40mm 5mm 10mm") {
-		t.Fatalf("dot-matrix page margin missing from CSS:\n%s", out)
+	want := "transform: translate(-15mm, 3mm) scale(0.95); transform-origin: top left;"
+	if !strings.Contains(out, want) {
+		t.Fatalf("print transform missing %q:\n%s", want, out)
 	}
 }
 
-func TestDotMatrixMarginsNarrowTemplate(t *testing.T) {
+func TestPrintTransformDefaultsAndValidation(t *testing.T) {
 	model := baseModel(Block{Type: BlockText, Content: "x"})
-	model.Page.Size = "241X93"
-	model.Page.PrinterType = PrinterTypeDotMatrix
-	model.Page.Margin = Margin{Top: 5, Right: 5, Bottom: 5, Left: 5}
-	if left, right := dotMatrixMargins(&model); left != 5 || right != 40 {
-		t.Fatalf("narrow margins = %v/%v, want 5/40", left, right)
+	out, err := RenderHTML(&model, nil)
+	if err != nil {
+		t.Fatalf("render: %v", err)
 	}
-	model.Page.Size = "381X140"
-	model.Page.Margin = Margin{Top: 5, Right: 25, Bottom: 5, Left: 25}
-	if left, right := dotMatrixMargins(&model); left != 12 || right != 38 {
-		t.Fatalf("381 margins = %v/%v, want 12/38", left, right)
+	if strings.Contains(out, "scale(") {
+		t.Fatalf("default transform should be omitted:\n%s", out)
+	}
+
+	model.Page.PrintScale = 0.4
+	if err := model.Validate(); err == nil || !strings.Contains(err.Error(), "print_scale") {
+		t.Fatalf("scale validation = %v", err)
+	}
+	model.Page.PrintScale = 1
+	model.Page.PrintOffsetX = 201
+	if err := model.Validate(); err == nil || !strings.Contains(err.Error(), "print_offset_x") {
+		t.Fatalf("offset validation = %v", err)
+	}
+}
+
+func TestTransformPoint(t *testing.T) {
+	page := PageSpec{
+		Margin:       Margin{Top: 5, Left: 25},
+		PrintScale:   0.9,
+		PrintOffsetX: -15,
+		PrintOffsetY: 2,
+	}
+	x, y := page.TransformPoint(25, 5)
+	if x != 10 || y != 7 {
+		t.Fatalf("origin transform = %v/%v, want 10/7", x, y)
+	}
+	x, y = page.TransformPoint(225, 145)
+	if math.Abs(x-190) > 0.001 || math.Abs(y-133) > 0.001 {
+		t.Fatalf("far point transform = %v/%v, want 190/133", x, y)
 	}
 }

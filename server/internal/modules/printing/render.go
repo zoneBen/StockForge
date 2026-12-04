@@ -50,8 +50,9 @@ func RenderHTML(model *TemplateModel, data map[string]any) (string, error) {
 	out.WriteString("</title>\n<style>\n")
 	out.WriteString(printCSS(model))
 	out.WriteString("</style></head><body>\n")
+	out.WriteString("<div class=\"sf-root\">\n")
 	out.WriteString(body.String())
-	out.WriteString("</body></html>\n")
+	out.WriteString("</div>\n</body></html>\n")
 	return out.String(), nil
 }
 
@@ -170,12 +171,10 @@ func printCSS(model *TemplateModel) string {
 		pageNumberColor = "#000000"
 		pageNumberSize = 9
 	}
-	marginLeft, marginRight := dotMatrixMargins(model)
-
 	var b strings.Builder
 	b.WriteString("@page { size: " + pageCSSSize(model.Page.Size, model.Page.Orientation) + "; margin: ")
-	b.WriteString(mm(model.Page.Margin.Top) + " " + mm(marginRight) + " " +
-		mm(model.Page.Margin.Bottom) + " " + mm(marginLeft) + "; ")
+	b.WriteString(mm(model.Page.Margin.Top) + " " + mm(model.Page.Margin.Right) + " " +
+		mm(model.Page.Margin.Bottom) + " " + mm(model.Page.Margin.Left) + "; ")
 	if format := pageNumberFormat(model.Blocks); format != "" {
 		b.WriteString("@bottom-center { content: " + pageNumberCSS(format) + "; font-size: " + pt(pageNumberSize) + "; color: " + pageNumberColor + "; } ")
 	}
@@ -184,6 +183,13 @@ func printCSS(model *TemplateModel) string {
 	b.WriteString("html, body { margin: 0; padding: 0; }\n")
 	b.WriteString("body { font-family: " + model.Theme.FontFamily + "; font-size: ")
 	b.WriteString(pt(fontSize) + "; line-height: " + formatFloat(lineHeight) + "; color: " + textColor + "; }\n")
+	scale, offsetX, offsetY := model.Page.PrintTransform()
+	b.WriteString(".sf-root { width: 100%; ")
+	if scale != 1 || offsetX != 0 || offsetY != 0 {
+		b.WriteString("transform: translate(" + mm(offsetX) + ", " + mm(offsetY) + ") scale(" +
+			formatFloat(scale) + "); transform-origin: top left; ")
+	}
+	b.WriteString("}\n")
 	b.WriteString(".sf-body { width: 100%; }\n")
 	b.WriteString(".sf-header { margin-bottom: 4mm; }\n")
 	b.WriteString(".sf-footer { margin-top: 4mm; }\n")
@@ -230,53 +236,6 @@ func printCSS(model *TemplateModel) string {
 type renderContext struct {
 	data      map[string]any
 	dotMatrix bool
-}
-
-// Impact-printable widths for the common Chinese fan-fold rolls. The driver
-// maps the left edge of the page to the left edge of the printable area, so
-// anything beyond these widths is silently cut off on the right.
-const (
-	impactPrintableWidth241MM = 203.0
-	impactPrintableWidth381MM = 345.0
-	impactEdgeSafetyMM        = 2.0
-	impactMinLeftMarginMM     = 5.0
-)
-
-// dotMatrixMargins shifts the content left on impact paper while keeping its
-// width unchanged. The laser/inkjet path keeps the template margins, so the
-// same template can print on both without the rightmost column being clipped.
-func dotMatrixMargins(model *TemplateModel) (left, right float64) {
-	left = model.Page.Margin.Left
-	right = model.Page.Margin.Right
-	if !model.IsDotMatrix() {
-		return left, right
-	}
-	size := strings.ToUpper(strings.TrimSpace(model.Page.Size))
-	var printable float64
-	switch {
-	case strings.HasPrefix(size, "241X"):
-		printable = impactPrintableWidth241MM
-	case strings.HasPrefix(size, "381X"):
-		printable = impactPrintableWidth381MM
-	default:
-		return left, right
-	}
-	pageWidth, _ := pageDimensionsMM(model.Page.Size, model.Page.Orientation)
-	if pageWidth <= printable {
-		return left, right
-	}
-	newRight := pageWidth - printable + impactEdgeSafetyMM
-	sum := left + right
-	if sum < newRight+impactMinLeftMarginMM {
-		// The template margins are too small to shift; reserve the printable
-		// strip and accept a slightly narrower content area.
-		return impactMinLeftMarginMM, newRight
-	}
-	left = sum - newRight
-	if left < impactMinLeftMarginMM {
-		left = impactMinLeftMarginMM
-	}
-	return left, newRight
 }
 
 func renderBlock(b *Block, ctx renderContext, depth int) (string, error) {

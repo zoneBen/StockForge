@@ -658,7 +658,7 @@ func (s *Service) Preview(ctx context.Context, tenantID int64, caps *authx.Capab
 	if err != nil {
 		return nil, mapRendererError(err)
 	}
-	result.Data, err = sealPDFIfNeeded(t.Model.Seal, seal, result.Data)
+	result.Data, err = sealPDFIfNeeded(t.Model.Seal, seal, result.Data, t.Model.Page)
 	if err != nil {
 		return nil, err
 	}
@@ -841,7 +841,7 @@ func (s *Service) Render(ctx context.Context, tenantID int64, caps *authx.Capabi
 		fail(err.Error())
 		return nil, mapRendererError(err)
 	}
-	result.Data, err = sealPDFIfNeeded(t.Model.Seal, seal, result.Data)
+	result.Data, err = sealPDFIfNeeded(t.Model.Seal, seal, result.Data, t.Model.Page)
 	if err != nil {
 		fail(err.Error())
 		return nil, err

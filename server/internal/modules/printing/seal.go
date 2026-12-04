@@ -58,14 +58,18 @@ func attachSealImage(data map[string]any, seal []byte) {
 }
 
 // sealPDFIfNeeded stamps the configured seal onto the rendered PDF.
-func sealPDFIfNeeded(spec *SealSpec, seal, pdf []byte) ([]byte, error) {
+func sealPDFIfNeeded(spec *SealSpec, seal, pdf []byte, page PageSpec) ([]byte, error) {
 	if spec == nil || !spec.Enabled {
 		return pdf, nil
 	}
 	if len(seal) == 0 {
 		return nil, apperr.Validation("请先在公司信息中上传电子签章图片")
 	}
-	out, err := stampSeal(pdf, seal, *spec)
+	transformed := *spec
+	scale, _, _ := page.PrintTransform()
+	transformed.X, transformed.Y = page.TransformPoint(spec.X, spec.Y)
+	transformed.Width = spec.Width * scale
+	out, err := stampSeal(pdf, seal, transformed)
 	if err != nil {
 		return nil, apperr.Internal("cannot stamp the electronic seal").WithCause(err)
 	}

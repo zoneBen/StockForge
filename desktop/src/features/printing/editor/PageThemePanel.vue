@@ -98,6 +98,9 @@ onMounted(() => {
 });
 const headerHeight = computed(() => readNumber(props.page.header_height, 0));
 const footerHeight = computed(() => readNumber(props.page.footer_height, 0));
+const printScale = computed(() => readNumber(props.page.print_scale, 1));
+const printOffsetX = computed(() => readNumber(props.page.print_offset_x, 0));
+const printOffsetY = computed(() => readNumber(props.page.print_offset_y, 0));
 
 const defaultFontFamily = FONT_PRESET_OPTIONS[0]?.fontFamily ?? 'sans-serif';
 const fontFamily = computed(() =>
@@ -149,6 +152,16 @@ function reserveError(value: number, label: string): string | null {
   return numberError(value, { min: 0, max: 100, label, unit: ' mm' });
 }
 
+const printScaleError = computed(() =>
+  numberError(printScale.value, { min: 0.5, max: 2, label: '打印缩放比例' }),
+);
+const printOffsetXError = computed(() =>
+  numberError(printOffsetX.value, { min: -200, max: 200, label: 'X 偏移', unit: ' mm' }),
+);
+const printOffsetYError = computed(() =>
+  numberError(printOffsetY.value, { min: -200, max: 200, label: 'Y 偏移', unit: ' mm' }),
+);
+
 function updatePage(patch: Record<string, unknown>): void {
   if (props.readonly) {
     return;
@@ -197,6 +210,16 @@ function onMargin(side: string, event: Event): void {
 }
 
 function onReserve(field: 'header_height' | 'footer_height', event: Event): void {
+  const parsed = parseNumber(eventValue(event));
+  if (parsed !== null) {
+    updatePage({ [field]: parsed });
+  }
+}
+
+function onPrintTransform(
+  field: 'print_scale' | 'print_offset_x' | 'print_offset_y',
+  event: Event,
+): void {
   const parsed = parseNumber(eventValue(event));
   if (parsed !== null) {
     updatePage({ [field]: parsed });
@@ -303,10 +326,67 @@ function onFontInput(event: Event): void {
         </div>
       </div>
       <p v-if="formPaper" class="form-hint">
-        241 / 381 型连续纸固定按纵向进纸，方向已锁定。请在打印机原生驱动中创建并选择 241×140 / 241×93 等纸张（通用 IPP/WSD 驱动通常只有 A4，会旋转、缩放并多张走纸）；模板已预留 25 mm 侧边距，避免右侧缺字。
+        241 / 381 型连续纸固定按纵向进纸，方向已锁定。请在打印机原生驱动中创建并选择 241×140 / 241×93 等纸张（通用 IPP/WSD 驱动通常只有 A4，会旋转、缩放并多张走纸）。针式预置默认 X 偏移 -15mm，可在下方「打印校正」中按实际走纸微调。
       </p>
       <p v-else-if="printerType === 'DOT_MATRIX'" class="form-hint">
-        针式打印模式会强制纯黑单色、取消表格灰底并放大小字号；输出时内容会自动左移，为 241 / 381 型连续纸右侧的走纸边距留空（241 纸约 40mm），画布仍按上面的模板边距显示。
+        针式打印模式会强制纯黑单色、取消表格灰底并放大小字号；如右侧被走纸边界裁掉，请在下方「打印校正」调整 X 偏移或缩放。
+      </p>
+    </div>
+
+    <div class="pt-section">
+      <h3>打印校正</h3>
+      <div class="form-grid">
+        <label class="form-field">
+          <span>缩放比例</span>
+          <input
+            type="number"
+            min="0.5"
+            max="2"
+            step="0.01"
+            :value="printScale"
+            :disabled="readonly"
+            :aria-invalid="printScaleError ? 'true' : undefined"
+            @input="onPrintTransform('print_scale', $event)"
+          />
+          <small v-if="printScaleError" class="form-error" role="alert">
+            {{ printScaleError }}
+          </small>
+        </label>
+        <label class="form-field">
+          <span>X 偏移（mm）</span>
+          <input
+            type="number"
+            min="-200"
+            max="200"
+            step="1"
+            :value="printOffsetX"
+            :disabled="readonly"
+            :aria-invalid="printOffsetXError ? 'true' : undefined"
+            @input="onPrintTransform('print_offset_x', $event)"
+          />
+          <small v-if="printOffsetXError" class="form-error" role="alert">
+            {{ printOffsetXError }}
+          </small>
+        </label>
+        <label class="form-field">
+          <span>Y 偏移（mm）</span>
+          <input
+            type="number"
+            min="-200"
+            max="200"
+            step="1"
+            :value="printOffsetY"
+            :disabled="readonly"
+            :aria-invalid="printOffsetYError ? 'true' : undefined"
+            @input="onPrintTransform('print_offset_y', $event)"
+          />
+          <small v-if="printOffsetYError" class="form-error" role="alert">
+            {{ printOffsetYError }}
+          </small>
+        </label>
+      </div>
+      <p class="form-hint">
+        以内容左上角为原点：正数向右/向下，负数向左/向上；缩放与偏移对激光、喷墨和针式打印都生效。主要用于单页模板的打印校正，多页模板建议保持缩放 1、偏移 0；画布按模板边距显示，最终以生成的 PDF 为准。
       </p>
     </div>
 

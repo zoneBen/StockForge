@@ -332,12 +332,12 @@ func salesOrderDotMatrixModel(title, size string) TemplateModel {
 			Size:        size,
 			Orientation: "PORTRAIT",
 			PrinterType: PrinterTypeDotMatrix,
-			// A 241 mm roll has roughly 210 mm of printable width between the
-			// tractor strips. The 25 mm side margins keep the 191 mm content
-			// clear of the right edge (users reported the last column being
-			// clipped with 20 mm margins). Tight vertical margins leave room
-			// for a few table rows on a third-cut (93 mm) form.
-			Margin: Margin{Top: 5, Right: 25, Bottom: 5, Left: 25},
+			// A 241 mm roll exposes about 203 mm of printable width. The 25 mm
+			// side margins leave a 191 mm content area, and the -15 mm print
+			// offset keeps its right edge inside the printable strip. The
+			// offset is a template parameter, editable in the visual editor.
+			Margin:       Margin{Top: 5, Right: 25, Bottom: 5, Left: 25},
+			PrintOffsetX: -15,
 		},
 		Theme: ThemeSpec{
 			// SimHei has uniform strokes (no thin horizontals), which keeps
