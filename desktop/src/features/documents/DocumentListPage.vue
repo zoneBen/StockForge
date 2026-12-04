@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onActivated, onMounted, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import PageHeader from '@/components/PageHeader.vue';
 import MoneyText from '@/components/MoneyText.vue';
@@ -93,6 +93,11 @@ const canEdit = computed(
     !production.value &&
     capabilities.can(permissionForDocType(selectedDocType.value, 'edit')),
 );
+const canCreateDelivery = computed(() =>
+  capabilities.can('sales.sales_delivery.create'),
+);
+/** Only order-like documents have a meaningful fulfillment status. */
+const showsFulfillment = computed(() => selectedDocType.value === 'SALES_ORDER');
 const selectedTypeName = computed(() => typeName(selectedDocType.value));
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)));
 const hasFilters = computed(
@@ -131,6 +136,9 @@ const canPrint = computed(() => capabilities.can('printing.print.execute'));
 const canBatch = computed(
   () => canPrint.value && supportedDocType.value && canView.value,
 );
+const columnCount = computed(
+  () => 15 + (canBatch.value ? 1 : 0) + (showsFulfillment.value ? 1 : 0),
+);
 const allSelected = computed(
   () =>
     documents.value.length > 0 &&
@@ -162,6 +170,14 @@ onMounted(async () => {
   await Promise.all([loadTypes(), loadPartners(), loadWarehouses()]);
   if (canView.value) {
     await loadDocuments();
+  }
+});
+
+// When the editor is closed and the cached list is shown again, reload so a
+// newly approved delivery/order is reflected without a manual refresh.
+onActivated(() => {
+  if (canView.value && !loading.value) {
+    void loadDocuments();
   }
 });
 
@@ -358,6 +374,16 @@ function tabRoute(docType: string): { path: string; query: Record<string, string
   return { path: '/documents', query: { doc_type: docType } };
 }
 
+function createDeliveryRoute(
+  document: DocumentSummary,
+): { name: string; params: Record<string, string>; query: Record<string, string> } {
+  return {
+    name: 'document-create',
+    params: { docType: 'SALES_DELIVERY' },
+    query: { source: document.id },
+  };
+}
+
 function detailRoute(
   document: DocumentSummary,
 ):
@@ -516,6 +542,10 @@ function initialPage(value: unknown): number {
       </div>
     </form>
 
+    <p v-if="selectedDocType === 'SALES_DELIVERY'" class="form-hint">
+      销售出库必须选择源销售订单并在明细中对应源单行；审核后才会按数量回写订单履约状态。未关联源单的出库只扣库存并形成应收，不会更新任何销售订单。
+    </p>
+
     <div v-if="listError" class="notice-banner notice-banner--error">
       <div>
         <strong>单据列表加载失败</strong>
@@ -561,10 +591,20 @@ function initialPage(value: unknown): number {
               <th>仓库</th>
               <th>源单</th>
               <th>状态</th>
-              <th>履约</th>
+              <th
+                v-if="showsFulfillment"
+                title="销售订单按已审核的关联销售出库累计回写；没有出库或出库未关联源单时保持未履约"
+              >
+                履约
+              </th>
               <th class="align-right">数量合计</th>
               <th class="align-right">金额</th>
-              <th class="align-right">往来金额</th>
+              <th
+                class="align-right"
+                title="单据审核后形成的未收/未付金额；销售订单不产生应收应付，显示 —"
+              >
+                未结金额
+              </th>
               <th>操作人</th>
               <th>审核人</th>
               <th>销售人员</th>
@@ -575,7 +615,7 @@ function initialPage(value: unknown): number {
           </thead>
           <tbody>
             <tr v-if="loading">
-              <td :colspan="canBatch ? 17 : 16" class="table-empty">
+              <td :colspan="columnCount" class="table-empty">
                 <span class="table-loading"><span class="spinner" />正在读取单据…</span>
               </td>
             </tr>
@@ -612,7 +652,7 @@ function initialPage(value: unknown): number {
                     {{ documentStatusLabel(document.status) }}
                   </span>
                 </td>
-                <td>
+                <td v-if="showsFulfillment">
                   <span
                     v-if="document.fulfillment_status && document.fulfillment_status !== 'NONE'"
                     class="status-pill"
@@ -620,7 +660,11 @@ function initialPage(value: unknown): number {
                   >
                     {{ fulfillmentStatusLabel(document.fulfillment_status) }}
                   </span>
-                  <span v-else class="muted-cell">
+                  <span
+                    v-else
+                    class="muted-cell"
+                    title="该订单还没有已审核且关联源单的销售出库"
+                  >
                     {{ fulfillmentStatusLabel(document.fulfillment_status) }}
                   </span>
                 </td>
@@ -633,7 +677,15 @@ function initialPage(value: unknown): number {
                   />
                 </td>
                 <td class="align-right">
+                  <span
+                    v-if="selectedDocType === 'SALES_ORDER'"
+                    class="muted-cell"
+                    title="销售订单不产生应收应付，实际未结金额在销售出库后形成"
+                  >
+                    —
+                  </span>
                   <MoneyText
+                    v-else
                     :value="document.debt_amount"
                     :resource="amountResource"
                     field="debt_amount"
@@ -656,12 +708,24 @@ function initialPage(value: unknown): number {
                     >
                       编辑
                     </RouterLink>
+                    <RouterLink
+                      v-if="
+                        canCreateDelivery &&
+                        document.doc_type === 'SALES_ORDER' &&
+                        document.status === 'APPROVED' &&
+                        document.fulfillment_status !== 'COMPLETE'
+                      "
+                      :to="createDeliveryRoute(document)"
+                      class="row-link row-link--accent"
+                    >
+                      生成出库
+                    </RouterLink>
                   </div>
                 </td>
               </tr>
             </template>
             <tr v-if="!loading && documents.length === 0">
-              <td :colspan="canBatch ? 17 : 16" class="table-empty">
+              <td :colspan="columnCount" class="table-empty">
                 <div class="empty-copy">
                   <span class="empty-copy__mark">∅</span>
                   <strong>{{ hasFilters ? '没有符合条件的单据' : `还没有${selectedTypeName}单据` }}</strong>

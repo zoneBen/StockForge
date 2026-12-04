@@ -284,6 +284,11 @@ export function useDocumentEditor() {
 
       if (behavior.value.sourceType) {
         await loadSourceCandidates();
+        const preselect = route.query.source;
+        if (isCreate.value && typeof preselect === 'string' && preselect.trim()) {
+          // "生成出库" from an order opens the create editor with ?source=<id>.
+          await applySourceDocument(preselect.trim());
+        }
       }
     } catch (error: unknown) {
       loadError.value = describeError(error).message;

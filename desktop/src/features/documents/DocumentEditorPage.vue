@@ -480,6 +480,9 @@ function fieldError(field: string): string | undefined {
                 <span v-if="sourceError" class="form-error">{{ sourceError }}</span>
                 <span class="form-hint">
                   仅列出已审核的{{ sourceLabel }}；选择后自动带出剩余数量与源单行。
+                  <template v-if="form.doc_type === 'SALES_DELIVERY'">
+                    审核后按源单行累计回写销售订单履约状态；未关联源单的出库不会更新订单。
+                  </template>
                 </span>
               </label>
 
