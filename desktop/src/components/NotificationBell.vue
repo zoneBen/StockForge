@@ -139,7 +139,6 @@ onBeforeUnmount(() => {
           stroke-linecap="round"
         />
       </svg>
-      <span v-if="hasUnread" class="bell__badge">{{ store.unreadBadge }}</span>
     </button>
 
     <div v-if="open" class="bell__panel" role="dialog" :aria-label="t('notifications.bell')">
@@ -244,25 +243,6 @@ onBeforeUnmount(() => {
   border-color: var(--line);
   background: var(--surface);
   color: var(--forge-orange);
-}
-
-.bell__badge {
-  position: absolute;
-  top: 2px;
-  right: 1px;
-  display: grid;
-  min-width: 17px;
-  height: 17px;
-  padding: 0 4px;
-  border: 2px solid var(--paper);
-  border-radius: var(--radius-pill);
-  background: var(--danger);
-  color: #fff;
-  font-family: var(--font-mono);
-  font-size: 0.56rem;
-  font-weight: 700;
-  line-height: 1;
-  place-items: center;
 }
 
 .bell__panel {

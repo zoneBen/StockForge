@@ -15,6 +15,7 @@ const messages = {
   'topbar.noServer': '未配置服务器',
   'topbar.loggingOut': '正在退出…',
   'topbar.language': '语言',
+  'nav.favorites': '常用功能',
   'nav.overview': '总览',
   'nav.dashboard': '经营看板',
   'nav.todos': '待办中心',

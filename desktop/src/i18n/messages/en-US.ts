@@ -17,6 +17,7 @@ const messages = {
   'topbar.noServer': 'Server not configured',
   'topbar.loggingOut': 'Signing out…',
   'topbar.language': 'Language',
+  'nav.favorites': 'Favorites',
   'nav.overview': 'Overview',
   'nav.dashboard': 'Business board',
   'nav.todos': 'Todo center',

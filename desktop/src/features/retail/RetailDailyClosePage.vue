@@ -304,7 +304,7 @@ function resetFilters(): void {
 
 <style scoped>
 .daily-close-page {
-  width: min(1340px, 100%);
+  width: 100%;
 }
 
 .close-cards {

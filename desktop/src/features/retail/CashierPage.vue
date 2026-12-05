@@ -892,7 +892,7 @@ async function settle(): Promise<void> {
 
 <style scoped>
 .cashier-page {
-  width: min(1380px, 100%);
+  width: 100%;
 }
 
 .pos-layout {

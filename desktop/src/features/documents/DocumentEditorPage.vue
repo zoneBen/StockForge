@@ -696,7 +696,7 @@ function fieldError(field: string): string | undefined {
 
 <style scoped>
 .editor-page {
-  width: min(1380px, 100%);
+  width: 100%;
 }
 
 .header-actions {

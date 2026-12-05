@@ -6,6 +6,7 @@ import { useSessionStore } from '@/stores/session';
 import { errorMessage } from '@/api/client';
 import { isTauriRuntime } from '@/api/transport';
 import { discoverServers, type DiscoveredServer } from '@/api/discovery';
+import { APP_VERSION_LABEL } from '@/app/version';
 import { t } from '@/i18n';
 
 const route = useRoute();
@@ -136,7 +137,7 @@ async function submit(): Promise<void> {
       <div class="manifesto-foot">
         <span class="live-dot" />
         <span>{{ runtimeLabel }}</span>
-        <span class="manifesto-foot__version">桌面客户端 · v1.10.0</span>
+        <span class="manifesto-foot__version">桌面客户端 · {{ APP_VERSION_LABEL }}</span>
       </div>
     </section>
 

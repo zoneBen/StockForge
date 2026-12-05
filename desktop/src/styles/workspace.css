@@ -1,7 +1,7 @@
 /* Shared workspace primitives: tabs, filters, data tables, drawers, forms. */
 
 .workspace-page {
-  width: min(1340px, 100%);
+  width: 100%;
 }
 
 .workspace-head {
