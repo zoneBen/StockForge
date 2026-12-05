@@ -44,6 +44,24 @@ const (
 // the finance statement snapshot rather than a purchasing document.
 const DocTypePartnerStatement = "PARTNER_STATEMENT"
 
+// Product label document types. Each scene owns its own template collection so
+// outbound, inbound and bare product labels can be designed independently.
+const (
+	DocTypeLabelSalesDelivery   = "LABEL_SALES_DELIVERY"
+	DocTypeLabelPurchaseReceipt = "LABEL_PURCHASE_RECEIPT"
+	DocTypeLabelProduct         = "LABEL_PRODUCT"
+)
+
+// IsLabelDocType reports whether docType is a product-label template type.
+func IsLabelDocType(docType string) bool {
+	switch strings.ToUpper(strings.TrimSpace(docType)) {
+	case DocTypeLabelSalesDelivery, DocTypeLabelPurchaseReceipt, DocTypeLabelProduct:
+		return true
+	default:
+		return false
+	}
+}
+
 // ProductionDocuments is the manufacturing port used to print issue/return/
 // receipt documents without coupling printing to manufacturing internals.
 type ProductionDocuments interface {
@@ -53,7 +71,8 @@ type ProductionDocuments interface {
 func supportedDocType(docType string) bool {
 	switch strings.ToUpper(strings.TrimSpace(docType)) {
 	case DocTypeProductionIssue, DocTypeProductionReturn, DocTypeProductionReceipt,
-		DocTypeRetailSale, DocTypeRetailReturn, DocTypePartnerStatement:
+		DocTypeRetailSale, DocTypeRetailReturn, DocTypePartnerStatement,
+		DocTypeLabelSalesDelivery, DocTypeLabelPurchaseReceipt, DocTypeLabelProduct:
 		return true
 	default:
 		return purchasing.SupportedDocType(docType)
@@ -67,6 +86,12 @@ func policyResourceFor(docType string) string {
 	case DocTypePartnerStatement:
 		// Partner statements are finance AR/AP data.
 		return "finance.ar_ap"
+	case DocTypeLabelSalesDelivery:
+		return "sales.sales_delivery"
+	case DocTypeLabelPurchaseReceipt:
+		return purchasing.PolicyResourceFor(purchasing.DocTypePurchaseReceipt)
+	case DocTypeLabelProduct:
+		return "masterdata.product"
 	default:
 		return purchasing.PolicyResourceFor(docType)
 	}
@@ -203,6 +228,9 @@ type RenderInput struct {
 	// TriggerSource records where the render came from (DESKTOP, MOBILE,
 	// SERVER, API, BATCH). It is stored on the print log.
 	TriggerSource string
+	// ProductIDs selects the products for a label template. Omit to label every
+	// line of the source document.
+	ProductIDs []string
 }
 
 // RenderDTO is the M2 render response (base64 PDF is acceptable for M2).
@@ -605,6 +633,10 @@ func (s *Service) Preview(ctx context.Context, tenantID int64, caps *authx.Capab
 		data = buildStatementData(company, terms, st, displayName(caps), PageInfo{Current: 1, Total: 1}, s.now.Now())
 	case docType == DocTypePartnerStatement:
 		data = SampleData(company, terms, displayName(caps), docType, s.now.Now())
+	case IsLabelDocType(docType):
+		// Label templates are designed against one sample product; batch
+		// rendering happens through /print/render with product_ids.
+		data = SampleData(company, terms, displayName(caps), docType, s.now.Now())
 	case docID > 0:
 		doc, err := s.loadDocument(ctx, tenantID, caps, docType, docID)
 		if err != nil {
@@ -697,6 +729,9 @@ func (s *Service) Render(ctx context.Context, tenantID int64, caps *authx.Capabi
 	}
 	if copies < 1 || copies > 99 {
 		return nil, apperr.Validation("copies must be between 1 and 99")
+	}
+	if IsLabelDocType(docType) {
+		return s.renderLabelTemplates(ctx, tenantID, caps, actor, docType, docID, copies, in)
 	}
 	var (
 		doc         *purchasing.DocumentDTO

@@ -243,6 +243,13 @@ func SampleData(company CompanyProfile, terms *Terms, userDisplay, docType strin
 		},
 	}
 	data := buildPrintData(company, terms, partner, doc, userDisplay, PageInfo{Current: 1, Total: 1}, now)
+	// Product variables always resolve during previews so label templates can
+	// be designed before any product is selected.
+	data["product"] = map[string]any{
+		"id": "1", "code": "FIN-BM-001", "name": "金属书签", "spec": "标准款 80×30mm",
+		"model": "BM-01", "brand": "示例品牌", "barcode": "6900000000001",
+		"unit_name": "片", "category_name": "示例分类", "product_type": "FINISHED",
+	}
 	// Statement variables always resolve during previews; a non-statement
 	// template simply ignores them.
 	data["statement"] = sampleStatementData(now)
@@ -263,6 +270,12 @@ func docTypeName(docType string) string {
 		return "零售退货小票"
 	case DocTypePartnerStatement:
 		return "往来对账单"
+	case DocTypeLabelSalesDelivery:
+		return "销售出库标签"
+	case DocTypeLabelPurchaseReceipt:
+		return "采购入库标签"
+	case DocTypeLabelProduct:
+		return "商品标签"
 	}
 	if dt, ok := meta.Get(docType); ok {
 		return dt.Name

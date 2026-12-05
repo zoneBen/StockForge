@@ -57,8 +57,11 @@ type CreateInput struct {
 	Printer    string
 	// Paper is nil to inherit the template paper, or a pointer (possibly to
 	// an empty string) to override it explicitly.
-	Paper  *string
-	Device string
+	Paper *string
+	// ProductIDs selects products for label jobs; empty labels every line of
+	// the source document.
+	ProductIDs []string
+	Device     string
 }
 
 // JobDTO is the client-facing job.

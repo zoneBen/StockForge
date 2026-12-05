@@ -84,23 +84,13 @@ type updateBindingRequest struct {
 
 type renderRequest struct {
 	Body struct {
-		DocType       string `json:"doc_type" required:"true"`
-		DocID         string `json:"doc_id" required:"true"`
-		TemplateID    string `json:"template_id,omitempty"`
-		Copies        int    `json:"copies,omitempty" doc:"1-99, default 1"`
-		Force         bool   `json:"force,omitempty" doc:"bypass the renderer cache"`
-		TriggerSource string `json:"trigger_source,omitempty" doc:"DESKTOP, MOBILE, SERVER, API or BATCH"`
-	}
-	UserAgent string `header:"User-Agent"`
-	DeviceID  string `header:"X-Device-Id"`
-}
-
-type labelRenderRequest struct {
-	Body struct {
-		Scene      string   `json:"scene" required:"true" doc:"SALES_DELIVERY / PURCHASE_RECEIPT / PRODUCT"`
-		DocumentID string   `json:"document_id,omitempty"`
-		ProductIDs []string `json:"product_ids,omitempty"`
-		Copies     int      `json:"copies,omitempty" doc:"1-20, default 1"`
+		DocType       string   `json:"doc_type" required:"true"`
+		DocID         string   `json:"doc_id" required:"true"`
+		TemplateID    string   `json:"template_id,omitempty"`
+		Copies        int      `json:"copies,omitempty" doc:"1-99, default 1"`
+		Force         bool     `json:"force,omitempty" doc:"bypass the renderer cache"`
+		TriggerSource string   `json:"trigger_source,omitempty" doc:"DESKTOP, MOBILE, SERVER, API or BATCH"`
+		ProductIDs    []string `json:"product_ids,omitempty" doc:"Label templates only: products to label; omit for every document line"`
 	}
 	UserAgent string `header:"User-Agent"`
 	DeviceID  string `header:"X-Device-Id"`
@@ -577,42 +567,7 @@ func Register(api huma.API, svc *Service) {
 			DocType: in.Body.DocType, DocID: in.Body.DocID,
 			TemplateID: in.Body.TemplateID, Copies: in.Body.Copies, Device: device,
 			Force: in.Body.Force, TriggerSource: in.Body.TriggerSource,
-		})
-		if err != nil {
-			return nil, err
-		}
-		return httpx.NewItem(httpx.TraceFrom(ctx), *out), nil
-	})
-
-	huma.Register(api, huma.Operation{
-		OperationID: "print.labels.render",
-		Method:      http.MethodPost,
-		Path:        "/api/v1/print/labels/render",
-		Summary:     "Render 40×30 mm product labels to PDF",
-		Tags:        []string{"printing"},
-		Security:    secured,
-		Middlewares: huma.Middlewares{authx.RequireAuth()},
-	}, func(ctx context.Context, in *labelRenderRequest) (*httpx.Item[LabelRenderDTO], error) {
-		if err := ensureService(svc); err != nil {
-			return nil, err
-		}
-		caps, tenantID, err := callerIdentity(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if err := requirePerm(caps, PermPrintExecute); err != nil {
-			return nil, err
-		}
-		device := strings.TrimSpace(in.DeviceID)
-		if device == "" {
-			device = strings.TrimSpace(in.UserAgent)
-		}
-		out, err := svc.RenderLabels(ctx, tenantID, caps, actor(ctx, tenantID, "", device), LabelRenderInput{
-			Scene:      in.Body.Scene,
-			DocumentID: in.Body.DocumentID,
 			ProductIDs: in.Body.ProductIDs,
-			Copies:     in.Body.Copies,
-			Device:     device,
 		})
 		if err != nil {
 			return nil, err

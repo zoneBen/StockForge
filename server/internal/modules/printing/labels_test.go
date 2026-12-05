@@ -5,74 +5,126 @@ import (
 	"testing"
 
 	"stockforge/server/internal/modules/masterdata"
+	"stockforge/server/internal/modules/purchasing"
 )
 
-func TestBuildLabelHTML(t *testing.T) {
-	htmlDoc := buildLabelHTML([]labelProduct{
-		{Code: "P-001", Name: "测试<商品>", Spec: "500ml", Unit: "瓶", Barcode: "6901234567890", DocLabel: "出库 XSCK001"},
-	}, 2)
-
-	if !strings.Contains(htmlDoc, "size: 40mm 30mm") {
-		t.Fatal("label HTML must declare a 40×30 mm page")
+func TestLabelSourceDocType(t *testing.T) {
+	if got, ok := labelSourceDocType(DocTypeLabelSalesDelivery); !ok || got != purchasing.DocTypeSalesDelivery {
+		t.Fatalf("unexpected sales label source: %q %v", got, ok)
 	}
-	if got := strings.Count(htmlDoc, "class=\"label\""); got != 2 {
-		t.Fatalf("expected 2 label pages, got %d", got)
+	if got, ok := labelSourceDocType(DocTypeLabelPurchaseReceipt); !ok || got != purchasing.DocTypePurchaseReceipt {
+		t.Fatalf("unexpected purchase label source: %q %v", got, ok)
 	}
-	if strings.Contains(htmlDoc, "测试<商品>") {
-		t.Fatal("product name must be HTML-escaped")
-	}
-	if !strings.Contains(htmlDoc, "测试&lt;商品&gt;") {
-		t.Fatal("escaped product name missing")
-	}
-	if !strings.Contains(htmlDoc, "data:image/png;base64,") {
-		t.Fatal("expected an embedded barcode image")
-	}
-	if !strings.Contains(htmlDoc, "出库 XSCK001") {
-		t.Fatal("expected the document footer")
+	if _, ok := labelSourceDocType(DocTypeLabelProduct); ok {
+		t.Fatal("product labels must not have a source document")
 	}
 }
 
-func TestBuildLabelHTMLWithoutBarcode(t *testing.T) {
-	htmlDoc := buildLabelHTML([]labelProduct{{Code: "P-002", Name: "无条码"}}, 1)
-	if strings.Contains(htmlDoc, "class=\"barcode\"") {
-		t.Fatal("barcode markup should be omitted when the product has no barcode")
+func TestBuildinLabelModelsValidate(t *testing.T) {
+	for _, docType := range []string{
+		DocTypeLabelSalesDelivery,
+		DocTypeLabelPurchaseReceipt,
+		DocTypeLabelProduct,
+	} {
+		found := false
+		for _, builtin := range builtinTemplates() {
+			if builtin.docType != docType {
+				continue
+			}
+			found = true
+			if err := builtin.model.Validate(); err != nil {
+				t.Fatalf("%s builtin is invalid: %v", docType, err)
+			}
+			if builtin.model.Page.Size != "40X30" {
+				t.Fatalf("%s builtin should default to 40X30, got %s", docType, builtin.model.Page.Size)
+			}
+		}
+		if !found {
+			t.Fatalf("missing builtin label template for %s", docType)
+		}
 	}
 }
 
-func TestParseLabelIDs(t *testing.T) {
-	ids, err := parseLabelIDs([]string{"1", " 2 ", "2", "3"})
+func TestRenderHTMLPagesForLabels(t *testing.T) {
+	var model *TemplateModel
+	for _, builtin := range builtinTemplates() {
+		if builtin.docType == DocTypeLabelProduct {
+			copy := builtin.model
+			model = &copy
+			break
+		}
+	}
+	if model == nil {
+		t.Fatal("missing product label builtin")
+	}
+	pages := []map[string]any{
+		{"product": map[string]any{"name": "商品甲", "code": "A", "spec": "", "barcode": "6900000000001"}},
+		{"product": map[string]any{"name": "商品乙", "code": "B", "spec": "", "barcode": "6900000000002"}},
+	}
+	out, err := RenderHTMLPages(model, pages)
+	if err != nil {
+		t.Fatalf("render pages: %v", err)
+	}
+	if strings.Count(out, "class=\"sf-root\"") != 2 {
+		t.Fatalf("expected 2 label pages, got %d", strings.Count(out, "class=\"sf-root\""))
+	}
+	if !strings.Contains(out, "break-before: page") {
+		t.Fatal("expected a page break between labels")
+	}
+	if !strings.Contains(out, "商品甲") || !strings.Contains(out, "商品乙") {
+		t.Fatal("expected both products in the rendered HTML")
+	}
+}
+
+func TestLabelProductMap(t *testing.T) {
+	spec := " 500ml "
+	model := " X1 "
+	brand := " 品牌 "
+	barcode := " 6900000000001 "
+	product := &masterdata.ProductDTO{
+		ID:             "42",
+		Code:           "P-001",
+		Name:           "测试商品",
+		Spec:           &spec,
+		Model:          &model,
+		Brand:          &brand,
+		BarcodeDefault: &barcode,
+		BaseUnitName:   "瓶",
+	}
+	data := labelProductMap(product)
+	if data["code"] != "P-001" || data["name"] != "测试商品" {
+		t.Fatalf("unexpected product map: %#v", data)
+	}
+	if data["spec"] != "500ml" || data["model"] != "X1" || data["brand"] != "品牌" {
+		t.Fatalf("expected trimmed fields: %#v", data)
+	}
+	if data["barcode"] != "6900000000001" {
+		t.Fatalf("expected barcode_default, got %#v", data["barcode"])
+	}
+}
+
+func TestParseLabelProductIDs(t *testing.T) {
+	ids, err := parseLabelProductIDs([]string{"1", " 2 ", "2", "3"})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if len(ids) != 3 {
 		t.Fatalf("expected duplicates removed, got %v", ids)
 	}
-	if _, err := parseLabelIDs([]string{"x"}); err == nil {
+	if _, err := parseLabelProductIDs([]string{"x"}); err == nil {
 		t.Fatal("expected an error for a non-numeric id")
 	}
-	if _, err := parseLabelIDs([]string{"0"}); err == nil {
+	if _, err := parseLabelProductIDs([]string{"0"}); err == nil {
 		t.Fatal("expected an error for a non-positive id")
 	}
 }
 
-func TestToLabelProductPrefersBarcodeDefault(t *testing.T) {
-	spec := " 500ml "
-	barcode := " 6900000000001 "
-	dto := &masterdata.ProductDTO{
-		Code:           " P-003 ",
-		Name:           " 商品 ",
-		Spec:           &spec,
-		BarcodeDefault: &barcode,
-		BaseUnitName:   " 瓶 ",
+func TestLabelFileName(t *testing.T) {
+	doc := &purchasing.DocumentDTO{
+		DocumentSummaryDTO: purchasing.DocumentSummaryDTO{DocNo: "XSCK-202612-00001"},
 	}
-	product := toLabelProduct(dto, "入库 CGRK001")
-	if product.Barcode != "6900000000001" {
-		t.Fatalf("expected trimmed barcode_default, got %q", product.Barcode)
-	}
-	if product.Spec != "500ml" {
-		t.Fatalf("expected trimmed spec, got %q", product.Spec)
-	}
-	if product.Code != "P-003" || product.Name != "商品" || product.Unit != "瓶" {
-		t.Fatalf("unexpected label product: %+v", product)
+	name := labelFileName(DocTypeLabelSalesDelivery, doc, nil)
+	if !strings.HasPrefix(name, "label_sales_delivery-XSCK-202612-00001") || !strings.HasSuffix(name, ".pdf") {
+		t.Fatalf("unexpected file name: %s", name)
 	}
 }

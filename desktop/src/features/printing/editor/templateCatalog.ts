@@ -114,6 +114,22 @@ export const VARIABLE_GROUPS: readonly VariableGroup[] = [
     ],
   },
   {
+    key: 'product',
+    label: '商品（标签）',
+    variables: [
+      { path: 'product.id', label: '商品ID' },
+      { path: 'product.code', label: '商品编码' },
+      { path: 'product.name', label: '商品名称' },
+      { path: 'product.spec', label: '规格型号' },
+      { path: 'product.model', label: '型号' },
+      { path: 'product.brand', label: '品牌' },
+      { path: 'product.barcode', label: '条码' },
+      { path: 'product.unit_name', label: '单位' },
+      { path: 'product.category_name', label: '商品分类' },
+      { path: 'product.product_type', label: '商品类型' },
+    ],
+  },
+  {
     key: 'page',
     label: '页码',
     variables: [
@@ -330,6 +346,15 @@ export const PAGE_SIZE_OPTIONS: readonly SelectOption[] = [
   { value: '381X93', label: '381 型针式纸 · 三等分（381 × 93 mm）' },
   { value: '58MM', label: '58 mm 热敏纸' },
   { value: '80MM', label: '80 mm 热敏纸' },
+  { value: '40X30', label: '标签 40 × 30 mm' },
+  { value: '50X30', label: '标签 50 × 30 mm' },
+  { value: '60X40', label: '标签 60 × 40 mm' },
+  { value: '70X40', label: '标签 70 × 40 mm' },
+  { value: '80X50', label: '标签 80 × 50 mm' },
+  { value: '100X60', label: '标签 100 × 60 mm' },
+  { value: '100X80', label: '标签 100 × 80 mm' },
+  { value: '100X100', label: '标签 100 × 100 mm' },
+  { value: '100X150', label: '标签 100 × 150 mm' },
 ];
 
 /** Fan-fold impact-printer forms; their feed direction is fixed. */

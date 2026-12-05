@@ -18,25 +18,28 @@ import (
 // Built-in template codes. Seeding is idempotent: an existing code is never
 // overwritten, so user edits survive server restarts.
 const (
-	BuiltinSalesOrderCode         = "BUILTIN_SALES_ORDER"
-	BuiltinSalesOrderDotCode      = "BUILTIN_SALES_ORDER_241_DOT"
-	BuiltinSalesOrderDotThirdCode = "BUILTIN_SALES_ORDER_241_DOT3"
-	BuiltinSalesContractCode      = "BUILTIN_SALES_CONTRACT"
-	BuiltinSalesDeliveryCode      = "BUILTIN_SALES_DELIVERY"
-	BuiltinPurchaseReceiptCode    = "BUILTIN_PURCHASE_RECEIPT"
-	BuiltinProductionIssueCode    = "BUILTIN_PRODUCTION_ISSUE"
-	BuiltinProductionReturnCode   = "BUILTIN_PRODUCTION_RETURN"
-	BuiltinProductionReceiptCode  = "BUILTIN_PRODUCTION_RECEIPT"
-	BuiltinRetailSaleCode         = "BUILTIN_RETAIL_SALE"
-	BuiltinRetailReturnCode       = "BUILTIN_RETAIL_RETURN"
-	BuiltinSalesReturnCode        = "BUILTIN_SALES_RETURN"
-	BuiltinPurchaseReturnCode     = "BUILTIN_PURCHASE_RETURN"
-	BuiltinTransferCode           = "BUILTIN_TRANSFER"
-	BuiltinStocktakeEntryCode     = "BUILTIN_STOCKTAKE_ENTRY"
-	BuiltinStocktakeAdjustCode    = "BUILTIN_STOCKTAKE_ADJUST"
-	BuiltinOtherInCode            = "BUILTIN_OTHER_IN"
-	BuiltinOtherOutCode           = "BUILTIN_OTHER_OUT"
-	BuiltinPartnerStatementCode   = "BUILTIN_PARTNER_STATEMENT"
+	BuiltinSalesOrderCode           = "BUILTIN_SALES_ORDER"
+	BuiltinSalesOrderDotCode        = "BUILTIN_SALES_ORDER_241_DOT"
+	BuiltinSalesOrderDotThirdCode   = "BUILTIN_SALES_ORDER_241_DOT3"
+	BuiltinSalesContractCode        = "BUILTIN_SALES_CONTRACT"
+	BuiltinSalesDeliveryCode        = "BUILTIN_SALES_DELIVERY"
+	BuiltinPurchaseReceiptCode      = "BUILTIN_PURCHASE_RECEIPT"
+	BuiltinProductionIssueCode      = "BUILTIN_PRODUCTION_ISSUE"
+	BuiltinProductionReturnCode     = "BUILTIN_PRODUCTION_RETURN"
+	BuiltinProductionReceiptCode    = "BUILTIN_PRODUCTION_RECEIPT"
+	BuiltinRetailSaleCode           = "BUILTIN_RETAIL_SALE"
+	BuiltinRetailReturnCode         = "BUILTIN_RETAIL_RETURN"
+	BuiltinSalesReturnCode          = "BUILTIN_SALES_RETURN"
+	BuiltinPurchaseReturnCode       = "BUILTIN_PURCHASE_RETURN"
+	BuiltinTransferCode             = "BUILTIN_TRANSFER"
+	BuiltinStocktakeEntryCode       = "BUILTIN_STOCKTAKE_ENTRY"
+	BuiltinStocktakeAdjustCode      = "BUILTIN_STOCKTAKE_ADJUST"
+	BuiltinOtherInCode              = "BUILTIN_OTHER_IN"
+	BuiltinOtherOutCode             = "BUILTIN_OTHER_OUT"
+	BuiltinPartnerStatementCode     = "BUILTIN_PARTNER_STATEMENT"
+	BuiltinLabelSalesDeliveryCode   = "BUILTIN_LABEL_SALES_DELIVERY"
+	BuiltinLabelPurchaseReceiptCode = "BUILTIN_LABEL_PURCHASE_RECEIPT"
+	BuiltinLabelProductCode         = "BUILTIN_LABEL_PRODUCT"
 )
 
 // Seed installs the built-in templates, their version 1 snapshots and a
@@ -158,6 +161,54 @@ func builtinTemplates() []builtinTemplate {
 		{BuiltinRetailSaleCode, "零售小票（内置）", DocTypeRetailSale, "", retailReceiptModel("零售小票", "谢谢惠顾，欢迎再次光临！", false)},
 		{BuiltinRetailReturnCode, "零售退货小票（内置）", DocTypeRetailReturn, "", retailReceiptModel("零售退货小票", "退货已完成，感谢惠顾！", true)},
 		{BuiltinPartnerStatementCode, "往来对账单（内置）", DocTypePartnerStatement, TermsStatementCode, statementModel("往来对账单")},
+		{BuiltinLabelSalesDeliveryCode, "销售出库标签（内置 40×30）", DocTypeLabelSalesDelivery, "", labelModel("出库单")},
+		{BuiltinLabelPurchaseReceiptCode, "采购入库标签（内置 40×30）", DocTypeLabelPurchaseReceipt, "", labelModel("入库单")},
+		{BuiltinLabelProductCode, "商品标签（内置 40×30）", DocTypeLabelProduct, "", labelModel("")},
+	}
+}
+
+// labelModel is the built-in product label: a large product name, code/spec
+// line, CODE128 barcode and an optional document footer. The page size is a
+// starting point; every part (size, margins, blocks) is editable in the
+// template designer.
+func labelModel(footer string) TemplateModel {
+	blocks := []Block{
+		textBlock("{{product.name}}", &TextStyle{FontSize: 9, Bold: true}),
+		textBlock("{{product.code}} · {{product.spec}}", &TextStyle{FontSize: 7}),
+		{Type: BlockSpacer, Height: 1},
+		{
+			Type:        BlockBarcode,
+			Content:     "{{product.barcode}}",
+			BarcodeType: "CODE128",
+			Width:       33,
+			Height:      9,
+			ShowText:    true,
+		},
+	}
+	if footer != "" {
+		blocks = append(blocks,
+			Block{Type: BlockSpacer, Height: 1},
+			textBlock(footer+" {{document.doc_no}}", &TextStyle{FontSize: 6, Align: "right"}),
+		)
+	}
+	return TemplateModel{
+		SchemaVersion: SchemaVersion,
+		Page: PageSpec{
+			Size:        "40X30",
+			Orientation: "PORTRAIT",
+			Margin:      Margin{Top: 2, Right: 2, Bottom: 2, Left: 2},
+			PaperName:   "40*30",
+		},
+		Theme: ThemeSpec{
+			FontFamily:  `"Microsoft YaHei", "Noto Sans CJK SC", sans-serif`,
+			FontSize:    7,
+			LineHeight:  1.25,
+			Color:       "#111111",
+			AccentColor: "#111111",
+		},
+		Blocks: []Block{
+			{Type: BlockBody, Blocks: blocks},
+		},
 	}
 }
 

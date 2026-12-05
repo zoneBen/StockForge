@@ -23,12 +23,13 @@ const (
 
 type createJobRequest struct {
 	Body struct {
-		DocType    string  `json:"doc_type" required:"true"`
-		DocID      string  `json:"doc_id" required:"true"`
-		TemplateID string  `json:"template_id,omitempty"`
-		Copies     int     `json:"copies,omitempty" doc:"1-99, default 1"`
-		Printer    string  `json:"printer_name,omitempty" doc:"Optional printer name understood by the dispatch command"`
-		PaperName  *string `json:"paper_name,omitempty" doc:"Optional Windows printer form; omit to inherit the template paper, send an empty string to auto-match"`
+		DocType    string   `json:"doc_type" required:"true"`
+		DocID      string   `json:"doc_id" required:"true"`
+		TemplateID string   `json:"template_id,omitempty"`
+		Copies     int      `json:"copies,omitempty" doc:"1-99, default 1"`
+		Printer    string   `json:"printer_name,omitempty" doc:"Optional printer name understood by the dispatch command"`
+		PaperName  *string  `json:"paper_name,omitempty" doc:"Optional Windows printer form; omit to inherit the template paper, send an empty string to auto-match"`
+		ProductIDs []string `json:"product_ids,omitempty" doc:"Label jobs only: products to label; omit for every document line"`
 	}
 	UserAgent string `header:"User-Agent"`
 	DeviceID  string `header:"X-Device-Id"`
@@ -76,6 +77,7 @@ func Register(api huma.API, svc *Service) {
 			DocType: in.Body.DocType, DocID: in.Body.DocID,
 			TemplateID: in.Body.TemplateID, Copies: in.Body.Copies,
 			Printer: in.Body.Printer, Paper: in.Body.PaperName, Device: device,
+			ProductIDs: in.Body.ProductIDs,
 		})
 		if err != nil {
 			return nil, err

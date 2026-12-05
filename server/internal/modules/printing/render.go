@@ -56,6 +56,46 @@ func RenderHTML(model *TemplateModel, data map[string]any) (string, error) {
 	return out.String(), nil
 }
 
+// RenderHTMLPages renders one template model against several data sets, one
+// page per data set. It is used by product labels, where the same 40×30 mm (or
+// user-defined) template is applied to every selected product.
+func RenderHTMLPages(model *TemplateModel, pages []map[string]any) (string, error) {
+	if err := model.Validate(); err != nil {
+		return "", err
+	}
+	if len(pages) == 0 {
+		return "", fmt.Errorf("at least one page is required")
+	}
+	var out strings.Builder
+	out.WriteString("<!DOCTYPE html>\n<html lang=\"zh-CN\"><head><meta charset=\"utf-8\">\n")
+	out.WriteString("<title>StockForge 标签</title>\n<style>\n")
+	out.WriteString(printCSS(model))
+	out.WriteString("</style></head><body>\n")
+	for i, data := range pages {
+		if data == nil {
+			data = map[string]any{}
+		}
+		ctx := renderContext{data: data, dotMatrix: model.IsDotMatrix()}
+		var body strings.Builder
+		for j := range model.Blocks {
+			part, err := renderBlock(&model.Blocks[j], ctx, 0)
+			if err != nil {
+				return "", err
+			}
+			body.WriteString(part)
+		}
+		out.WriteString("<div class=\"sf-root\"")
+		if i > 0 {
+			out.WriteString(" style=\"break-before: page;\"")
+		}
+		out.WriteString(">\n")
+		out.WriteString(body.String())
+		out.WriteString("</div>\n")
+	}
+	out.WriteString("</body></html>\n")
+	return out.String(), nil
+}
+
 // receiptPageHeightMM is the page height used for continuous receipt sizes.
 // Chromium silently ignores `size: 58mm auto` and falls back to Letter, so the
 // small-ticket sizes use a long fixed height instead. Content taller than this

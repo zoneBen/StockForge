@@ -62,6 +62,17 @@ var variableRegistry = map[string]variableDef{
 	"document.salesperson_name":    {Label: "销售人员"},
 	"document.handler_name":        {Label: "出库人员"},
 
+	"product.id":            {Label: "商品ID"},
+	"product.code":          {Label: "商品编码"},
+	"product.name":          {Label: "商品名称"},
+	"product.spec":          {Label: "规格型号"},
+	"product.model":         {Label: "型号"},
+	"product.brand":         {Label: "品牌"},
+	"product.barcode":       {Label: "条码"},
+	"product.unit_name":     {Label: "单位"},
+	"product.category_name": {Label: "商品分类"},
+	"product.product_type":  {Label: "商品类型"},
+
 	"page.current": {Label: "当前页"},
 	"page.total":   {Label: "总页数"},
 

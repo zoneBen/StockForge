@@ -1112,6 +1112,8 @@ export interface PrintJobInput {
   printer_name?: string;
   /** Windows printer form; defaults to the template's page.paper_name. */
   paper_name?: string;
+  /** Label jobs only: selected product ids (empty = every line). */
+  product_ids?: string[];
 }
 
 /** Reusable plain-text clause library entry for print templates. */
@@ -1162,6 +1164,8 @@ export interface PrintRenderPayload {
   force?: boolean;
   /** Records where the render came from (DESKTOP, MOBILE, SERVER, API). */
   trigger_source?: string;
+  /** Label templates only: selected product ids (empty = every line). */
+  product_ids?: string[];
 }
 
 export interface PrintRenderResult {
@@ -1177,26 +1181,6 @@ export interface PrintRenderResult {
 }
 
 export type LabelScene = 'SALES_DELIVERY' | 'PURCHASE_RECEIPT' | 'PRODUCT';
-
-export interface PrintLabelPayload {
-  scene: LabelScene;
-  /** Required for SALES_DELIVERY / PURCHASE_RECEIPT. */
-  document_id?: string;
-  /** Selected product ids; omit to label every line of the document. */
-  product_ids?: string[];
-  /** Labels rendered per product (default 1). */
-  copies?: number;
-}
-
-export interface PrintLabelResult {
-  file_name: string;
-  content_type: string;
-  sha256: string;
-  size_bytes: number;
-  pdf_base64: string;
-  page_count: number | null;
-  cached: boolean;
-}
 
 export interface PrintBatchResult {
   file_name: string;

@@ -3,7 +3,7 @@ package printjobs
 import "testing"
 
 func TestQueueRenderInputRendersOneCopy(t *testing.T) {
-	input := queueRenderInput("SALES_ORDER", "42", "7", "server-queue:mobile")
+	input := queueRenderInput("SALES_ORDER", "42", "7", "server-queue:mobile", nil)
 	if input.Copies != 1 {
 		t.Fatalf("Copies = %d, want 1 (dispatcher owns copies)", input.Copies)
 	}

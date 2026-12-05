@@ -26,6 +26,7 @@ describe('variable registry', () => {
       'company',
       'partner',
       'document',
+      'product',
       'page',
       'user',
       'system',
@@ -127,6 +128,15 @@ describe('filters and option sets', () => {
       '381X93',
       '58MM',
       '80MM',
+      '40X30',
+      '50X30',
+      '60X40',
+      '70X40',
+      '80X50',
+      '100X60',
+      '100X80',
+      '100X100',
+      '100X150',
     ]);
     expect(PRINTER_TYPE_OPTIONS.map((option) => option.value)).toEqual([
       'STANDARD',

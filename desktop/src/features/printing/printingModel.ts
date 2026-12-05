@@ -23,12 +23,22 @@ const PRODUCTION_DOC_LABELS: Record<string, string> = {
   PRODUCTION_RECEIPT: '完工入库',
 };
 
+const LABEL_DOC_LABELS: Record<string, string> = {
+  LABEL_SALES_DELIVERY: '销售出库标签',
+  LABEL_PURCHASE_RECEIPT: '采购入库标签',
+  LABEL_PRODUCT: '商品标签',
+};
+
 export const PRINT_DOC_TYPE_OPTIONS: readonly PrintOption[] = [
   ...SUPPORTED_DOC_TYPES.map((docType) => ({
     value: docType,
     label: documentTypeLabel(docType),
   })),
   ...Object.entries(PRODUCTION_DOC_LABELS).map(([value, label]) => ({
+    value,
+    label,
+  })),
+  ...Object.entries(LABEL_DOC_LABELS).map(([value, label]) => ({
     value,
     label,
   })),
@@ -39,7 +49,9 @@ export function printDocTypeLabel(docType: string | null | undefined): string {
     return '全部单据';
   }
   const upper = docType.toUpperCase();
-  return PRODUCTION_DOC_LABELS[upper] ?? documentTypeLabel(docType);
+  return (
+    PRODUCTION_DOC_LABELS[upper] ?? LABEL_DOC_LABELS[upper] ?? documentTypeLabel(docType)
+  );
 }
 
 /* ------------------------------------------------------------------ */

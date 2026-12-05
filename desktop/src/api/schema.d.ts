@@ -1525,23 +1525,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/print/labels/render": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Render 40×30 mm product labels to PDF */
-        post: operations["print.labels.render"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/print/logs": {
         parameters: {
             query?: never;
@@ -3069,6 +3052,8 @@ export interface components {
             paper_name?: string;
             /** @description Optional printer name understood by the dispatch command */
             printer_name?: string;
+            /** @description Label jobs only: products to label; omit for every document line */
+            product_ids?: string[] | null;
             template_id?: string;
         };
         CreateMediaRequestBody: {
@@ -3519,10 +3504,6 @@ export interface components {
         };
         EnvelopeJobDTO: {
             data: components["schemas"]["JobDTO"];
-            meta: components["schemas"]["Meta"];
-        };
-        EnvelopeLabelRenderDTO: {
-            data: components["schemas"]["LabelRenderDTO"];
             meta: components["schemas"]["Meta"];
         };
         EnvelopeLatestArchives: {
@@ -4010,28 +3991,6 @@ export interface components {
             started_at?: string;
             status: string;
             template_id: string | null;
-        };
-        LabelRenderDTO: {
-            cached: boolean;
-            content_type: string;
-            file_name: string;
-            /** Format: int64 */
-            page_count: number | null;
-            pdf_base64: string;
-            sha256: string;
-            /** Format: int64 */
-            size_bytes: number;
-        };
-        LabelRenderRequestBody: {
-            /**
-             * Format: int64
-             * @description 1-20, default 1
-             */
-            copies?: number;
-            document_id?: string;
-            product_ids?: string[] | null;
-            /** @description SALES_DELIVERY / PURCHASE_RECEIPT / PRODUCT */
-            scene: string;
         };
         LatestArchives: {
             db: components["schemas"]["ArchiveDTO"];
@@ -4756,6 +4715,8 @@ export interface components {
             doc_type: string;
             /** @description bypass the renderer cache */
             force?: boolean;
+            /** @description Label templates only: products to label; omit for every document line */
+            product_ids?: string[] | null;
             template_id?: string;
             /** @description DESKTOP, MOBILE, SERVER, API or BATCH */
             trigger_source?: string;
@@ -9202,42 +9163,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeJobDTO"];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HumaError"];
-                };
-            };
-        };
-    };
-    "print.labels.render": {
-        parameters: {
-            query?: never;
-            header?: {
-                "User-Agent"?: string;
-                "X-Device-Id"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LabelRenderRequestBody"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EnvelopeLabelRenderDTO"];
                 };
             };
             /** @description Error */

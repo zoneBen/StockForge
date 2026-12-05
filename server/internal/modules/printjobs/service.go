@@ -119,10 +119,10 @@ func (s *Service) ListPrinters(ctx context.Context) ([]PrinterDTO, error) {
 
 // queueRenderInput renders exactly one copy. The dispatcher loops job.Copies
 // itself, so baking copies into the PDF as well would print them twice.
-func queueRenderInput(docType, docID, templateID, device string) printing.RenderInput {
+func queueRenderInput(docType, docID, templateID, device string, productIDs []string) printing.RenderInput {
 	return printing.RenderInput{
 		DocType: docType, DocID: docID, TemplateID: templateID,
-		Copies: 1, Device: device,
+		Copies: 1, Device: device, ProductIDs: productIDs,
 	}
 }
 
@@ -159,7 +159,7 @@ func (s *Service) Enqueue(ctx context.Context, tenantID int64, caps *authx.Capab
 	device := truncate("server-queue:"+strings.TrimSpace(in.Device), 120)
 
 	rendered, err := s.renderer.Render(ctx, tenantID, caps, actor,
-		queueRenderInput(docType, in.DocID, templateID, device))
+		queueRenderInput(docType, in.DocID, templateID, device, in.ProductIDs))
 	if err != nil {
 		return nil, err
 	}
@@ -201,9 +201,13 @@ func (s *Service) Enqueue(ctx context.Context, tenantID int64, caps *authx.Capab
 		return nil, apperr.Validation("rendered PDF exceeds the server limit")
 	}
 
+	docNo := ""
+	if docType != printing.DocTypeLabelProduct {
+		docNo = s.store.DocNo(ctx, tenantID, docID)
+	}
 	job := &Job{
 		TenantID: tenantID, UserID: actor.UserID, DocType: docType, DocID: docID,
-		DocNo:      s.store.DocNo(ctx, tenantID, docID),
+		DocNo:      docNo,
 		TemplateID: templateIDValue(rendered.TemplateID), Copies: copies,
 		PrinterName: printer, PaperName: paperName, Status: StatusPending, Device: device,
 		SHA256: sha256Hex(data), SizeBytes: int64(len(data)),
@@ -216,6 +220,7 @@ func (s *Service) Enqueue(ctx context.Context, tenantID int64, caps *authx.Capab
 		job.DocNo = truncate(rendered.FileName, 64)
 	}
 	job.ID = s.store.ids.Next()
+	job.CreatedAt = s.now.Now()
 	job.FilePath = filepath.Join(dir, fmt.Sprintf("%d.pdf", job.ID))
 	if err := os.WriteFile(job.FilePath, data, 0o600); err != nil {
 		return nil, apperr.Internal("cannot write print spool").WithCause(err)

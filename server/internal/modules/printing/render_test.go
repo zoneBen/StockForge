@@ -280,6 +280,15 @@ func TestBuiltinTemplatesValidateAndRender(t *testing.T) {
 		if builtin.docType == purchasing.DocTypePurchaseReceipt {
 			sample = SampleData(company, nil, "张三", builtin.docType, time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC))
 		}
+		if IsLabelDocType(builtin.docType) {
+			sample = make(map[string]any, len(data)+1)
+			for key, value := range data {
+				sample[key] = value
+			}
+			sample["product"] = map[string]any{
+				"name": "金属书签", "code": "P-001", "spec": "金色", "barcode": "6900000000001",
+			}
+		}
 		out, err := RenderHTML(&model, sample)
 		if err != nil {
 			t.Fatalf("%s render: %v", builtin.code, err)

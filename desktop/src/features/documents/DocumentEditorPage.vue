@@ -110,6 +110,11 @@ const labelScene = computed<'SALES_DELIVERY' | 'PURCHASE_RECEIPT' | null>(() => 
   }
   return null;
 });
+const showLabelPrint = computed(
+  () =>
+    Boolean(form.value.id && labelScene.value) &&
+    capabilities.can('printing.print.execute'),
+);
 const labelLines = computed<LabelLineOption[]>(() =>
   form.value.lines.map((line) => ({
     product_id: line.product_id,
@@ -820,7 +825,7 @@ function fieldError(field: string): string | undefined {
                 </span>
                 <span v-if="behavior?.nextWarehouse" class="policy-badge">逐行调入仓库</span>
                 <button
-                  v-if="form.id && labelScene"
+                  v-if="showLabelPrint"
                   type="button"
                   class="ghost-button small-button"
                   @click="labelOpen = true"
