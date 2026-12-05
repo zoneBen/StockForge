@@ -617,16 +617,120 @@ func templateFuncs() template.FuncMap {
 		"amount_cn": AmountCN,
 		"date":      FormatDate,
 		"datetime":  FormatDateTime,
-		"upper": func(v any) string {
-			if isMasked(v) {
-				return MaskedText
-			}
-			return strings.ToUpper(fmt.Sprint(v))
-		},
-		"default": DefaultValue,
-		"mask":    MaskValue,
-		"number":  FormatQuantity,
+		"upper":     func(v any) string { return filterText(v, strings.ToUpper) },
+		"lower":     func(v any) string { return filterText(v, strings.ToLower) },
+		"trim":      func(v any) string { return filterText(v, strings.TrimSpace) },
+		"default":   DefaultValue,
+		"mask":      MaskValue,
+		"number":    FormatQuantity,
+		"truncate":  truncateRunes,
+		"cut":       cutRunes,
+		"pad":       padNumber,
+		"replace":   replaceText,
+		"firstline": firstLine,
 	}
+}
+
+// filterText preserves the masked sentinel instead of transforming "******".
+func filterText(v any, fn func(string) string) string {
+	if isMasked(v) {
+		return MaskedText
+	}
+	return fn(fmt.Sprint(v))
+}
+
+func parseFilterInt(arg any) (int, error) {
+	n, err := strconv.Atoi(strings.TrimSpace(fmt.Sprint(arg)))
+	if err != nil || n < 1 || n > 9999 {
+		return 0, fmt.Errorf("filter argument must be an integer between 1 and 9999")
+	}
+	return n, nil
+}
+
+// truncateRunes keeps at most n characters and marks the cut with an ellipsis.
+// It counts runes so a Chinese character counts as one, which is what label
+// designers expect when limiting a product name.
+func truncateRunes(arg any, v any) (string, error) {
+	if isMasked(v) {
+		return MaskedText, nil
+	}
+	n, err := parseFilterInt(arg)
+	if err != nil {
+		return "", err
+	}
+	runes := []rune(fmt.Sprint(v))
+	if len(runes) <= n {
+		return string(runes), nil
+	}
+	if n == 1 {
+		return "…", nil
+	}
+	return string(runes[:n-1]) + "…", nil
+}
+
+// cutRunes keeps at most n characters without adding an ellipsis.
+func cutRunes(arg any, v any) (string, error) {
+	if isMasked(v) {
+		return MaskedText, nil
+	}
+	n, err := parseFilterInt(arg)
+	if err != nil {
+		return "", err
+	}
+	runes := []rune(fmt.Sprint(v))
+	if len(runes) <= n {
+		return string(runes), nil
+	}
+	return string(runes[:n]), nil
+}
+
+// padNumber left-pads a code with zeroes to the requested width, keeping a
+// leading minus sign in front of the padding.
+func padNumber(arg any, v any) (string, error) {
+	if isMasked(v) {
+		return MaskedText, nil
+	}
+	n, err := parseFilterInt(arg)
+	if err != nil {
+		return "", err
+	}
+	text := strings.TrimSpace(fmt.Sprint(v))
+	sign := ""
+	if strings.HasPrefix(text, "-") {
+		sign = "-"
+		text = strings.TrimPrefix(text, "-")
+	}
+	if width := n - len([]rune(text)); width > 0 {
+		text = strings.Repeat("0", width) + text
+	}
+	return sign + text, nil
+}
+
+// replaceText replaces every occurrence of old with new using old=>new syntax.
+func replaceText(arg any, v any) (string, error) {
+	if isMasked(v) {
+		return MaskedText, nil
+	}
+	rule := strings.TrimSpace(fmt.Sprint(arg))
+	old, replacement, ok := strings.Cut(rule, "=>")
+	if !ok {
+		return "", fmt.Errorf("replace argument must look like old=>new")
+	}
+	return strings.ReplaceAll(fmt.Sprint(v), old, replacement), nil
+}
+
+// firstLine returns the first non-empty line, useful for multi-line addresses
+// on a small label.
+func firstLine(v any) string {
+	if isMasked(v) {
+		return MaskedText
+	}
+	for _, line := range strings.Split(fmt.Sprint(v), "\n") {
+		if trimmed := strings.TrimSpace(line); trimmed != "" {
+			return trimmed
+		}
+	}
+	return ""
 }
 
 func formatCell(value any, format string) (string, error) {
@@ -657,6 +761,15 @@ func formatCell(value any, format string) (string, error) {
 		return MaskedText, nil
 	case "number":
 		return FormatQuantity(value), nil
+	case "truncate8":
+		out, err := truncateRunes(8, value)
+		return out, err
+	case "truncate12":
+		out, err := truncateRunes(12, value)
+		return out, err
+	case "truncate20":
+		out, err := truncateRunes(20, value)
+		return out, err
 	default:
 		return "", fmt.Errorf("unsupported cell format %q", format)
 	}

@@ -2,6 +2,7 @@ package printing
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -140,7 +141,46 @@ var tableSources = map[string]string{
 // can read files, environment variables or execute commands is exposed.
 var allowedFilters = map[string]struct{}{
 	"money": {}, "money4": {}, "amount_cn": {}, "date": {},
-	"datetime": {}, "upper": {}, "default": {}, "mask": {}, "number": {},
+	"datetime": {}, "upper": {}, "lower": {}, "default": {}, "mask": {},
+	"number": {}, "truncate": {}, "cut": {}, "trim": {}, "pad": {},
+	"replace": {}, "firstline": {},
+}
+
+// filterArgRule describes how a filter's single argument is validated.
+type filterArgRule struct {
+	accepts  bool
+	required bool
+}
+
+var filterArgRules = map[string]filterArgRule{
+	"default":  {accepts: true, required: true},
+	"truncate": {accepts: true, required: true},
+	"cut":      {accepts: true, required: true},
+	"pad":      {accepts: true, required: true},
+	"replace":  {accepts: true, required: true},
+}
+
+func validateFilterArg(name, arg string) error {
+	rule := filterArgRules[name]
+	arg = strings.TrimSpace(arg)
+	if rule.required && arg == "" {
+		return fmt.Errorf("filter %s requires an argument", name)
+	}
+	if !rule.accepts && arg != "" {
+		return fmt.Errorf("filter %s does not accept an argument", name)
+	}
+	switch name {
+	case "truncate", "cut", "pad":
+		n, err := strconv.Atoi(arg)
+		if err != nil || n < 1 || n > 9999 {
+			return fmt.Errorf("filter %s argument must be an integer between 1 and 9999", name)
+		}
+	case "replace":
+		if !strings.Contains(arg, "=>") {
+			return fmt.Errorf("filter replace argument must look like old=>new")
+		}
+	}
+	return nil
 }
 
 type textFilter struct {

@@ -63,7 +63,8 @@ const PRINT_POLL_INTERVAL_MS = 1_000;
 const PRINT_POLL_ATTEMPTS = 30;
 
 const selected = ref<Set<string>>(new Set());
-const copies = ref(1);
+/** Labels to print per product; defaults to the document line quantity. */
+const quantities = ref<Record<string, number>>({});
 
 const templates = ref<PrintTemplate[]>([]);
 const templatesLoading = ref(false);
@@ -152,25 +153,58 @@ const templateDefaultPrinter = computed(
   () => selectedTemplate.value?.default_printer?.trim() ?? '',
 );
 
-const selectedIds = computed(() => {
+const selectedOptions = computed(() => {
   if (isProductScene.value) {
-    return props.productId ? [props.productId] : [];
+    return options.value;
   }
-  return options.value
-    .filter((option) => selected.value.has(option.product_id))
-    .map((option) => option.product_id);
+  return options.value.filter((option) => selected.value.has(option.product_id));
 });
+
+/** Preview renders one label per selected product. */
+const selectedIds = computed(() => [
+  ...new Set(selectedOptions.value.map((option) => option.product_id)),
+]);
+
+/** Printing repeats each product once per label quantity. */
+const printProductIds = computed(() => {
+  const ids: string[] = [];
+  for (const productId of selectedIds.value) {
+    const count = quantityOf(productId);
+    for (let i = 0; i < count; i += 1) {
+      ids.push(productId);
+    }
+  }
+  return ids;
+});
+
+const totalLabels = computed(() =>
+  selectedIds.value.reduce((sum, productId) => sum + quantityOf(productId), 0),
+);
 
 const canRender = computed(
   () =>
     Boolean(selectedIds.value.length) &&
     Boolean(selectedTemplateId.value) &&
     !rendering.value &&
-    copies.value >= 1 &&
-    copies.value <= 99,
+    totalLabels.value > 0 &&
+    totalLabels.value <= 500,
 );
 
-const totalLabels = computed(() => selectedIds.value.length * copies.value);
+function defaultQuantity(option: LabelLineOption): number {
+  const parsed = Number(option.quantity ?? 1);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return 1;
+  }
+  return Math.min(999, Math.max(1, Math.ceil(parsed)));
+}
+
+function quantityOf(productId: string): number {
+  const value = quantities.value[productId];
+  if (!Number.isFinite(value) || value <= 0) {
+    return 1;
+  }
+  return Math.min(999, Math.floor(value));
+}
 
 watch(
   () => [props.open, props.scene, props.documentId, props.productId, props.lines],
@@ -195,7 +229,11 @@ function resetForOpen(): void {
     next.add(option.product_id);
   }
   selected.value = next;
-  copies.value = 1;
+  const nextQuantities: Record<string, number> = {};
+  for (const option of options.value) {
+    nextQuantities[option.product_id] = defaultQuantity(option);
+  }
+  quantities.value = nextQuantities;
   result.value = null;
   pdfBytes.value = null;
   renderError.value = null;
@@ -403,10 +441,10 @@ async function print(): Promise<void> {
       doc_type: labelDocType.value,
       doc_id: isProductScene.value ? props.productId : props.documentId,
       template_id: selectedTemplateId.value || undefined,
-      copies: copies.value,
+      copies: 1,
       printer_name: selectedPrinter.value.trim() || undefined,
       paper_name: selectedPaper.value.trim(),
-      product_ids: selectedIds.value,
+      product_ids: printProductIds.value,
     });
     printJob.value = job;
     printNotice.value = jobNotice(job);
@@ -468,13 +506,25 @@ function sceneTitle(scene: LabelScene): string {
         </div>
 
         <div v-if="isProductScene" class="label-single">
-          <strong>{{ productLabel || '当前商品' }}</strong>
-          <span class="muted-cell">使用商品标签模板；每个商品一张。</span>
+          <div>
+            <strong>{{ productLabel || '当前商品' }}</strong>
+            <span class="muted-cell">使用商品标签模板。</span>
+          </div>
+          <label class="label-line__qty">
+            <span>标签数量</span>
+            <input
+              v-model.number="quantities[productId]"
+              type="number"
+              min="1"
+              max="999"
+            />
+            <span>张</span>
+          </label>
         </div>
 
         <ul v-else class="label-lines">
           <li v-for="option in options" :key="option.product_id">
-            <label>
+            <label class="label-line__check">
               <input
                 type="checkbox"
                 :checked="selected.has(option.product_id)"
@@ -485,45 +535,54 @@ function sceneTitle(scene: LabelScene): string {
               <span class="label-line__spec">{{ option.spec || '' }}</span>
               <span class="label-line__unit">{{ option.unit_name }}</span>
             </label>
+            <label class="label-line__qty" title="打印前可修改，默认取单据数量">
+              <input
+                v-model.number="quantities[option.product_id]"
+                type="number"
+                min="1"
+                max="999"
+              />
+              <span>张</span>
+            </label>
           </li>
         </ul>
 
-        <div class="label-form-row">
-          <label class="form-field">
-            <span>标签模板 <em>*</em></span>
-            <select
-              v-model="selectedTemplateId"
-              :disabled="templatesLoading || !activeTemplates.length"
-              @change="onTemplateChange"
-            >
-              <option value="">请选择模板</option>
-              <option
-                v-for="template in activeTemplates"
-                :key="template.id"
-                :value="template.id"
-              >
-                {{ template.name }}
-                {{ template.is_default ? '（默认）' : '' }}
-              </option>
-            </select>
-            <span v-if="templatesError" class="form-error">{{ templatesError }}</span>
-            <span v-else-if="!templatesLoading && !activeTemplates.length" class="form-hint">
-              该场景还没有启用的标签模板，请先到
-              <RouterLink to="/printing" class="text-link">打印模板</RouterLink>
-              新建并启用。
-            </span>
-            <span v-else-if="selectedTemplate" class="form-hint">
-              页面 {{ selectedTemplate.page_size }}
-              {{ selectedTemplate.orientation === 'LANDSCAPE' ? '横向' : '纵向' }}
-            </span>
-          </label>
-
-          <label class="form-field">
-            <span>打印份数</span>
-            <input v-model.number="copies" type="number" min="1" max="99" />
-            <span class="form-hint">合计 {{ totalLabels }} 张标签</span>
-          </label>
+        <div class="label-total">
+          合计 <strong>{{ totalLabels }}</strong> 张标签
+          <span class="muted-cell">（预览每个商品一页，打印按各商品数量出张）</span>
+          <span v-if="totalLabels > 500" class="form-error">
+            单次最多 500 张，请分批打印。
+          </span>
         </div>
+
+        <label class="form-field label-template-field">
+          <span>标签模板 <em>*</em></span>
+          <select
+            v-model="selectedTemplateId"
+            :disabled="templatesLoading || !activeTemplates.length"
+            @change="onTemplateChange"
+          >
+            <option value="">请选择模板</option>
+            <option
+              v-for="template in activeTemplates"
+              :key="template.id"
+              :value="template.id"
+            >
+              {{ template.name }}
+              {{ template.is_default ? '（默认）' : '' }}
+            </option>
+          </select>
+          <span v-if="templatesError" class="form-error">{{ templatesError }}</span>
+          <span v-else-if="!templatesLoading && !activeTemplates.length" class="form-hint">
+            该场景还没有启用的标签模板，请先到
+            <RouterLink to="/printing" class="text-link">打印模板</RouterLink>
+            新建并启用。
+          </span>
+          <span v-else-if="selectedTemplate" class="form-hint">
+            页面 {{ selectedTemplate.page_size }}
+            {{ selectedTemplate.orientation === 'LANDSCAPE' ? '横向' : '纵向' }}
+          </span>
+        </label>
 
         <button
           type="button"
@@ -543,14 +602,15 @@ function sceneTitle(scene: LabelScene): string {
         <div class="label-preview__head">
           <h3>预览</h3>
           <span v-if="result" class="muted-cell">
-            {{ result.page_count ?? totalLabels }} 页 · {{ selectedTemplate?.page_size ?? '模板纸张' }}
+            预览 {{ result.page_count ?? selectedIds.length }} 页 · 打印 {{ totalLabels }} 张 ·
+            {{ selectedTemplate?.page_size ?? '模板纸张' }}
           </span>
         </div>
 
         <PdfPreview v-if="pdfBytes" :bytes="pdfBytes" />
 
         <p v-else class="label-preview__empty">
-          选择模板与商品后生成预览；每个商品一页，份数决定打印次数。
+          选择模板与商品后生成预览；预览每个商品一页，打印时按各商品标签数量出张。
         </p>
 
         <div v-if="result" class="label-print-controls">
@@ -640,18 +700,41 @@ function sceneTitle(scene: LabelScene): string {
   list-style: none;
 }
 
+.label-lines li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+}
+
 .label-lines li + li {
   border-top: 1px solid var(--line);
 }
 
-.label-lines label {
+.label-line__check {
   display: grid;
+  flex: 1;
+  min-width: 0;
   grid-template-columns: 18px 72px minmax(0, 1fr) auto;
   gap: 6px;
   align-items: center;
-  padding: 8px 10px;
   font-size: 0.78rem;
   cursor: pointer;
+}
+
+.label-line__qty {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-faint);
+  font-size: 0.7rem;
+}
+
+.label-line__qty input {
+  width: 54px;
+  padding: 4px 6px;
+  text-align: right;
 }
 
 .label-line__code {
@@ -674,11 +757,38 @@ function sceneTitle(scene: LabelScene): string {
 
 .label-single {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
+}
+
+.label-single > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.label-total {
+  margin-top: 10px;
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+}
+
+.label-total strong {
+  color: var(--ink-strong);
+}
+
+.label-total .muted-cell {
+  margin-left: 4px;
+  font-size: 0.72rem;
+}
+
+.label-template-field {
+  margin-top: 14px;
 }
 
 .label-form-row {
@@ -686,10 +796,6 @@ function sceneTitle(scene: LabelScene): string {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   margin-top: 12px;
-}
-
-.label-copies input {
-  width: 58px;
 }
 
 .label-render-button {

@@ -112,8 +112,8 @@ func TestParseLabelProductIDs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if len(ids) != 3 {
-		t.Fatalf("expected duplicates removed, got %v", ids)
+	if len(ids) != 4 {
+		t.Fatalf("expected repeated ids preserved for label quantities, got %v", ids)
 	}
 	if _, err := parseLabelProductIDs([]string{"x"}); err == nil {
 		t.Fatal("expected an error for a non-numeric id")

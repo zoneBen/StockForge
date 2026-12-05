@@ -15,6 +15,9 @@ import (
 	"stockforge/server/internal/modules/purchasing"
 )
 
+// maxLabelPages caps one label render to keep PDF size and response time sane.
+const maxLabelPages = 500
+
 // labelSourceDocType maps a label template type to the business document it
 // reads. The product scene has no source document.
 func labelSourceDocType(labelDocType string) (string, bool) {
@@ -81,6 +84,9 @@ func (s *Service) renderLabelTemplates(ctx context.Context, tenantID int64, caps
 	}
 	if len(products) == 0 {
 		return nil, apperr.Validation("no products selected for label printing")
+	}
+	if len(products) > maxLabelPages {
+		return nil, apperr.Validation("too many labels in one request")
 	}
 
 	logDocType, logDocID, logDocNo := docType, docID, ""
@@ -232,20 +238,34 @@ func (s *Service) labelProducts(ctx context.Context, tenantID int64, caps *authx
 	if doc == nil {
 		return nil, apperr.NotFound("document not found")
 	}
-	selectedSet := make(map[int64]struct{}, len(selected))
-	for _, id := range selected {
-		selectedSet[id] = struct{}{}
+	// Repeated ids are meaningful: the label drawer repeats a product once per
+	// ordered unit so the rendered PDF contains the requested number of pages.
+	if len(selected) > 0 {
+		allowed := make(map[int64]struct{}, len(doc.Lines))
+		for _, line := range doc.Lines {
+			productID, err := strconv.ParseInt(strings.TrimSpace(line.ProductID), 10, 64)
+			if err == nil && productID > 0 {
+				allowed[productID] = struct{}{}
+			}
+		}
+		out := make([]*masterdata.ProductDTO, 0, len(selected))
+		for _, productID := range selected {
+			if _, ok := allowed[productID]; !ok {
+				return nil, apperr.Validation("product does not belong to the document")
+			}
+			product, err := s.catalog.GetProduct(ctx, tenantID, productID)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, product)
+		}
+		return out, nil
 	}
 	out := make([]*masterdata.ProductDTO, 0, len(doc.Lines))
 	for _, line := range doc.Lines {
 		productID, err := strconv.ParseInt(strings.TrimSpace(line.ProductID), 10, 64)
 		if err != nil || productID <= 0 {
 			continue
-		}
-		if len(selectedSet) > 0 {
-			if _, ok := selectedSet[productID]; !ok {
-				continue
-			}
 		}
 		product, err := s.catalog.GetProduct(ctx, tenantID, productID)
 		if err != nil {
@@ -293,16 +313,11 @@ func labelProductMap(product *masterdata.ProductDTO) map[string]any {
 
 func parseLabelProductIDs(raw []string) ([]int64, error) {
 	out := make([]int64, 0, len(raw))
-	seen := make(map[int64]struct{})
 	for _, item := range raw {
 		id, err := strconv.ParseInt(strings.TrimSpace(item), 10, 64)
 		if err != nil || id <= 0 {
 			return nil, apperr.Validation("product_ids must contain positive integer ids")
 		}
-		if _, ok := seen[id]; ok {
-			continue
-		}
-		seen[id] = struct{}{}
 		out = append(out, id)
 	}
 	return out, nil

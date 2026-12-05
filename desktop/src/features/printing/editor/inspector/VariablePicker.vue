@@ -134,6 +134,9 @@ function pickAsset(asset: CompanyAsset): void {
           aria-label="过滤器参数"
         />
       </label>
+      <p v-if="selectedFilter?.argumentHint" class="vp-hint vp-hint--info">
+        {{ selectedFilter.label }}：{{ selectedFilter.argumentHint }}
+      </p>
     </div>
 
     <p v-if="filterNeedsArg" class="vp-hint" role="alert">

@@ -103,6 +103,18 @@ describe('filters and option sets', () => {
     expect(fallback).toMatchObject({ acceptsArgument: true, requiresArgument: true });
     const money = FILTER_OPTIONS.find((filter) => filter.name === 'money');
     expect(money).toMatchObject({ acceptsArgument: false, requiresArgument: false });
+    for (const name of ['truncate', 'cut', 'pad', 'replace']) {
+      expect(FILTER_OPTIONS.find((filter) => filter.name === name)).toMatchObject({
+        acceptsArgument: true,
+        requiresArgument: true,
+      });
+    }
+    for (const name of ['trim', 'lower', 'firstline']) {
+      expect(FILTER_OPTIONS.find((filter) => filter.name === name)).toMatchObject({
+        acceptsArgument: false,
+        requiresArgument: false,
+      });
+    }
     expect(filterLabel('money')).toBe('金额（千分位）');
     expect(filterLabel('mystery')).toBe('mystery');
   });

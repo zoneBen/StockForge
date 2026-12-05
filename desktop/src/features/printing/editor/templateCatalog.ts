@@ -285,6 +285,52 @@ export const FILTER_OPTIONS: readonly FilterOption[] = [
   },
   { name: 'mask', label: '脱敏', acceptsArgument: false, requiresArgument: false },
   { name: 'number', label: '数字', acceptsArgument: false, requiresArgument: false },
+  {
+    name: 'truncate',
+    label: '限制字数（加省略号）',
+    acceptsArgument: true,
+    requiresArgument: true,
+    argumentHint: '最多保留几个字，如 8',
+  },
+  {
+    name: 'cut',
+    label: '限制字数（不加省略号）',
+    acceptsArgument: true,
+    requiresArgument: true,
+    argumentHint: '最多保留几个字，如 12',
+  },
+  {
+    name: 'trim',
+    label: '去掉首尾空格',
+    acceptsArgument: false,
+    requiresArgument: false,
+  },
+  {
+    name: 'lower',
+    label: '转小写',
+    acceptsArgument: false,
+    requiresArgument: false,
+  },
+  {
+    name: 'pad',
+    label: '补零到指定位数',
+    acceptsArgument: true,
+    requiresArgument: true,
+    argumentHint: '总位数，如 8',
+  },
+  {
+    name: 'replace',
+    label: '替换文本',
+    acceptsArgument: true,
+    requiresArgument: true,
+    argumentHint: '旧内容=>新内容，如 有限公司=>公司',
+  },
+  {
+    name: 'firstline',
+    label: '只取第一行',
+    acceptsArgument: false,
+    requiresArgument: false,
+  },
 ];
 
 export function filterOptions(): readonly FilterOption[] {
@@ -318,7 +364,10 @@ export type CellFormatValue =
   | 'upper'
   | 'default'
   | 'mask'
-  | 'number';
+  | 'number'
+  | 'truncate8'
+  | 'truncate12'
+  | 'truncate20';
 
 export const FORMAT_OPTIONS: readonly SelectOption<CellFormatValue>[] = [
   { value: '', label: '默认' },
@@ -331,6 +380,9 @@ export const FORMAT_OPTIONS: readonly SelectOption<CellFormatValue>[] = [
   { value: 'default', label: '默认值' },
   { value: 'mask', label: '脱敏' },
   { value: 'number', label: '数字' },
+  { value: 'truncate8', label: '限制 8 字（加省略号）' },
+  { value: 'truncate12', label: '限制 12 字（加省略号）' },
+  { value: 'truncate20', label: '限制 20 字（加省略号）' },
 ];
 
 export const PAGE_SIZE_OPTIONS: readonly SelectOption[] = [

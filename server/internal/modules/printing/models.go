@@ -191,7 +191,7 @@ var allowedFits = map[string]struct{}{
 var allowedFormats = map[string]struct{}{
 	"": {}, "money": {}, "money4": {}, "amount_cn": {},
 	"date": {}, "datetime": {}, "upper": {}, "default": {}, "mask": {},
-	"number": {},
+	"number": {}, "truncate8": {}, "truncate12": {}, "truncate20": {},
 }
 
 // TemplateModel is the structured page definition stored in model_json.
@@ -1063,11 +1063,8 @@ func validateTextExpr(content string) error {
 			if _, ok := allowedFilters[f.Name]; !ok {
 				return fmt.Errorf("unknown template filter %q", f.Name)
 			}
-			if f.Name == "default" && strings.TrimSpace(f.Arg) == "" {
-				return fmt.Errorf("filter default requires a fallback value")
-			}
-			if f.Name != "default" && strings.TrimSpace(f.Arg) != "" {
-				return fmt.Errorf("filter %s does not accept an argument", f.Name)
+			if err := validateFilterArg(f.Name, f.Arg); err != nil {
+				return err
 			}
 		}
 	}
