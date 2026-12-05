@@ -9,6 +9,9 @@ import (
 )
 
 func TestLabelSourceDocType(t *testing.T) {
+	if got, ok := labelSourceDocType(DocTypeLabelSalesOrder); !ok || got != purchasing.DocTypeSalesOrder {
+		t.Fatalf("unexpected sales order label source: %q %v", got, ok)
+	}
 	if got, ok := labelSourceDocType(DocTypeLabelSalesDelivery); !ok || got != purchasing.DocTypeSalesDelivery {
 		t.Fatalf("unexpected sales label source: %q %v", got, ok)
 	}
@@ -22,6 +25,7 @@ func TestLabelSourceDocType(t *testing.T) {
 
 func TestBuildinLabelModelsValidate(t *testing.T) {
 	for _, docType := range []string{
+		DocTypeLabelSalesOrder,
 		DocTypeLabelSalesDelivery,
 		DocTypeLabelPurchaseReceipt,
 		DocTypeLabelProduct,

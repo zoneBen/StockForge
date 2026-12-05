@@ -156,7 +156,7 @@ func (d *NativeDispatcher) Print(ctx context.Context, file string, copies int, p
 			return fmt.Errorf("no printer is configured on the server")
 		}
 	}
-	settings, err := d.printSettings(ctx, file, paperName)
+	settings, err := d.printSettings(ctx, file, printer, paperName)
 	if err != nil {
 		return err
 	}
@@ -193,7 +193,7 @@ func (d *NativeDispatcher) Print(ctx context.Context, file string, copies int, p
 // Passing the custom paper size directly avoids depending on a pre-created
 // Windows form and prevents the driver from falling back to A4, which rotates
 // the page and feeds several continuous forms per page.
-func (d *NativeDispatcher) printSettings(ctx context.Context, file, paperName string) (string, error) {
+func (d *NativeDispatcher) printSettings(ctx context.Context, file, printer, paperName string) (string, error) {
 	if d.goos != "windows" {
 		return "", nil
 	}
@@ -207,7 +207,7 @@ func (d *NativeDispatcher) printSettings(ctx context.Context, file, paperName st
 	// it still exists so a deleted/renamed Windows form produces a clear error
 	// instead of a rotated or A4-fitted job.
 	if paperName != "" {
-		forms, listErr := d.listForms(ctx)
+		forms, listErr := d.listForms(ctx, printer)
 		if listErr != nil {
 			return "", fmt.Errorf("verify print paper %q: %w", paperName, listErr)
 		}
@@ -236,7 +236,7 @@ func (d *NativeDispatcher) printSettings(ctx context.Context, file, paperName st
 	// Prefer the named form the user sees in the PDF viewer. Named forms keep
 	// the driver's own orientation handling and print upright; the custom-size
 	// fallback normalises to portrait + landscape, which some drivers rotate.
-	if forms, listErr := d.listForms(ctx); listErr == nil {
+	if forms, listErr := d.listForms(ctx, printer); listErr == nil {
 		if name, portrait, ok := matchForm(forms, widthMM, heightMM); ok {
 			orientation := "landscape"
 			if portrait {
@@ -248,12 +248,19 @@ func (d *NativeDispatcher) printSettings(ctx context.Context, file, paperName st
 	return formPaperSettings(widthMM, heightMM), nil
 }
 
-func (d *NativeDispatcher) listForms(ctx context.Context) ([]paperForm, error) {
+func (d *NativeDispatcher) listForms(ctx context.Context, printer string) ([]paperForm, error) {
 	lister := d.formLister
 	if lister == nil {
 		lister = listWindowsForms
 	}
-	return lister(ctx)
+	forms, err := lister(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if printerForms, printerErr := listPrinterForms(ctx, printer); printerErr == nil {
+		forms = mergeForms(printerForms, forms)
+	}
+	return forms, nil
 }
 
 // buildArgs returns argv for one copy. The first element is the command on

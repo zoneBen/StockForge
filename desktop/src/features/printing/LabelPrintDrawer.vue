@@ -53,6 +53,7 @@ const emit = defineEmits<{
 }>();
 
 const LABEL_DOC_TYPES: Record<LabelScene, string> = {
+  SALES_ORDER: 'LABEL_SALES_ORDER',
   SALES_DELIVERY: 'LABEL_SALES_DELIVERY',
   PURCHASE_RECEIPT: 'LABEL_PURCHASE_RECEIPT',
   PRODUCT: 'LABEL_PRODUCT',
@@ -206,8 +207,9 @@ function resetForOpen(): void {
 }
 
 async function initialise(): Promise<void> {
-  await Promise.all([loadTemplates(), loadPrinters(), loadPapers()]);
+  await Promise.all([loadTemplates(), loadPrinters()]);
   applyTemplateDefaults();
+  await loadPapers();
 }
 
 async function loadTemplates(): Promise<void> {
@@ -233,15 +235,35 @@ async function loadPrinters(): Promise<void> {
   }
 }
 
+const effectivePrinter = computed(
+  () => selectedPrinter.value.trim() || templateDefaultPrinter.value,
+);
+
 async function loadPapers(): Promise<void> {
   papersError.value = null;
   try {
-    papers.value = await listPrintPapers();
+    papers.value = await listPrintPapers(effectivePrinter.value || undefined);
+    const current = selectedPaper.value.trim();
+    if (
+      current &&
+      papers.value.length > 0 &&
+      !papers.value.some(
+        (paper) => paper.name.trim().toLowerCase() === current.toLowerCase(),
+      )
+    ) {
+      selectedPaper.value = '';
+    }
   } catch (error: unknown) {
     papers.value = [];
     papersError.value = errorMessage(error);
   }
 }
+
+watch(selectedPrinter, () => {
+  if (props.open && !printing.value) {
+    void loadPapers();
+  }
+});
 
 function applyTemplateDefaults(): void {
   const preferred =
@@ -415,6 +437,8 @@ function download(): void {
 
 function sceneTitle(scene: LabelScene): string {
   switch (scene) {
+    case 'SALES_ORDER':
+      return '销售订单标签';
     case 'SALES_DELIVERY':
       return '销售出库标签';
     case 'PURCHASE_RECEIPT':

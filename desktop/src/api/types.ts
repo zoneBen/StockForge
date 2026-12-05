@@ -1180,7 +1180,11 @@ export interface PrintRenderResult {
   cached: boolean;
 }
 
-export type LabelScene = 'SALES_DELIVERY' | 'PURCHASE_RECEIPT' | 'PRODUCT';
+export type LabelScene =
+  | 'SALES_ORDER'
+  | 'SALES_DELIVERY'
+  | 'PURCHASE_RECEIPT'
+  | 'PRODUCT';
 
 export interface PrintBatchResult {
   file_name: string;

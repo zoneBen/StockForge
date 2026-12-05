@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
 	"regexp"
 	"runtime"
@@ -25,7 +26,7 @@ type formListerFunc func(ctx context.Context) ([]paperForm, error)
 // formDimensionRE extracts "241*140", "241x140", "241×140" and similar
 // dimension-bearing form names. Names such as "A4 Fanfold 210 毫米 x 11 2/3"
 // are intentionally not matched because their second number is inches.
-var formDimensionRE = regexp.MustCompile(`(?i)(\d+(?:\.\d+)?)\s*(?:mm)?\s*[*x×-]\s*(\d+(?:\.\d+)?)`)
+var formDimensionRE = regexp.MustCompile(`(?i)(\d+(?:\.\d+)?)\s*(?:mm|毫米|公厘)?\s*[*x×-]\s*(\d+(?:\.\d+)?)`)
 
 // listWindowsForms reads the global Windows print-form names. The registry
 // read is fast and does not touch the printer, unlike DeviceCapabilities on a
@@ -47,6 +48,106 @@ func listWindowsForms(ctx context.Context) ([]paperForm, error) {
 	}
 	return append(forms, standardPaperForms...), nil
 }
+
+// listPrinterForms asks the installed driver for the paper sizes it actually
+// exposes. Label printers such as the HPRT D35PBT often define custom media in
+// their DEVMODE only; those sizes are invisible in the global Forms registry
+// but appear in PrinterSettings.PaperSizes.
+func listPrinterForms(ctx context.Context, printer string) ([]paperForm, error) {
+	name := strings.TrimSpace(printer)
+	if name == "" || runtime.GOOS != "windows" {
+		return nil, nil
+	}
+	runCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(runCtx, "powershell.exe",
+		"-NoLogo", "-NoProfile", "-NonInteractive", "-Command", printerFormsScript)
+	cmd.Env = append(os.Environ(), "STOCKFORGE_PRINTER_NAME="+name)
+	out, err := cmd.Output()
+	if err != nil {
+		// A slow or offline queue must not hide the global forms list.
+		return nil, nil
+	}
+	return decodePrinterForms(out)
+}
+
+type printerFormJSON struct {
+	Name   string  `json:"name"`
+	Width  float64 `json:"width"`
+	Height float64 `json:"height"`
+}
+
+func decodePrinterForms(raw []byte) ([]paperForm, error) {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "[]" || trimmed == "null" {
+		return nil, nil
+	}
+	var rows []printerFormJSON
+	if strings.HasPrefix(trimmed, "[") {
+		if err := json.Unmarshal([]byte(trimmed), &rows); err != nil {
+			return nil, fmt.Errorf("decode printer paper sizes: %w", err)
+		}
+	} else {
+		var single printerFormJSON
+		if err := json.Unmarshal([]byte(trimmed), &single); err != nil {
+			return nil, fmt.Errorf("decode printer paper sizes: %w", err)
+		}
+		rows = append(rows, single)
+	}
+	out := make([]paperForm, 0, len(rows))
+	for _, row := range rows {
+		name := strings.TrimSpace(row.Name)
+		if name == "" || row.Width <= 0 || row.Height <= 0 {
+			continue
+		}
+		// System.Drawing uses hundredths of an inch.
+		out = append(out, paperForm{
+			Name:     name,
+			WidthMM:  roundMM(row.Width * 0.254),
+			HeightMM: roundMM(row.Height * 0.254),
+		})
+	}
+	return out, nil
+}
+
+func roundMM(value float64) float64 {
+	return float64(int(value*10+0.5)) / 10
+}
+
+// mergeForms combines printer-specific and global forms, keeping the first
+// occurrence of each name so driver dimensions win.
+func mergeForms(groups ...[]paperForm) []paperForm {
+	seen := make(map[string]struct{})
+	out := make([]paperForm, 0)
+	for _, group := range groups {
+		for _, form := range group {
+			name := strings.TrimSpace(form.Name)
+			if name == "" {
+				continue
+			}
+			key := strings.ToLower(name)
+			if _, ok := seen[key]; ok {
+				continue
+			}
+			seen[key] = struct{}{}
+			form.Name = name
+			out = append(out, form)
+		}
+	}
+	return out
+}
+
+const printerFormsScript = `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Drawing
+$name = $env:STOCKFORGE_PRINTER_NAME
+if ([string]::IsNullOrWhiteSpace($name)) { '[]'; exit }
+$settings = New-Object System.Drawing.Printing.PrinterSettings
+$settings.PrinterName = $name
+if (-not $settings.IsValid) { '[]'; exit }
+@($settings.PaperSizes | ForEach-Object {
+  [PSCustomObject]@{ name = [string]$_.PaperName; width = [double]$_.Width; height = [double]$_.Height }
+}) | ConvertTo-Json -Compress
+`
 
 // standardPaperForms are DMPAPER names that are not stored in the Windows
 // Forms registry. They are valid values for SumatraPDF's paper= setting.
@@ -135,7 +236,7 @@ func decodeFormNames(raw []byte) ([]paperForm, error) {
 		// Inch-based names such as "4 x 3 inchs" or "8 1/2 x 11 英寸" parse as
 		// tiny millimetre values; drop implausible rows so the UI does not show
 		// nonsense dimensions. Genuine forms are at least 50 mm per side.
-		if width < 50 || height < 50 || width > 600 || height > 1000 {
+		if width < 20 || height < 20 || width > 600 || height > 1000 {
 			continue
 		}
 		forms = append(forms, paperForm{Name: name, WidthMM: width, HeightMM: height})

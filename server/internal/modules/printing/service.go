@@ -47,6 +47,7 @@ const DocTypePartnerStatement = "PARTNER_STATEMENT"
 // Product label document types. Each scene owns its own template collection so
 // outbound, inbound and bare product labels can be designed independently.
 const (
+	DocTypeLabelSalesOrder      = "LABEL_SALES_ORDER"
 	DocTypeLabelSalesDelivery   = "LABEL_SALES_DELIVERY"
 	DocTypeLabelPurchaseReceipt = "LABEL_PURCHASE_RECEIPT"
 	DocTypeLabelProduct         = "LABEL_PRODUCT"
@@ -55,7 +56,8 @@ const (
 // IsLabelDocType reports whether docType is a product-label template type.
 func IsLabelDocType(docType string) bool {
 	switch strings.ToUpper(strings.TrimSpace(docType)) {
-	case DocTypeLabelSalesDelivery, DocTypeLabelPurchaseReceipt, DocTypeLabelProduct:
+	case DocTypeLabelSalesOrder, DocTypeLabelSalesDelivery,
+		DocTypeLabelPurchaseReceipt, DocTypeLabelProduct:
 		return true
 	default:
 		return false
@@ -72,7 +74,8 @@ func supportedDocType(docType string) bool {
 	switch strings.ToUpper(strings.TrimSpace(docType)) {
 	case DocTypeProductionIssue, DocTypeProductionReturn, DocTypeProductionReceipt,
 		DocTypeRetailSale, DocTypeRetailReturn, DocTypePartnerStatement,
-		DocTypeLabelSalesDelivery, DocTypeLabelPurchaseReceipt, DocTypeLabelProduct:
+		DocTypeLabelSalesOrder, DocTypeLabelSalesDelivery,
+		DocTypeLabelPurchaseReceipt, DocTypeLabelProduct:
 		return true
 	default:
 		return purchasing.SupportedDocType(docType)
@@ -86,6 +89,8 @@ func policyResourceFor(docType string) string {
 	case DocTypePartnerStatement:
 		// Partner statements are finance AR/AP data.
 		return "finance.ar_ap"
+	case DocTypeLabelSalesOrder:
+		return "sales.sales_order"
 	case DocTypeLabelSalesDelivery:
 		return "sales.sales_delivery"
 	case DocTypeLabelPurchaseReceipt:

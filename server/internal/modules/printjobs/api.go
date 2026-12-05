@@ -157,7 +157,7 @@ func Register(api huma.API, svc *Service) {
 		OperationID: "print.papers.list", Method: http.MethodGet, Path: "/api/v1/print/papers",
 		Summary: "List Windows printer forms available on the server host", Tags: []string{"printing"},
 		Security: secured, Middlewares: huma.Middlewares{authx.RequireAuth()},
-	}, func(ctx context.Context, _ *paperListRequest) (*httpx.List[PaperFormDTO], error) {
+	}, func(ctx context.Context, in *paperListRequest) (*httpx.List[PaperFormDTO], error) {
 		if svc == nil {
 			return nil, apperr.Internal("print job service is not configured")
 		}
@@ -171,7 +171,7 @@ func Register(api huma.API, svc *Service) {
 			!caps.Has("printing.template.view") && !caps.Has("printing.template.edit") {
 			return nil, apperr.Forbidden("missing permission: " + PermPrintExecute)
 		}
-		papers, err := svc.ListPaperForms(ctx)
+		papers, err := svc.ListPaperForms(ctx, in.Printer)
 		if err != nil {
 			return nil, err
 		}

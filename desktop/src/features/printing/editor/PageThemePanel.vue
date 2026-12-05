@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { errorMessage } from '@/api/client';
-import { listPrintPapers } from '@/api/printing';
-import type { ServerPaperForm } from '@/api/types';
+import { listPrintPapers, listPrinters } from '@/api/printing';
+import type { ServerPaperForm, ServerPrinter } from '@/api/types';
 import { paperFormLabel } from '../printingModel';
 import {
   FONT_PRESET_OPTIONS,
@@ -67,7 +67,10 @@ const printerType = computed<PrinterTypeValue>(() => {
 });
 
 const papers = ref<ServerPaperForm[]>([]);
+const printers = ref<ServerPrinter[]>([]);
+const paperPrinter = ref('');
 const papersLoading = ref(false);
+const printersLoading = ref(false);
 const papersError = ref<string | null>(null);
 const paperName = computed(() => stringOf(props.page, 'paper_name', '').trim());
 const paperMissing = computed(
@@ -84,7 +87,7 @@ async function loadPapers(): Promise<void> {
   papersLoading.value = true;
   papersError.value = null;
   try {
-    papers.value = await listPrintPapers();
+    papers.value = await listPrintPapers(paperPrinter.value || undefined);
   } catch (error: unknown) {
     papers.value = [];
     papersError.value = errorMessage(error);
@@ -93,7 +96,24 @@ async function loadPapers(): Promise<void> {
   }
 }
 
+async function loadPrinters(): Promise<void> {
+  printersLoading.value = true;
+  try {
+    printers.value = await listPrinters();
+  } catch {
+    printers.value = [];
+  } finally {
+    printersLoading.value = false;
+  }
+}
+
+function onPaperPrinter(event: Event): void {
+  paperPrinter.value = (event.target as HTMLSelectElement).value;
+  void loadPapers();
+}
+
 onMounted(() => {
+  void loadPrinters();
   void loadPapers();
 });
 const headerHeight = computed(() => readNumber(props.page.header_height, 0));
@@ -287,6 +307,22 @@ function onFontInput(event: Event): void {
               {{ option.label }}
             </option>
           </select>
+        </label>
+        <label class="form-field pt-full">
+          <span>纸张来源打印机</span>
+          <select
+            :value="paperPrinter"
+            :disabled="readonly || printersLoading"
+            @change="onPaperPrinter"
+          >
+            <option value="">全部 Windows 纸张规格</option>
+            <option v-for="printer in printers" :key="printer.name" :value="printer.name">
+              {{ printer.name }}{{ printer.is_default ? '（默认）' : '' }}
+            </option>
+          </select>
+          <small class="form-hint">
+            标签打印机（如 HPRT）的专用纸张通常只在自身驱动中，选择该打印机后可读取。
+          </small>
         </label>
         <label class="form-field pt-full">
           <span>默认打印纸张</span>

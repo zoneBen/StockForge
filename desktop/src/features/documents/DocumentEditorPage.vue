@@ -12,6 +12,7 @@ import PrintPreviewDrawer from '@/features/printing/PrintPreviewDrawer.vue';
 import LabelPrintDrawer from '@/features/printing/LabelPrintDrawer.vue';
 import type { LabelLineOption } from '@/features/printing/LabelPrintDrawer.vue';
 import { useCapabilitiesStore } from '@/stores/capabilities';
+import { logisticsExpandedByDefault } from '@/stores/uiPreferences';
 import { useDocumentEditor } from './useDocumentEditor';
 import {
   PAYMENT_METHOD_OPTIONS,
@@ -84,6 +85,7 @@ const printOpen = ref(false);
 const printTemplateCode = ref('');
 const capabilities = useCapabilitiesStore();
 const labelOpen = ref(false);
+const logisticsOpen = ref(logisticsExpandedByDefault.value);
 const couriers = ref<Courier[]>([]);
 const couriersError = ref('');
 const courierManagerOpen = ref(false);
@@ -101,7 +103,18 @@ const RELATION_DOC_TYPES = new Set([
 const showRelations = computed(
   () => Boolean(form.value.id) && RELATION_DOC_TYPES.has(form.value.doc_type),
 );
-const labelScene = computed<'SALES_DELIVERY' | 'PURCHASE_RECEIPT' | null>(() => {
+const logisticsSummary = computed(() => {
+  const parts = [form.value.logistics_company, form.value.logistics_no]
+    .map((value) => value.trim())
+    .filter(Boolean);
+  return parts.length ? parts.join(' · ') : '可选填';
+});
+const labelScene = computed<
+  'SALES_ORDER' | 'SALES_DELIVERY' | 'PURCHASE_RECEIPT' | null
+>(() => {
+  if (form.value.doc_type === 'SALES_ORDER') {
+    return 'SALES_ORDER';
+  }
   if (form.value.doc_type === 'SALES_DELIVERY') {
     return 'SALES_DELIVERY';
   }
@@ -711,16 +724,25 @@ function fieldError(field: string): string | undefined {
           </section>
 
           <section v-if="isSalesDelivery" class="panel logistics-panel">
-            <div class="sheet-head">
+            <button
+              type="button"
+              class="logistics-toggle"
+              :aria-expanded="logisticsOpen"
+              @click="logisticsOpen = !logisticsOpen"
+            >
               <div>
                 <p class="eyebrow">LOGISTICS / 物流</p>
                 <h2>物流与收件信息</h2>
               </div>
-              <div class="sheet-meta">
-                <span class="tag">可选填</span>
+              <div class="logistics-toggle__meta">
+                <span class="tag">{{ logisticsSummary }}</span>
+                <span class="logistics-toggle__action">
+                  {{ logisticsOpen ? '收起' : '展开' }}
+                </span>
               </div>
-            </div>
+            </button>
 
+            <div v-show="logisticsOpen" class="logistics-body">
             <div class="form-grid">
               <div class="form-field">
                 <span>物流 / 快递公司</span>
@@ -810,6 +832,7 @@ function fieldError(field: string): string | undefined {
             <span class="form-hint">
               选择客户后自动带出联系人、电话与地址；所有字段均为可选，可手工覆盖。
             </span>
+            </div>
           </section>
 
           <section class="panel lines-panel">
@@ -969,8 +992,66 @@ function fieldError(field: string): string | undefined {
   gap: 16px;
 }
 
-.document-sheet {
+.document-sheet,
+.logistics-panel {
   padding: clamp(20px, 2.4vw, 28px);
+}
+
+.logistics-toggle {
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.logistics-toggle h2 {
+  margin: 5px 0 0;
+  color: var(--ink-strong);
+  font-size: 1.12rem;
+  font-weight: 680;
+}
+
+.logistics-toggle__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.logistics-toggle__action {
+  color: var(--ink-muted);
+  font-size: 0.76rem;
+  font-weight: 620;
+}
+
+.logistics-body {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.logistics-panel .form-grid {
+  gap: 16px 18px;
+}
+
+.logistics-panel .form-field > input,
+.logistics-panel .form-field > select,
+.logistics-panel .form-field .source-control > select {
+  width: 100%;
+  min-width: 0;
+}
+
+.logistics-panel .form-hint {
+  display: block;
+  margin-top: 12px;
 }
 
 .sheet-head,

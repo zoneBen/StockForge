@@ -234,10 +234,15 @@ export async function listPrinters(): Promise<ServerPrinter[]> {
 }
 
 /** Windows printer forms currently available on the server host. */
-export async function listPrintPapers(): Promise<ServerPaperForm[]> {
+export async function listPrintPapers(
+  printer?: string,
+): Promise<ServerPaperForm[]> {
+  const query: Record<string, string> = {};
+  addQuery(query, 'printer', printer?.trim());
   return requestData<ServerPaperForm[]>({
     method: 'GET',
     path: `${API_PREFIX}/print/papers`,
+    query,
   });
 }
 

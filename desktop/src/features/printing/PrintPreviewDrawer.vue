@@ -216,7 +216,7 @@ async function loadPapers(): Promise<void> {
   papersLoading.value = true;
   papersError.value = null;
   try {
-    papers.value = await listPrintPapers();
+    papers.value = await listPrintPapers(selectedPrinter.value.trim() || undefined);
     applyPaperDefault(false);
   } catch (error: unknown) {
     papers.value = [];
@@ -288,6 +288,14 @@ watch(printers, () => {
   // preserved otherwise.
   if (!printing.value) {
     applyPrinterDefault();
+  }
+});
+
+watch(selectedPrinter, () => {
+  // A label printer often exposes paper sizes in its driver instead of the
+  // global Windows Forms registry, so re-read the list for the chosen printer.
+  if (!printing.value) {
+    void loadPapers();
   }
 });
 

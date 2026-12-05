@@ -24,6 +24,7 @@ const PRODUCTION_DOC_LABELS: Record<string, string> = {
 };
 
 const LABEL_DOC_LABELS: Record<string, string> = {
+  LABEL_SALES_ORDER: '销售订单标签',
   LABEL_SALES_DELIVERY: '销售出库标签',
   LABEL_PURCHASE_RECEIPT: '采购入库标签',
   LABEL_PRODUCT: '商品标签',

@@ -19,6 +19,8 @@ import (
 // reads. The product scene has no source document.
 func labelSourceDocType(labelDocType string) (string, bool) {
 	switch strings.ToUpper(strings.TrimSpace(labelDocType)) {
+	case DocTypeLabelSalesOrder:
+		return purchasing.DocTypeSalesOrder, true
 	case DocTypeLabelSalesDelivery:
 		return purchasing.DocTypeSalesDelivery, true
 	case DocTypeLabelPurchaseReceipt:

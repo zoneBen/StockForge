@@ -78,10 +78,15 @@ func (s *Service) SetPrinterLister(lister PrinterLister) {
 // ListPaperForms returns the Windows printer forms currently available on the
 // server host. The list is read live each time so a form created or deleted on
 // the computer is reflected immediately.
-func (s *Service) ListPaperForms(ctx context.Context) ([]PaperFormDTO, error) {
+func (s *Service) ListPaperForms(ctx context.Context, printer string) ([]PaperFormDTO, error) {
 	forms, err := listWindowsForms(ctx)
 	if err != nil {
 		return nil, apperr.Internal("cannot list printer paper forms").WithCause(err)
+	}
+	// Printer-specific driver forms (common for label printers) take
+	// precedence over same-named global forms.
+	if printerForms, printerErr := listPrinterForms(ctx, printer); printerErr == nil {
+		forms = mergeForms(printerForms, forms)
 	}
 	seen := make(map[string]struct{}, len(forms))
 	out := make([]PaperFormDTO, 0, len(forms))
