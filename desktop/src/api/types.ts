@@ -200,6 +200,13 @@ export interface DocumentSummary {
   source_doc_id?: string | null;
   source_doc_no?: string;
   remark: string;
+  logistics_company?: string;
+  logistics_no?: string;
+  recipient_name?: string;
+  recipient_phone?: string;
+  recipient_company?: string;
+  recipient_address?: string;
+  shipping_fee?: string | null;
   created_by: string;
   created_by_name: string;
   approved_by_name: string;
@@ -302,8 +309,31 @@ export interface DocumentInput {
   /** Retail only: finance account id; omit for server auto-matching. */
   account_id?: string;
   remark?: string;
+  logistics_company?: string;
+  logistics_no?: string;
+  recipient_name?: string;
+  recipient_phone?: string;
+  recipient_company?: string;
+  recipient_address?: string;
+  shipping_fee?: string;
   version?: number;
   lines: DocumentLineInput[];
+}
+
+/** One express/logistics company maintained by the tenant. */
+export interface Courier {
+  id: string;
+  code: string;
+  name: string;
+  phone: string;
+  enabled: boolean;
+}
+
+export interface CourierInput {
+  code: string;
+  name: string;
+  phone?: string;
+  enabled?: boolean;
 }
 
 /* ------------------------------------------------------------------ */
@@ -665,6 +695,52 @@ export interface TraceLine {
   no_source_reason: '' | 'HISTORICAL' | 'NOT_CONSUMED' | 'NO_INVENTORY_EFFECT' | string;
   sources: TraceSource[];
   consumed_by: TraceConsumedBy[];
+}
+
+/** A document referenced by a cross-document relation. */
+export interface RelationDocRef {
+  id: string;
+  doc_no: string;
+  doc_type: string;
+  doc_date: string;
+  status: string;
+}
+
+/** One downstream line that consumed a source document line. */
+export interface RelatedLineRef {
+  document: RelationDocRef;
+  line_id: string;
+  line_no: number;
+  quantity: string;
+  base_quantity: string;
+  unit_name: string;
+  base_unit_name: string;
+}
+
+/** Per-line fulfillment breakdown of an order-like document. */
+export interface FulfillmentLine {
+  line_id: string;
+  line_no: number;
+  product_code: string;
+  product_name: string;
+  unit_name: string;
+  base_unit_name: string;
+  quantity: string;
+  base_quantity: string;
+  fulfilled_quantity: string;
+  returned_quantity: string;
+  remaining_quantity: string;
+  fulfillment_status: 'NONE' | 'PARTIAL' | 'COMPLETE' | string;
+  deliveries: RelatedLineRef[];
+  returns: RelatedLineRef[];
+}
+
+export interface DocumentRelations {
+  document: RelationDocRef;
+  fulfillment_status: string;
+  source: RelationDocRef | null;
+  related: RelationDocRef[];
+  lines: FulfillmentLine[];
 }
 
 export interface DocumentTrace {
@@ -1097,6 +1173,28 @@ export interface PrintRenderResult {
   page_count: number | null;
   template_id: string;
   template_version: number;
+  cached: boolean;
+}
+
+export type LabelScene = 'SALES_DELIVERY' | 'PURCHASE_RECEIPT' | 'PRODUCT';
+
+export interface PrintLabelPayload {
+  scene: LabelScene;
+  /** Required for SALES_DELIVERY / PURCHASE_RECEIPT. */
+  document_id?: string;
+  /** Selected product ids; omit to label every line of the document. */
+  product_ids?: string[];
+  /** Labels rendered per product (default 1). */
+  copies?: number;
+}
+
+export interface PrintLabelResult {
+  file_name: string;
+  content_type: string;
+  sha256: string;
+  size_bytes: number;
+  pdf_base64: string;
+  page_count: number | null;
   cached: boolean;
 }
 

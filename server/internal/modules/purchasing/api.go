@@ -34,18 +34,26 @@ type documentLineBody struct {
 }
 
 type documentBody struct {
-	DocType       string             `json:"doc_type,omitempty" doc:"PURCHASE_RECEIPT / SALES_ORDER / ..."`
-	DocDate       string             `json:"doc_date" required:"true" doc:"YYYY-MM-DD"`
-	PartnerID     string             `json:"partner_id,omitempty"`
-	WarehouseID   string             `json:"warehouse_id" required:"true"`
-	SourceDocID   string             `json:"source_doc_id,omitempty"`
-	PaymentMethod string             `json:"payment_method,omitempty" doc:"CASH / WECHAT / ALIPAY / BANK (retail documents only)"`
-	AccountID     string             `json:"account_id,omitempty" doc:"Finance account id used to settle a retail document; omit to let the server pick a default"`
-	Remark        string             `json:"remark,omitempty"`
-	SalespersonID string             `json:"salesperson_id,omitempty" doc:"Optional user id; defaults to the current user for sales documents"`
-	HandlerID     string             `json:"handler_id,omitempty" doc:"Optional user id; defaults to the current user for outbound documents"`
-	Version       int                `json:"version,omitempty" doc:"Required on update"`
-	Lines         []documentLineBody `json:"lines" required:"true"`
+	DocType       string `json:"doc_type,omitempty" doc:"PURCHASE_RECEIPT / SALES_ORDER / ..."`
+	DocDate       string `json:"doc_date" required:"true" doc:"YYYY-MM-DD"`
+	PartnerID     string `json:"partner_id,omitempty"`
+	WarehouseID   string `json:"warehouse_id" required:"true"`
+	SourceDocID   string `json:"source_doc_id,omitempty"`
+	PaymentMethod string `json:"payment_method,omitempty" doc:"CASH / WECHAT / ALIPAY / BANK (retail documents only)"`
+	AccountID     string `json:"account_id,omitempty" doc:"Finance account id used to settle a retail document; omit to let the server pick a default"`
+	Remark        string `json:"remark,omitempty"`
+	// Delivery logistics (optional; used by sales deliveries).
+	LogisticsCompany string             `json:"logistics_company,omitempty"`
+	LogisticsNo      string             `json:"logistics_no,omitempty"`
+	RecipientName    string             `json:"recipient_name,omitempty"`
+	RecipientPhone   string             `json:"recipient_phone,omitempty"`
+	RecipientCompany string             `json:"recipient_company,omitempty"`
+	RecipientAddress string             `json:"recipient_address,omitempty"`
+	ShippingFee      string             `json:"shipping_fee,omitempty"`
+	SalespersonID    string             `json:"salesperson_id,omitempty" doc:"Optional user id; defaults to the current user for sales documents"`
+	HandlerID        string             `json:"handler_id,omitempty" doc:"Optional user id; defaults to the current user for outbound documents"`
+	Version          int                `json:"version,omitempty" doc:"Required on update"`
+	Lines            []documentLineBody `json:"lines" required:"true"`
 }
 
 type createDocumentRequest struct{ Body documentBody }
@@ -168,6 +176,34 @@ func Register(api huma.API, svc *Service) {
 		Middlewares: huma.Middlewares{authx.RequireAuth()},
 	}, func(ctx context.Context, in *documentIDRequest) (*httpx.Item[httpx.Projected[DocumentDTO]], error) {
 		return getDocument(ctx, svc, proj, in.ID)
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "documents.relations",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/documents/{id}/relations",
+		Summary:     "Get source/downstream documents and per-line fulfillment detail",
+		Tags:        []string{"documents"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth()},
+	}, func(ctx context.Context, in *documentIDRequest) (*httpx.Item[DocumentRelationsDTO], error) {
+		if svc == nil {
+			return nil, apperr.Internal("document service is not configured")
+		}
+		id, err := parseID(in.ID)
+		if err != nil {
+			return nil, err
+		}
+		tenantID, err := tenantFrom(ctx)
+		if err != nil {
+			return nil, err
+		}
+		caps := authx.CapabilitiesFrom(ctx)
+		out, err := svc.Relations(ctx, tenantID, caps, id)
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewItem(httpx.TraceFrom(ctx), *out), nil
 	})
 
 	huma.Register(api, huma.Operation{
@@ -427,6 +463,10 @@ func documentInput(body documentBody) (DocumentInput, error) {
 	if err != nil {
 		return DocumentInput{}, apperr.Validation("account_id is invalid")
 	}
+	shippingFee, err := dec.ParseOrZero(body.ShippingFee)
+	if err != nil || shippingFee.IsNegative() {
+		return DocumentInput{}, apperr.Validation("shipping_fee is invalid")
+	}
 	if len(body.Lines) == 0 {
 		return DocumentInput{}, apperr.Validation("lines must not be empty")
 	}
@@ -481,18 +521,25 @@ func documentInput(body documentBody) (DocumentInput, error) {
 		lines = append(lines, line)
 	}
 	return DocumentInput{
-		DocType:       normalizeDocType(body.DocType),
-		DocDate:       docDate,
-		PartnerID:     partnerID,
-		WarehouseID:   warehouseID,
-		SourceDocID:   sourceDocID,
-		PaymentMethod: strings.TrimSpace(body.PaymentMethod),
-		AccountID:     accountID,
-		Remark:        strings.TrimSpace(body.Remark),
-		SalespersonID: salespersonID,
-		HandlerID:     handlerID,
-		Version:       body.Version,
-		Lines:         lines,
+		DocType:          normalizeDocType(body.DocType),
+		DocDate:          docDate,
+		PartnerID:        partnerID,
+		WarehouseID:      warehouseID,
+		SourceDocID:      sourceDocID,
+		PaymentMethod:    strings.TrimSpace(body.PaymentMethod),
+		AccountID:        accountID,
+		Remark:           strings.TrimSpace(body.Remark),
+		LogisticsCompany: strings.TrimSpace(body.LogisticsCompany),
+		LogisticsNo:      strings.TrimSpace(body.LogisticsNo),
+		RecipientName:    strings.TrimSpace(body.RecipientName),
+		RecipientPhone:   strings.TrimSpace(body.RecipientPhone),
+		RecipientCompany: strings.TrimSpace(body.RecipientCompany),
+		RecipientAddress: strings.TrimSpace(body.RecipientAddress),
+		ShippingFee:      shippingFee,
+		SalespersonID:    salespersonID,
+		HandlerID:        handlerID,
+		Version:          body.Version,
+		Lines:            lines,
 	}, nil
 }
 

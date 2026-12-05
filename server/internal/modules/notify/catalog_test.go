@@ -81,7 +81,7 @@ func TestPlanEventRecordAndBroadcastToggles(t *testing.T) {
 			t.Fatalf("body = %q, missing %q", plan.Body, want)
 		}
 	}
-	if plan.Link != "/documents/42" {
+	if plan.Link != "/documents/PURCHASE_RECEIPT/42" {
 		t.Fatalf("link = %q", plan.Link)
 	}
 	if plan.Severity != SeveritySuccess {

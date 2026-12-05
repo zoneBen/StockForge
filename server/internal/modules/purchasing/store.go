@@ -51,6 +51,10 @@ const documentSelect = `
 	       d.total_qty, d.total_amount, d.discount_amount, d.tax_amount,
 	       d.paid_amount, d.debt_amount, d.custom_fields,
 	       d.remark,
+	       COALESCE(d.logistics_company, ''), COALESCE(d.logistics_no, ''),
+	       COALESCE(d.recipient_name, ''), COALESCE(d.recipient_phone, ''),
+	       COALESCE(d.recipient_company, ''), COALESCE(d.recipient_address, ''),
+	       d.shipping_fee,
 	       d.created_by, COALESCE(cu.display_name, ''),
 	       d.approved_by, COALESCE(au.display_name, ''), d.approved_at,
 	       d.salesperson_id, COALESCE(su.display_name, ''),
@@ -542,16 +546,20 @@ func (s *Store) InsertDocument(ctx context.Context, tx *sql.Tx, doc *Document) e
 		    (id, tenant_id, doc_type, doc_no, doc_date, partner_id, warehouse_id,
 		     status, fulfillment_status, source_doc_id, source_doc_no,
 		     total_qty, total_amount, discount_amount, tax_amount, paid_amount, debt_amount,
-		     custom_fields, remark, created_by, salesperson_id, handler_id,
-		     fin_account_id, version)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		     custom_fields, remark, logistics_company, logistics_no, recipient_name,
+		     recipient_phone, recipient_company, recipient_address, shipping_fee,
+		     created_by, salesperson_id, handler_id, fin_account_id, version)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		doc.ID, doc.TenantID, doc.DocType, doc.DocNo, doc.DocDate, nullableID(doc.PartnerID),
 		nullableID(doc.WarehouseID), doc.Status, fulfillment, nullableID(doc.SourceDocID),
 		nullString(doc.SourceDocNo), dec.FormatQty(doc.TotalQty),
 		dec.FormatAmount(doc.TotalAmount), dec.FormatAmount(doc.Discount),
 		dec.FormatAmount(doc.Tax), dec.FormatAmount(doc.PaidAmount),
 		dec.FormatAmount(doc.DebtAmount), customFieldsJSON(doc.PaymentMethod),
-		nullString(doc.Remark), doc.CreatedBy, nullableIDPtr(doc.SalespersonID),
+		nullString(doc.Remark), nullString(doc.LogisticsCompany), nullString(doc.LogisticsNo),
+		nullString(doc.RecipientName), nullString(doc.RecipientPhone),
+		nullString(doc.RecipientCompany), nullString(doc.RecipientAddress),
+		dec.FormatAmount(doc.ShippingFee), doc.CreatedBy, nullableIDPtr(doc.SalespersonID),
 		nullableIDPtr(doc.HandlerID), nullableID(doc.AccountID), doc.Version)
 	if err != nil {
 		return fmt.Errorf("insert document: %w", err)
@@ -617,6 +625,9 @@ func (s *Store) UpdateContent(ctx context.Context, tx *sql.Tx, doc *Document, ex
 		UPDATE biz_document
 		SET doc_date = ?, partner_id = ?, warehouse_id = ?,
 		    source_doc_id = ?, source_doc_no = ?, remark = ?,
+		    logistics_company = ?, logistics_no = ?, recipient_name = ?,
+		    recipient_phone = ?, recipient_company = ?, recipient_address = ?,
+		    shipping_fee = ?,
 		    total_qty = ?, total_amount = ?, discount_amount = ?, tax_amount = ?,
 		    paid_amount = ?, debt_amount = ?, custom_fields = ?,
 		    salesperson_id = ?, handler_id = ?, fin_account_id = ?,
@@ -624,6 +635,10 @@ func (s *Store) UpdateContent(ctx context.Context, tx *sql.Tx, doc *Document, ex
 		WHERE tenant_id = ? AND id = ? AND version = ? AND status = 'DRAFT'`,
 		doc.DocDate, nullableID(doc.PartnerID), nullableID(doc.WarehouseID),
 		nullableID(doc.SourceDocID), nullString(doc.SourceDocNo), nullString(doc.Remark),
+		nullString(doc.LogisticsCompany), nullString(doc.LogisticsNo),
+		nullString(doc.RecipientName), nullString(doc.RecipientPhone),
+		nullString(doc.RecipientCompany), nullString(doc.RecipientAddress),
+		dec.FormatAmount(doc.ShippingFee),
 		dec.FormatQty(doc.TotalQty), dec.FormatAmount(doc.TotalAmount),
 		dec.FormatAmount(doc.Discount), dec.FormatAmount(doc.Tax),
 		dec.FormatAmount(doc.PaidAmount), dec.FormatAmount(doc.DebtAmount),
@@ -867,6 +882,7 @@ func scanDocument(row interface{ Scan(dest ...any) error }) (Document, error) {
 		debt            string
 		custom          []byte
 		remark          sql.NullString
+		shippingFee     string
 		createdByName   sql.NullString
 		approvedBy      sql.NullInt64
 		approvedByName  sql.NullString
@@ -882,7 +898,9 @@ func scanDocument(row interface{ Scan(dest ...any) error }) (Document, error) {
 	if err := row.Scan(&doc.ID, &doc.TenantID, &doc.DocType, &doc.DocNo, &doc.DocDate,
 		&partnerID, &partner, &warehouse, &warehouseN, &doc.Status, &fulfillment,
 		&sourceID, &sourceNo, &totalQty, &totalAmt, &discount, &tax, &paid, &debt, &custom,
-		&remark, &doc.CreatedBy, &createdByName, &approvedBy, &approvedByName, &approvedAt,
+		&remark, &doc.LogisticsCompany, &doc.LogisticsNo, &doc.RecipientName,
+		&doc.RecipientPhone, &doc.RecipientCompany, &doc.RecipientAddress, &shippingFee,
+		&doc.CreatedBy, &createdByName, &approvedBy, &approvedByName, &approvedAt,
 		&salespersonID, &salespersonName, &handlerID, &handlerName,
 		&accountID, &accountName, &doc.Version, &doc.UpdatedAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -924,6 +942,9 @@ func scanDocument(row interface{ Scan(dest ...any) error }) (Document, error) {
 		return Document{}, err
 	}
 	if doc.DebtAmount, err = dec.FromDB(debt); err != nil {
+		return Document{}, err
+	}
+	if doc.ShippingFee, err = dec.FromDB(shippingFee); err != nil {
 		return Document{}, err
 	}
 	doc.PaymentMethod = paymentMethodFromCustomFields(custom)

@@ -124,6 +124,7 @@ const (
 // render as continuous (long) pages.
 var allowedPageSizes = map[string]struct{}{
 	"A4": {}, "A5": {}, "A3": {}, "LETTER": {}, "58MM": {}, "80MM": {},
+	"40X30":   {},
 	"241X279": {}, "241X140": {}, "241X93": {},
 	"381X279": {}, "381X140": {}, "381X93": {},
 }
@@ -138,6 +139,7 @@ var pageSizeMM = map[string]struct{ Width, Height float64 }{
 	"A4":     {210, 297},
 	"A5":     {148, 210},
 	"LETTER": {215.9, 279.4},
+	"40X30":  {40, 30},
 
 	"241X279": {241, 279.4},
 	"241X140": {241, 140},
@@ -162,7 +164,7 @@ func isFormPaperSize(size string) bool {
 }
 
 // allowedPageSizeList is the stable, human-readable list used in errors.
-const allowedPageSizeList = "A3, A4, A5, LETTER, 58MM, 80MM, 241X279, 241X140, 241X93, 381X279, 381X140, 381X93"
+const allowedPageSizeList = "A3, A4, A5, LETTER, 58MM, 80MM, 40X30, 241X279, 241X140, 241X93, 381X279, 381X140, 381X93"
 
 var allowedOrientations = map[string]struct{}{
 	"PORTRAIT": {}, "LANDSCAPE": {},

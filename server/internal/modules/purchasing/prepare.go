@@ -48,6 +48,7 @@ func (s *Service) prepare(ctx context.Context, tenantID int64, caps *authx.Capab
 	var (
 		partnerName string
 		partnerID   int64
+		partner     *masterdata.PartnerDTO
 	)
 	if spec.PartnerKind == "" {
 		if in.PartnerID != 0 {
@@ -57,10 +58,11 @@ func (s *Service) prepare(ctx context.Context, tenantID int64, caps *authx.Capab
 		if in.PartnerID <= 0 {
 			return nil, nil, apperr.Validation("partner_id is required")
 		}
-		partner, err := s.catalog.GetPartner(ctx, tenantID, caps, in.PartnerID)
+		loadedPartner, err := s.catalog.GetPartner(ctx, tenantID, caps, in.PartnerID)
 		if err != nil {
 			return nil, nil, err
 		}
+		partner = loadedPartner
 		if err := validPartnerType(spec.PartnerKind, partner.PartnerType); err != nil {
 			return nil, nil, err
 		}
@@ -152,6 +154,13 @@ func (s *Service) prepare(ctx context.Context, tenantID int64, caps *authx.Capab
 		AccountID:         accountID,
 		AccountName:       accountName,
 		Remark:            strings.TrimSpace(in.Remark),
+		LogisticsCompany:  strings.TrimSpace(in.LogisticsCompany),
+		LogisticsNo:       strings.TrimSpace(in.LogisticsNo),
+		RecipientName:     strings.TrimSpace(in.RecipientName),
+		RecipientPhone:    strings.TrimSpace(in.RecipientPhone),
+		RecipientCompany:  strings.TrimSpace(in.RecipientCompany),
+		RecipientAddress:  strings.TrimSpace(in.RecipientAddress),
+		ShippingFee:       in.ShippingFee,
 		TotalQty:          decimal.Zero,
 		TotalAmount:       decimal.Zero,
 		Discount:          decimal.Zero,
@@ -160,6 +169,25 @@ func (s *Service) prepare(ctx context.Context, tenantID int64, caps *authx.Capab
 	}
 	if sourceDoc != nil {
 		doc.SourceDocNo = sourceDoc.DocNo
+	}
+	// A sales delivery defaults the recipient to the customer's contact and
+	// address; the user may override every field before saving.
+	if docType == DocTypeSalesDelivery && partner != nil {
+		if doc.RecipientName == "" {
+			doc.RecipientName = derefString(partner.Contact)
+		}
+		if doc.RecipientName == "" {
+			doc.RecipientName = partner.Name
+		}
+		if doc.RecipientPhone == "" {
+			doc.RecipientPhone = derefString(partner.Phone)
+		}
+		if doc.RecipientCompany == "" {
+			doc.RecipientCompany = partner.Name
+		}
+		if doc.RecipientAddress == "" {
+			doc.RecipientAddress = derefString(partner.Address)
+		}
 	}
 
 	requested := make(map[int64]decimal.Decimal)

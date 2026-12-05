@@ -5,10 +5,11 @@ import PageHeader from '@/components/PageHeader.vue';
 import ProductsTab from './ProductsTab.vue';
 import PartnersTab from './PartnersTab.vue';
 import WarehousesTab from './WarehousesTab.vue';
+import CouriersTab from './CouriersTab.vue';
 import UnitsCategoriesTab from './UnitsCategoriesTab.vue';
 import { useCapabilitiesStore } from '@/stores/capabilities';
 
-type TabKey = 'products' | 'partners' | 'warehouses' | 'foundation';
+type TabKey = 'products' | 'partners' | 'warehouses' | 'couriers' | 'foundation';
 
 interface TabDef {
   key: TabKey;
@@ -35,6 +36,12 @@ const tabs: TabDef[] = [
     label: '仓库',
     code: 'W',
     permissions: ['masterdata.warehouse.view'],
+  },
+  {
+    key: 'couriers',
+    label: '快递公司',
+    code: 'E',
+    permissions: ['masterdata.partner.view'],
   },
   {
     key: 'foundation',
@@ -121,6 +128,7 @@ function selectTab(key: TabKey): void {
       <ProductsTab v-if="activeTab === 'products'" />
       <PartnersTab v-else-if="activeTab === 'partners'" />
       <WarehousesTab v-else-if="activeTab === 'warehouses'" />
+      <CouriersTab v-else-if="activeTab === 'couriers'" />
       <UnitsCategoriesTab v-else-if="activeTab === 'foundation'" />
     </template>
   </section>

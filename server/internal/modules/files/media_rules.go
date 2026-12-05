@@ -7,6 +7,8 @@ const (
 	MaxProductImages      = 20
 	MaxProductVideos      = 5
 	MaxProductAttachments = 50
+	// MaxDocumentMedia caps images and videos per business document.
+	MaxDocumentMedia = 30
 )
 
 // Media types.

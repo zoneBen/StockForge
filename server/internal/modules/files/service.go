@@ -11,7 +11,9 @@ import (
 
 	"stockforge/server/internal/core/apperr"
 	"stockforge/server/internal/core/audit"
+	"stockforge/server/internal/core/authx"
 	"stockforge/server/internal/core/filestore"
+	"stockforge/server/internal/core/scope"
 )
 
 // Service implements file and product-media use cases.
@@ -183,6 +185,65 @@ func (s *Service) UpdateMedia(ctx context.Context, actor audit.Actor, productID,
 // DeleteMedia removes an image or video from a product.
 func (s *Service) DeleteMedia(ctx context.Context, actor audit.Actor, productID, mediaID int64) error {
 	if err := s.store.DeleteMedia(ctx, actor, productID, mediaID); err != nil {
+		return mapStoreError(err, "media not found")
+	}
+	return nil
+}
+
+// CheckDocumentAccess enforces the sales-delivery data scope before media is
+// listed or changed.
+func (s *Service) CheckDocumentAccess(ctx context.Context, tenantID int64, caps *authx.Capabilities, documentID int64) error {
+	warehouseID, partnerID, ok, err := s.store.DocumentScope(ctx, tenantID, documentID)
+	if err != nil {
+		return internal(err)
+	}
+	if !ok {
+		return apperr.NotFound("document not found")
+	}
+	resource := "sales.sales_delivery"
+	warehouseIDs, restricted := scope.WarehouseIDs(caps, resource)
+	if !scope.Contains(warehouseIDs, restricted, warehouseID) {
+		return apperr.NotFound("document not found")
+	}
+	if partnerID != 0 {
+		partnerIDs, partnerRestricted := scope.PartnerIDs(caps, resource)
+		if !scope.Contains(partnerIDs, partnerRestricted, partnerID) {
+			return apperr.NotFound("document not found")
+		}
+	}
+	return nil
+}
+
+// ListDocumentMedia returns proof-of-shipment media for a sales delivery.
+func (s *Service) ListDocumentMedia(ctx context.Context, tenantID, documentID int64) ([]DocumentMediaDTO, error) {
+	out, err := s.store.ListDocumentMedia(ctx, tenantID, documentID)
+	if err != nil {
+		return nil, mapStoreError(err, "document not found")
+	}
+	return out, nil
+}
+
+// CreateDocumentMedia attaches an image or video to a sales delivery.
+func (s *Service) CreateDocumentMedia(ctx context.Context, actor audit.Actor, documentID int64, in DocumentMediaInput) (*DocumentMediaDTO, error) {
+	mediaType, err := normalizeMediaType(in.MediaType)
+	if err != nil {
+		return nil, err
+	}
+	in.MediaType = mediaType
+	in.Title = strings.TrimSpace(in.Title)
+	if len([]rune(in.Title)) > 128 {
+		return nil, apperr.Validation("title must be at most 128 characters")
+	}
+	out, err := s.store.CreateDocumentMedia(ctx, actor, documentID, in)
+	if err != nil {
+		return nil, mapStoreError(err, "document not found")
+	}
+	return out, nil
+}
+
+// DeleteDocumentMedia removes an image or video from a sales delivery.
+func (s *Service) DeleteDocumentMedia(ctx context.Context, actor audit.Actor, documentID, mediaID int64) error {
+	if err := s.store.DeleteDocumentMedia(ctx, actor, documentID, mediaID); err != nil {
 		return mapStoreError(err, "media not found")
 	}
 	return nil

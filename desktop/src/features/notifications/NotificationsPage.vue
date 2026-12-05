@@ -51,6 +51,13 @@ async function openNotification(item: NotificationDTO): Promise<void> {
   }
   const target = resolveNotificationLink(item.link);
   if (target.kind === 'internal') {
+    // Only navigate when the target route actually exists. Old notifications
+    // may point at a detail page that has since been removed; in that case the
+    // notification is simply marked read instead of bouncing to the dashboard.
+    if (router.resolve(target.path).matched.length === 0) {
+      linkError.value = '该通知没有对应的详情页面，已标记为已读。';
+      return;
+    }
     await router.push(target.path);
     return;
   }
@@ -187,7 +194,7 @@ function severityOf(item: NotificationDTO): ReturnType<typeof severityMeta> {
 
 <style scoped>
 .notifications-page {
-  max-width: 1080px;
+  width: 100%;
 }
 
 .notifications-panel {

@@ -5,7 +5,12 @@ import PageHeader from '@/components/PageHeader.vue';
 import DocumentLinesEditor from './DocumentLinesEditor.vue';
 import DocumentEditorSidebar from './DocumentEditorSidebar.vue';
 import DocumentLineage from './DocumentLineage.vue';
+import DocumentRelations from './DocumentRelations.vue';
+import DocumentMediaPanel from './DocumentMediaPanel.vue';
+import CourierManager from '@/features/couriers/CourierManager.vue';
 import PrintPreviewDrawer from '@/features/printing/PrintPreviewDrawer.vue';
+import LabelPrintDrawer from '@/features/printing/LabelPrintDrawer.vue';
+import type { LabelLineOption } from '@/features/printing/LabelPrintDrawer.vue';
 import { useCapabilitiesStore } from '@/stores/capabilities';
 import { useDocumentEditor } from './useDocumentEditor';
 import {
@@ -18,8 +23,9 @@ import {
   partnerKindLabel,
 } from './documentModel';
 import { formatDate } from '@/utils/date';
+import { listCouriers } from '@/api/couriers';
 import type { DocumentTransition } from '@/api/client';
-import type { Partner, UserOption, Warehouse } from '@/api/types';
+import type { Courier, Partner, UserOption, Warehouse } from '@/api/types';
 
 const editor = useDocumentEditor();
 const {
@@ -77,6 +83,57 @@ const pendingAction = ref<DocumentTransition | null>(null);
 const printOpen = ref(false);
 const printTemplateCode = ref('');
 const capabilities = useCapabilitiesStore();
+const labelOpen = ref(false);
+const couriers = ref<Courier[]>([]);
+const couriersError = ref('');
+const courierManagerOpen = ref(false);
+
+const isSalesDelivery = computed(() => form.value.doc_type === 'SALES_DELIVERY');
+const RELATION_DOC_TYPES = new Set([
+  'SALES_ORDER',
+  'SALES_DELIVERY',
+  'SALES_RETURN',
+  'PURCHASE_RECEIPT',
+  'PURCHASE_RETURN',
+  'RETAIL_SALE',
+  'RETAIL_RETURN',
+]);
+const showRelations = computed(
+  () => Boolean(form.value.id) && RELATION_DOC_TYPES.has(form.value.doc_type),
+);
+const labelScene = computed<'SALES_DELIVERY' | 'PURCHASE_RECEIPT' | null>(() => {
+  if (form.value.doc_type === 'SALES_DELIVERY') {
+    return 'SALES_DELIVERY';
+  }
+  if (form.value.doc_type === 'PURCHASE_RECEIPT') {
+    return 'PURCHASE_RECEIPT';
+  }
+  return null;
+});
+const labelLines = computed<LabelLineOption[]>(() =>
+  form.value.lines.map((line) => ({
+    product_id: line.product_id,
+    product_code: line.product_code,
+    product_name: line.product_name,
+    spec: line.spec,
+    unit_name: line.unit_name,
+    quantity: line.quantity,
+  })),
+);
+const courierSelectOptions = computed(() => {
+  const options = [...couriers.value];
+  const current = form.value.logistics_company.trim();
+  if (current && !options.some((courier) => courier.name === current)) {
+    options.unshift({
+      id: current,
+      code: '',
+      name: current,
+      phone: '',
+      enabled: true,
+    });
+  }
+  return options;
+});
 
 const status = computed(() => form.value.status);
 const isCreate = computed(() => !form.value.id);
@@ -255,7 +312,49 @@ const confirmMessage = computed(() => {
   }
 });
 
-onMounted(load);
+onMounted(() => {
+  void load();
+  void loadCourierOptions();
+});
+
+async function loadCourierOptions(): Promise<void> {
+  couriersError.value = '';
+  try {
+    couriers.value = await listCouriers(true);
+  } catch (error) {
+    couriersError.value =
+      error instanceof Error ? error.message : '快递公司列表加载失败';
+  }
+}
+
+function handlePartnerChange(event: Event): void {
+  const partnerId = (event.target as HTMLSelectElement).value;
+  form.value.partner_id = partnerId;
+  if (!isSalesDelivery.value) {
+    return;
+  }
+  const partner = partnerOptions.value.find((item) => item.id === partnerId);
+  if (!partner) {
+    return;
+  }
+  if (!form.value.recipient_name.trim()) {
+    form.value.recipient_name = (partner.contact || partner.name || '').trim();
+  }
+  if (!form.value.recipient_phone.trim()) {
+    form.value.recipient_phone = (partner.phone ?? '').trim();
+  }
+  if (!form.value.recipient_company.trim()) {
+    form.value.recipient_company = partner.name ?? '';
+  }
+  if (!form.value.recipient_address.trim()) {
+    form.value.recipient_address = (partner.address ?? '').trim();
+  }
+}
+
+async function handleCourierManagerClosed(): Promise<void> {
+  courierManagerOpen.value = false;
+  await loadCourierOptions();
+}
 
 async function handleSave(): Promise<void> {
   if (!canSave.value) {
@@ -421,7 +520,11 @@ function fieldError(field: string): string | undefined {
 
               <label v-if="behavior?.partnerKind" class="form-field">
                 <span>{{ partnerLabel }} <em>*</em></span>
-                <select v-model="form.partner_id" :disabled="!editable">
+                <select
+                  v-model="form.partner_id"
+                  :disabled="!editable"
+                  @change="handlePartnerChange"
+                >
                   <option value="">请选择{{ partnerLabel }}</option>
                   <option
                     v-for="partner in partnerSelectOptions"
@@ -602,6 +705,108 @@ function fieldError(field: string): string | undefined {
             </div>
           </section>
 
+          <section v-if="isSalesDelivery" class="panel logistics-panel">
+            <div class="sheet-head">
+              <div>
+                <p class="eyebrow">LOGISTICS / 物流</p>
+                <h2>物流与收件信息</h2>
+              </div>
+              <div class="sheet-meta">
+                <span class="tag">可选填</span>
+              </div>
+            </div>
+
+            <div class="form-grid">
+              <div class="form-field">
+                <span>物流 / 快递公司</span>
+                <div class="source-control">
+                  <select v-model="form.logistics_company" :disabled="!editable">
+                    <option value="">未选择</option>
+                    <option
+                      v-for="courier in courierSelectOptions"
+                      :key="courier.id"
+                      :value="courier.name"
+                    >
+                      {{ courier.name }}{{ courier.phone ? ` · ${courier.phone}` : '' }}
+                    </option>
+                  </select>
+                  <button
+                    v-if="editable"
+                    type="button"
+                    class="ghost-button small-button"
+                    @click="courierManagerOpen = true"
+                  >
+                    维护快递
+                  </button>
+                </div>
+                <span v-if="couriersError" class="form-error">{{ couriersError }}</span>
+              </div>
+
+              <label class="form-field">
+                <span>快递单号</span>
+                <input
+                  v-model="form.logistics_no"
+                  :disabled="!editable"
+                  maxlength="64"
+                  placeholder="物流 / 快递单号"
+                />
+              </label>
+
+              <label class="form-field">
+                <span>收件人</span>
+                <input
+                  v-model="form.recipient_name"
+                  :disabled="!editable"
+                  maxlength="64"
+                  placeholder="默认带出客户联系人"
+                />
+              </label>
+
+              <label class="form-field">
+                <span>收件电话</span>
+                <input
+                  v-model="form.recipient_phone"
+                  :disabled="!editable"
+                  maxlength="32"
+                  placeholder="默认带出客户电话"
+                />
+              </label>
+
+              <label class="form-field">
+                <span>收件公司</span>
+                <input
+                  v-model="form.recipient_company"
+                  :disabled="!editable"
+                  maxlength="128"
+                  placeholder="默认带出客户名称"
+                />
+              </label>
+
+              <label class="form-field">
+                <span>快递费用</span>
+                <input
+                  v-model="form.shipping_fee"
+                  :disabled="!editable"
+                  inputmode="decimal"
+                  placeholder="0.00"
+                />
+              </label>
+
+              <label class="form-field form-field--full">
+                <span>收件地址</span>
+                <input
+                  v-model="form.recipient_address"
+                  :disabled="!editable"
+                  maxlength="255"
+                  placeholder="默认带出客户地址"
+                />
+              </label>
+            </div>
+            <span class="form-hint">
+              选择客户后自动带出联系人、电话与地址；所有字段均为可选，可手工覆盖。
+            </span>
+          </section>
+
           <section class="panel lines-panel">
             <div class="lines-head">
               <div>
@@ -614,6 +819,14 @@ function fieldError(field: string): string | undefined {
                   {{ behavior.effect === 'NONE' ? '仅记录实盘' : '按差异调整' }}
                 </span>
                 <span v-if="behavior?.nextWarehouse" class="policy-badge">逐行调入仓库</span>
+                <button
+                  v-if="form.id && labelScene"
+                  type="button"
+                  class="ghost-button small-button"
+                  @click="labelOpen = true"
+                >
+                  打印标签
+                </button>
               </div>
             </div>
 
@@ -630,11 +843,19 @@ function fieldError(field: string): string | undefined {
             />
           </section>
 
+          <DocumentRelations v-if="showRelations && form.id" :doc-id="form.id" />
+
           <DocumentLineage
             v-if="form.id && inventoryEffect !== 'NONE'"
             :doc-type="form.doc_type"
             :doc-id="form.id"
             :effect="inventoryEffect"
+          />
+
+          <DocumentMediaPanel
+            v-if="isSalesDelivery && form.id"
+            :document-id="form.id"
+            :editable="editable"
           />
         </div>
 
@@ -670,6 +891,20 @@ function fieldError(field: string): string | undefined {
       :template-doc-type="metadata?.print?.template_doc_type || ''"
       :initial-template-code="printTemplateCode"
       @close="printOpen = false"
+    />
+
+    <LabelPrintDrawer
+      v-if="labelOpen && labelScene"
+      :open="labelOpen"
+      :scene="labelScene"
+      :document-id="form.id ?? ''"
+      :lines="labelLines"
+      @close="labelOpen = false"
+    />
+
+    <CourierManager
+      v-if="courierManagerOpen"
+      @close="handleCourierManagerClosed"
     />
 
     <div v-if="pendingAction" class="confirm-scrim" role="presentation">

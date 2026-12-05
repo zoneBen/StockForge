@@ -4,6 +4,7 @@ import { RouterLink, useRoute } from 'vue-router';
 import { message } from 'ant-design-vue';
 import PageHeader from '@/components/PageHeader.vue';
 import MoneyText from '@/components/MoneyText.vue';
+import LabelPrintDrawer from '@/features/printing/LabelPrintDrawer.vue';
 import { errorMessage, getProductDetail, listLedger } from '@/api/client';
 import { useCapabilitiesStore } from '@/stores/capabilities';
 import {
@@ -39,6 +40,8 @@ const attachmentsLoading = ref(false);
 const attachmentsError = ref<string | null>(null);
 
 const activeImage = ref(0);
+const labelOpen = ref(false);
+const canPrintLabel = computed(() => capabilities.can('printing.print.execute'));
 
 const images = computed(() =>
   media.value
@@ -275,6 +278,14 @@ async function openVideo(item: ProductMedia): Promise<void> {
       :description="detail ? `${detail.product.code} · ${detail.product.base_unit_name}` : '查看商品图片、附件、BOM 组件与近期销售。'"
     >
       <template #actions>
+        <button
+          v-if="canPrintLabel && detail"
+          type="button"
+          class="primary-button"
+          @click="labelOpen = true"
+        >
+          打印标签
+        </button>
         <RouterLink to="/masterdata" class="ghost-button">返回商品目录</RouterLink>
       </template>
     </PageHeader>
@@ -638,6 +649,15 @@ async function openVideo(item: ProductMedia): Promise<void> {
         </div>
       </section>
     </template>
+
+    <LabelPrintDrawer
+      v-if="labelOpen && detail"
+      :open="labelOpen"
+      scene="PRODUCT"
+      :product-id="detail.product.id"
+      :product-label="detail.product.name"
+      @close="labelOpen = false"
+    />
   </section>
 </template>
 

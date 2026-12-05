@@ -43,6 +43,24 @@ export interface ProductMedia {
   file: ProductFile;
 }
 
+/** One proof-of-shipment image or video attached to a sales delivery. */
+export interface DocumentMedia {
+  id: string;
+  document_id: string;
+  media_type: ProductMediaType;
+  title: string | null;
+  sort_order: number;
+  created_at: string;
+  file: ProductFile;
+}
+
+export interface DocumentMediaCreateInput {
+  file_id: string;
+  media_type: ProductMediaType;
+  title?: string;
+  sort_order?: number;
+}
+
 export interface ProductAttachment {
   id: string;
   product_id: string;
@@ -128,6 +146,40 @@ export async function deleteProductMedia(
   await requestData<unknown>({
     method: 'DELETE',
     path: productPath(productId, `/media/${encodeURIComponent(mediaId)}`),
+  });
+}
+
+function documentPath(documentId: string, suffix: string): string {
+  return `${API_PREFIX}/documents/${encodeURIComponent(documentId)}${suffix}`;
+}
+
+export async function listDocumentMedia(
+  documentId: string,
+): Promise<DocumentMedia[]> {
+  return requestData<DocumentMedia[]>({
+    method: 'GET',
+    path: documentPath(documentId, '/media'),
+  });
+}
+
+export async function createDocumentMedia(
+  documentId: string,
+  input: DocumentMediaCreateInput,
+): Promise<DocumentMedia> {
+  return requestData<DocumentMedia>({
+    method: 'POST',
+    path: documentPath(documentId, '/media'),
+    body: input,
+  });
+}
+
+export async function deleteDocumentMedia(
+  documentId: string,
+  mediaId: string,
+): Promise<void> {
+  await requestData<unknown>({
+    method: 'DELETE',
+    path: documentPath(documentId, `/media/${encodeURIComponent(mediaId)}`),
   });
 }
 

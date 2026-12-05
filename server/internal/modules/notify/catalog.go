@@ -89,7 +89,6 @@ var entitySpecs = []entitySpec{
 			ActionApprove: SeveritySuccess, ActionUnapprove: SeverityWarning,
 			ActionVoid: SeverityWarning, ActionDelete: SeverityWarning,
 		},
-		LinkPrefix: "/documents/",
 	},
 	{
 		EntityType: "fin_payment", Label: "收付款单",
@@ -100,7 +99,6 @@ var entitySpecs = []entitySpec{
 			ActionApprove: SeveritySuccess, ActionUnapprove: SeverityWarning,
 			ActionVoid: SeverityWarning, ActionDelete: SeverityWarning,
 		},
-		LinkPrefix: "/finance/payments/",
 	},
 	{
 		EntityType: "fin_account", Label: "资金账户", Actions: masterDataActions,
@@ -118,7 +116,6 @@ var entitySpecs = []entitySpec{
 		Actions:      []string{ActionCreate, ActionUpdate, ActionApprove},
 		BodyTemplate: "对账期间：{{period}}；往来单位：{{partner_name}}；期末余额：{{closing_balance}}；操作人：{{actor_name}}",
 		Severity:     map[string]string{ActionApprove: SeveritySuccess},
-		LinkPrefix:   "/finance/partner-statements/",
 	},
 	{
 		EntityType: "mfg_bom", Label: "BOM",
@@ -138,25 +135,22 @@ var entitySpecs = []entitySpec{
 		Severity: map[string]string{
 			"COMPLETE": SeveritySuccess, ActionDelete: SeverityWarning, "CLOSE": SeverityWarning,
 		},
-		LinkPrefix: "/manufacturing/work-orders/",
 	},
 	{
 		EntityType: "md_product", Label: "商品", Actions: masterDataActions,
 		BodyTemplate: "商品：{{name}}（{{code}}）；操作人：{{actor_name}}",
 		Severity:     map[string]string{ActionDelete: SeverityWarning},
-		LinkPrefix:   "/masterdata/products/",
+		LinkPrefix:   "/products/",
 	},
 	{
 		EntityType: "md_partner", Label: "客户/供应商", Actions: masterDataActions,
 		BodyTemplate: "往来单位：{{name}}（{{code}}）；操作人：{{actor_name}}",
 		Severity:     map[string]string{ActionDelete: SeverityWarning},
-		LinkPrefix:   "/masterdata/partners/",
 	},
 	{
 		EntityType: "md_warehouse", Label: "仓库", Actions: masterDataActions,
 		BodyTemplate: "仓库：{{name}}（{{code}}）；操作人：{{actor_name}}",
 		Severity:     map[string]string{ActionDelete: SeverityWarning},
-		LinkPrefix:   "/masterdata/warehouses/",
 	},
 	{
 		EntityType: "md_unit", Label: "计量单位", Actions: masterDataActions,
@@ -393,6 +387,31 @@ func DefaultRuleFor(key string) Rule {
 		TitleTemplate:    def.TitleTemplate,
 		BodyTemplate:     def.BodyTemplate,
 		Severity:         def.Severity,
+	}
+}
+
+// DocumentLink returns the client detail route for a business document. The
+// generic /documents/<id> path does not exist: the editor route is
+// /documents/<doc_type>/<id>, and production documents use a dedicated route.
+func DocumentLink(payload map[string]any, entityID int64) string {
+	if entityID <= 0 {
+		return ""
+	}
+	docType := ""
+	if raw, ok := payload["doc_type"]; ok {
+		if value, ok := raw.(string); ok {
+			docType = strings.ToUpper(strings.TrimSpace(value))
+		}
+	}
+	if docType == "" {
+		return ""
+	}
+	id := idString(entityID)
+	switch docType {
+	case "PRODUCTION_ISSUE", "PRODUCTION_RETURN", "PRODUCTION_RECEIPT":
+		return "/documents/production/" + id + "?doc_type=" + docType
+	default:
+		return "/documents/" + docType + "/" + id
 	}
 }
 

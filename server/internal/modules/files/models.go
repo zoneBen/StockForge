@@ -29,6 +29,26 @@ type MediaDTO struct {
 	File      FileDTO `json:"file"`
 }
 
+// DocumentMediaDTO is one image or video attached to a business document
+// (for example proof-of-shipment media on a sales delivery).
+type DocumentMediaDTO struct {
+	ID         string  `json:"id"`
+	DocumentID string  `json:"document_id"`
+	MediaType  string  `json:"media_type"`
+	Title      *string `json:"title"`
+	SortOrder  int     `json:"sort_order"`
+	CreatedAt  string  `json:"created_at"`
+	File       FileDTO `json:"file"`
+}
+
+// DocumentMediaInput is a validated document media create request.
+type DocumentMediaInput struct {
+	FileID    int64
+	MediaType string
+	Title     string
+	SortOrder int
+}
+
 // AttachmentDTO is one product manual or instruction file.
 type AttachmentDTO struct {
 	ID        string  `json:"id"`

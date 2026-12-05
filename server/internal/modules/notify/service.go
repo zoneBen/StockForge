@@ -399,6 +399,10 @@ func planEvent(row AuditRow, rule Rule) eventPlan {
 	if severity == "" {
 		severity = def.Severity
 	}
+	link := LinkFor(row.EntityType, row.EntityID)
+	if strings.EqualFold(row.EntityType, "biz_document") {
+		link = DocumentLink(payload, row.EntityID)
+	}
 	return eventPlan{
 		Key:       key,
 		Def:       def,
@@ -406,7 +410,7 @@ func planEvent(row AuditRow, rule Rule) eventPlan {
 		Title:     truncateRunes(title, 240),
 		Body:      body,
 		Summary:   truncateRunes(body, 200),
-		Link:      LinkFor(row.EntityType, row.EntityID),
+		Link:      link,
 		Severity:  normalizeSeverity(severity),
 		Record:    rule.RecordEnabled,
 		Broadcast: rule.BroadcastEnabled,

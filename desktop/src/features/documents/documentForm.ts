@@ -72,6 +72,14 @@ export interface DocumentFormModel {
   /** Retail docs only: finance account id; empty means auto-match. */
   account_id: string;
   account_name: string;
+  /** Sales delivery logistics; optional. */
+  logistics_company: string;
+  logistics_no: string;
+  recipient_name: string;
+  recipient_phone: string;
+  recipient_company: string;
+  recipient_address: string;
+  shipping_fee: string;
   can_unapprove: boolean;
   creator_name: string;
   approver_name: string;
@@ -154,6 +162,13 @@ export function emptyDocumentForm(
     handler_id: '',
     account_id: '',
     account_name: '',
+    logistics_company: '',
+    logistics_no: '',
+    recipient_name: '',
+    recipient_phone: '',
+    recipient_company: '',
+    recipient_address: '',
+    shipping_fee: '',
     can_unapprove: false,
     creator_name: '',
     approver_name: '',
@@ -331,6 +346,13 @@ export function mapDocumentToForm(
     handler_id: document.handler?.id ?? '',
     account_id: document.account_id ?? '',
     account_name: document.account_name ?? '',
+    logistics_company: document.logistics_company ?? '',
+    logistics_no: document.logistics_no ?? '',
+    recipient_name: document.recipient_name ?? '',
+    recipient_phone: document.recipient_phone ?? '',
+    recipient_company: document.recipient_company ?? '',
+    recipient_address: document.recipient_address ?? '',
+    shipping_fee: trimDecimalText(document.shipping_fee ?? '') || '',
     can_unapprove: Boolean(document.can_unapprove),
     creator_name: document.created_by_name ?? '',
     approver_name: document.approved_by_name ?? '',
@@ -385,6 +407,13 @@ export function toDocumentInput(form: DocumentFormModel): DocumentInput {
       ? form.account_id
       : undefined,
     remark: form.remark,
+    logistics_company: form.logistics_company.trim() || undefined,
+    logistics_no: form.logistics_no.trim() || undefined,
+    recipient_name: form.recipient_name.trim() || undefined,
+    recipient_phone: form.recipient_phone.trim() || undefined,
+    recipient_company: form.recipient_company.trim() || undefined,
+    recipient_address: form.recipient_address.trim() || undefined,
+    shipping_fee: form.shipping_fee.trim() || undefined,
     version: form.id ? form.version : undefined,
     lines: form.lines.map((line) => {
       const countedValue = line.counted_quantity.trim() || '0';

@@ -47,6 +47,11 @@ async function openNotification(item: NotificationDTO): Promise<void> {
   const target = resolveNotificationLink(item.link);
   if (target.kind === 'internal') {
     open.value = false;
+    // Unknown/legacy links only mark the notification read; never bounce to
+    // an unrelated page such as the dashboard.
+    if (router.resolve(target.path).matched.length === 0) {
+      return;
+    }
     await router.push(target.path);
     return;
   }
@@ -139,6 +144,7 @@ onBeforeUnmount(() => {
           stroke-linecap="round"
         />
       </svg>
+      <span v-if="hasUnread" class="bell__badge">{{ store.unreadBadge }}</span>
     </button>
 
     <div v-if="open" class="bell__panel" role="dialog" :aria-label="t('notifications.bell')">
@@ -243,6 +249,25 @@ onBeforeUnmount(() => {
   border-color: var(--line);
   background: var(--surface);
   color: var(--forge-orange);
+}
+
+.bell__badge {
+  position: absolute;
+  top: 2px;
+  right: 1px;
+  display: grid;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border: 2px solid var(--paper);
+  border-radius: var(--radius-pill);
+  background: var(--danger);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  font-weight: 700;
+  line-height: 1;
+  place-items: center;
 }
 
 .bell__panel {

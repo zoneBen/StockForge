@@ -29,6 +29,7 @@ import type {
   DashboardTrends,
   CreateUnitInput,
   DocumentDetail,
+  DocumentRelations,
   DocumentInput,
   DocumentListParams,
   DocumentSummary,
@@ -306,6 +307,16 @@ export async function getDocument(id: string): Promise<DocumentDetail> {
   return requestData<DocumentDetail>({
     method: 'GET',
     path: `${API_PREFIX}/documents/${encodeURIComponent(id)}`,
+  });
+}
+
+/** Cross-document relations and per-line fulfillment detail. */
+export async function getDocumentRelations(
+  documentId: string,
+): Promise<DocumentRelations> {
+  return requestData<DocumentRelations>({
+    method: 'GET',
+    path: `${API_PREFIX}/documents/${encodeURIComponent(documentId)}/relations`,
   });
 }
 

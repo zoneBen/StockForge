@@ -389,6 +389,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/couriers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List courier companies */
+        get: operations["masterdata.courier.list"];
+        put?: never;
+        /** Create a courier company */
+        post: operations["masterdata.courier.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/couriers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update a courier company */
+        put: operations["masterdata.courier.update"];
+        post?: never;
+        /** Delete a courier company */
+        delete: operations["masterdata.courier.delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboard/cash-accounts": {
         parameters: {
             query?: never;
@@ -589,6 +625,58 @@ export interface paths {
         put?: never;
         /** Approve a submitted document and post inventory */
         post: operations["documents.approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List proof-of-shipment images and videos of a sales delivery */
+        get: operations["documents.media.list"];
+        put?: never;
+        /** Attach an image or video to a sales delivery */
+        post: operations["documents.media.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}/media/{mediaId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove an image or video from a sales delivery */
+        delete: operations["documents.media.delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}/relations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get source/downstream documents and per-line fulfillment detail */
+        get: operations["documents.relations"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1431,6 +1519,23 @@ export interface paths {
         get: operations["print.jobs.get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/print/labels/render": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Render 40×30 mm product labels to PDF */
+        post: operations["print.labels.render"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2907,6 +3012,19 @@ export interface components {
             version: string;
             warnings?: string[] | null;
         };
+        CourierBody: {
+            code: string;
+            enabled?: boolean;
+            name: string;
+            phone?: string;
+        };
+        CourierDTO: {
+            code: string;
+            enabled: boolean;
+            id: string;
+            name: string;
+            phone: string;
+        };
         CreateAssetRequestBody: {
             /** @description Lowercase code used by templates (letters, digits, underscore) */
             code: string;
@@ -2930,6 +3048,14 @@ export interface components {
             parent_id?: string;
             /** Format: int64 */
             sort_no?: number;
+        };
+        CreateDocumentMediaRequestBody: {
+            file_id: string;
+            /** @description IMAGE / VIDEO */
+            media_type: string;
+            /** Format: int64 */
+            sort_order?: number;
+            title?: string;
         };
         CreateJobRequestBody: {
             /**
@@ -3120,12 +3246,19 @@ export interface components {
             /** @description Optional user id; defaults to the current user for outbound documents */
             handler_id?: string;
             lines: components["schemas"]["DocumentLineBody"][] | null;
+            logistics_company?: string;
+            logistics_no?: string;
             partner_id?: string;
             /** @description CASH / WECHAT / ALIPAY / BANK (retail documents only) */
             payment_method?: string;
+            recipient_address?: string;
+            recipient_company?: string;
+            recipient_name?: string;
+            recipient_phone?: string;
             remark?: string;
             /** @description Optional user id; defaults to the current user for sales documents */
             salesperson_id?: string;
+            shipping_fee?: string;
             source_doc_id?: string;
             /**
              * Format: int64
@@ -3152,11 +3285,18 @@ export interface components {
             handler: components["schemas"]["PersonRef"];
             id: string;
             lines: components["schemas"]["LineDTO"][] | null;
+            logistics_company?: string;
+            logistics_no?: string;
             paid_amount: string;
             partner: components["schemas"]["PartnerRef"];
             payment_method?: string;
+            recipient_address?: string;
+            recipient_company?: string;
+            recipient_name?: string;
+            recipient_phone?: string;
             remark: string;
             salesperson: components["schemas"]["PersonRef"];
+            shipping_fee?: string;
             source_doc_id?: string;
             source_doc_no?: string;
             status: string;
@@ -3185,6 +3325,23 @@ export interface components {
             /** @description Decimal string */
             unit_price?: string;
         };
+        DocumentMediaDTO: {
+            created_at: string;
+            document_id: string;
+            file: components["schemas"]["FileDTO"];
+            id: string;
+            media_type: string;
+            /** Format: int64 */
+            sort_order: number;
+            title: string | null;
+        };
+        DocumentRelationsDTO: {
+            document: components["schemas"]["RelationDocRef"];
+            fulfillment_status: string;
+            lines: components["schemas"]["FulfillmentLineDTO"][] | null;
+            related: components["schemas"]["RelationDocRef"][] | null;
+            source: components["schemas"]["RelationDocRef"];
+        };
         DocumentSummaryDTO: {
             account_id?: string;
             account_name?: string;
@@ -3200,11 +3357,18 @@ export interface components {
             fulfillment_status: string;
             handler: components["schemas"]["PersonRef"];
             id: string;
+            logistics_company?: string;
+            logistics_no?: string;
             paid_amount: string;
             partner: components["schemas"]["PartnerRef"];
             payment_method?: string;
+            recipient_address?: string;
+            recipient_company?: string;
+            recipient_name?: string;
+            recipient_phone?: string;
             remark: string;
             salesperson: components["schemas"]["PersonRef"];
+            shipping_fee?: string;
             source_doc_id?: string;
             source_doc_no?: string;
             status: string;
@@ -3297,6 +3461,10 @@ export interface components {
             data: components["schemas"]["CostSimulationDTO"];
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeCourierDTO: {
+            data: components["schemas"]["CourierDTO"];
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeDashboardCashAccountsDTO: {
             data: components["schemas"]["DashboardCashAccountsDTO"];
             meta: components["schemas"]["Meta"];
@@ -3315,6 +3483,14 @@ export interface components {
         };
         EnvelopeDashboardWorkOrdersPageDTO: {
             data: components["schemas"]["DashboardWorkOrdersPageDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeDocumentMediaDTO: {
+            data: components["schemas"]["DocumentMediaDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeDocumentRelationsDTO: {
+            data: components["schemas"]["DocumentRelationsDTO"];
             meta: components["schemas"]["Meta"];
         };
         EnvelopeDocumentType: {
@@ -3343,6 +3519,10 @@ export interface components {
         };
         EnvelopeJobDTO: {
             data: components["schemas"]["JobDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeLabelRenderDTO: {
+            data: components["schemas"]["LabelRenderDTO"];
             meta: components["schemas"]["Meta"];
         };
         EnvelopeLatestArchives: {
@@ -3383,6 +3563,14 @@ export interface components {
         };
         EnvelopeListCompanyAssetDTO: {
             data: components["schemas"]["CompanyAssetDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeListCourierDTO: {
+            data: components["schemas"]["CourierDTO"][] | null;
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeListDocumentMediaDTO: {
+            data: components["schemas"]["DocumentMediaDTO"][] | null;
             meta: components["schemas"]["Meta"];
         };
         EnvelopeListDocumentType: {
@@ -3511,6 +3699,12 @@ export interface components {
         };
         EnvelopeLoginResult: {
             data: components["schemas"]["LoginResult"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeMapStringBool: {
+            data: {
+                [key: string]: boolean;
+            };
             meta: components["schemas"]["Meta"];
         };
         EnvelopeMapStringString: {
@@ -3730,6 +3924,23 @@ export interface components {
             id: string;
             name: string;
         };
+        FulfillmentLineDTO: {
+            base_quantity: string;
+            base_unit_name: string;
+            deliveries: components["schemas"]["RelatedLineDTO"][] | null;
+            fulfilled_quantity: string;
+            fulfillment_status: string;
+            line_id: string;
+            /** Format: int64 */
+            line_no: number;
+            product_code: string;
+            product_name: string;
+            quantity: string;
+            remaining_quantity: string;
+            returned_quantity: string;
+            returns: components["schemas"]["RelatedLineDTO"][] | null;
+            unit_name: string;
+        };
         GeneralLedgerAccountDTO: {
             balance: string;
             id: string;
@@ -3799,6 +4010,28 @@ export interface components {
             started_at?: string;
             status: string;
             template_id: string | null;
+        };
+        LabelRenderDTO: {
+            cached: boolean;
+            content_type: string;
+            file_name: string;
+            /** Format: int64 */
+            page_count: number | null;
+            pdf_base64: string;
+            sha256: string;
+            /** Format: int64 */
+            size_bytes: number;
+        };
+        LabelRenderRequestBody: {
+            /**
+             * Format: int64
+             * @description 1-20, default 1
+             */
+            copies?: number;
+            document_id?: string;
+            product_ids?: string[] | null;
+            /** @description SALES_DELIVERY / PURCHASE_RECEIPT / PRODUCT */
+            scene: string;
         };
         LatestArchives: {
             db: components["schemas"]["ArchiveDTO"];
@@ -4031,6 +4264,12 @@ export interface components {
             margin: components["schemas"]["Margin"];
             orientation: string;
             paper_name?: string;
+            /** Format: double */
+            print_offset_x?: number;
+            /** Format: double */
+            print_offset_y?: number;
+            /** Format: double */
+            print_scale?: number;
             printer_type?: string;
             size: string;
         };
@@ -4474,6 +4713,23 @@ export interface components {
             device_name?: string;
             /** @description Refresh token */
             refresh_token: string;
+        };
+        RelatedLineDTO: {
+            base_quantity: string;
+            base_unit_name: string;
+            document: components["schemas"]["RelationDocRef"];
+            line_id: string;
+            /** Format: int64 */
+            line_no: number;
+            quantity: string;
+            unit_name: string;
+        };
+        RelationDocRef: {
+            doc_date: string;
+            doc_no: string;
+            doc_type: string;
+            id: string;
+            status: string;
         };
         RenderDTO: {
             cached: boolean;
@@ -6301,6 +6557,138 @@ export interface operations {
             };
         };
     };
+    "masterdata.courier.list": {
+        parameters: {
+            query?: {
+                enabled?: string;
+                page?: string;
+                page_size?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListCourierDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "masterdata.courier.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CourierBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeCourierDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "masterdata.courier.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CourierBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeCourierDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "masterdata.courier.delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeMapStringBool"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
     "dashboard.cash_accounts": {
         parameters: {
             query?: never;
@@ -6767,6 +7155,135 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeProjectedDocumentDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "documents.media.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeListDocumentMediaDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "documents.media.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDocumentMediaRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeDocumentMediaDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "documents.media.delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                mediaId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeEmpty"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "documents.relations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeDocumentRelationsDTO"];
                 };
             };
             /** @description Error */
@@ -8685,6 +9202,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeJobDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "print.labels.render": {
+        parameters: {
+            query?: never;
+            header?: {
+                "User-Agent"?: string;
+                "X-Device-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LabelRenderRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLabelRenderDTO"];
                 };
             };
             /** @description Error */

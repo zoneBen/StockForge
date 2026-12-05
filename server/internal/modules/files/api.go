@@ -71,6 +71,16 @@ type updateMediaRequest struct {
 	}
 }
 
+type createDocumentMediaRequest struct {
+	ID   string `path:"id" required:"true"`
+	Body struct {
+		FileID    string `json:"file_id" required:"true"`
+		MediaType string `json:"media_type" required:"true" doc:"IMAGE / VIDEO"`
+		Title     string `json:"title,omitempty"`
+		SortOrder *int   `json:"sort_order,omitempty"`
+	}
+}
+
 type createAttachmentRequest struct {
 	ID   string `path:"id" required:"true"`
 	Body struct {
@@ -327,6 +337,112 @@ func Register(api huma.API, svc *Service) {
 			return nil, err
 		}
 		if err := svc.DeleteMedia(ctx, actor, productID, mediaID); err != nil {
+			return nil, err
+		}
+		return httpx.NewItem(httpx.TraceFrom(ctx), httpx.Empty{OK: true}), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "documents.media.list",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/documents/{id}/media",
+		Summary:     "List proof-of-shipment images and videos of a sales delivery",
+		Tags:        []string{"documents"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth(), authx.RequirePerm("sales.sales_delivery.view")},
+	}, func(ctx context.Context, in *productIDInput) (*httpx.List[DocumentMediaDTO], error) {
+		if svc == nil {
+			return nil, apperr.Internal("file service is not configured")
+		}
+		documentID, err := parseID(in.ID)
+		if err != nil {
+			return nil, err
+		}
+		tenantID, err := tenantFrom(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := svc.CheckDocumentAccess(ctx, tenantID, authx.CapabilitiesFrom(ctx), documentID); err != nil {
+			return nil, err
+		}
+		out, err := svc.ListDocumentMedia(ctx, tenantID, documentID)
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewList(httpx.TraceFrom(ctx), out, listPage(len(out)), int64(len(out))), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "documents.media.create",
+		Method:      http.MethodPost,
+		Path:        "/api/v1/documents/{id}/media",
+		Summary:     "Attach an image or video to a sales delivery",
+		Tags:        []string{"documents"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth(), authx.RequirePerm("sales.sales_delivery.edit")},
+	}, func(ctx context.Context, in *createDocumentMediaRequest) (*httpx.Item[DocumentMediaDTO], error) {
+		if svc == nil {
+			return nil, apperr.Internal("file service is not configured")
+		}
+		documentID, err := parseID(in.ID)
+		if err != nil {
+			return nil, err
+		}
+		fileID, err := parseID(in.Body.FileID)
+		if err != nil {
+			return nil, apperr.Validation("file_id must be a positive integer string")
+		}
+		actor, err := actorFrom(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := svc.CheckDocumentAccess(ctx, actor.TenantID, authx.CapabilitiesFrom(ctx), documentID); err != nil {
+			return nil, err
+		}
+		sortOrder := 0
+		if in.Body.SortOrder != nil {
+			sortOrder = *in.Body.SortOrder
+		}
+		out, err := svc.CreateDocumentMedia(ctx, actor, documentID, DocumentMediaInput{
+			FileID:    fileID,
+			MediaType: in.Body.MediaType,
+			Title:     in.Body.Title,
+			SortOrder: sortOrder,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewItem(httpx.TraceFrom(ctx), *out), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "documents.media.delete",
+		Method:      http.MethodDelete,
+		Path:        "/api/v1/documents/{id}/media/{mediaId}",
+		Summary:     "Remove an image or video from a sales delivery",
+		Tags:        []string{"documents"},
+		Security:    secured,
+		Middlewares: huma.Middlewares{authx.RequireAuth(), authx.RequirePerm("sales.sales_delivery.edit")},
+	}, func(ctx context.Context, in *mediaIDInput) (*httpx.Item[httpx.Empty], error) {
+		if svc == nil {
+			return nil, apperr.Internal("file service is not configured")
+		}
+		documentID, err := parseID(in.ID)
+		if err != nil {
+			return nil, err
+		}
+		mediaID, err := parseID(in.MediaID)
+		if err != nil {
+			return nil, err
+		}
+		actor, err := actorFrom(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := svc.CheckDocumentAccess(ctx, actor.TenantID, authx.CapabilitiesFrom(ctx), documentID); err != nil {
+			return nil, err
+		}
+		if err := svc.DeleteDocumentMedia(ctx, actor, documentID, mediaID); err != nil {
 			return nil, err
 		}
 		return httpx.NewItem(httpx.TraceFrom(ctx), httpx.Empty{OK: true}), nil

@@ -165,6 +165,7 @@ type primaryImagesRequest struct {
 // so OpenAPI generation works without a database.
 func Register(api huma.API, svc *Service) {
 	registerPartnerPrices(api, svc)
+	registerCouriers(api, svc)
 
 	proj := policy.New()
 

@@ -125,8 +125,16 @@ type Document struct {
 	// zero when unspecified; finance resolves a default at approval.
 	AccountID   int64
 	AccountName string
-	Version     int
-	UpdatedAt   time.Time
+	// Delivery logistics (optional, mainly for sales deliveries).
+	LogisticsCompany string
+	LogisticsNo      string
+	RecipientName    string
+	RecipientPhone   string
+	RecipientCompany string
+	RecipientAddress string
+	ShippingFee      decimal.Decimal
+	Version          int
+	UpdatedAt        time.Time
 }
 
 // Line is the persisted document line with joined display fields.
@@ -194,7 +202,16 @@ type DocumentInput struct {
 	SourceDocID   int64
 	PaymentMethod string
 	Remark        string
-	Version       int
+	// Delivery logistics fields. They are optional and only persisted for
+	// document types that use them (currently sales deliveries).
+	LogisticsCompany string
+	LogisticsNo      string
+	RecipientName    string
+	RecipientPhone   string
+	RecipientCompany string
+	RecipientAddress string
+	ShippingFee      decimal.Decimal
+	Version          int
 	// AccountID selects the retail settlement account (0 = let finance pick a
 	// default). It is only meaningful for retail documents.
 	AccountID int64
@@ -283,6 +300,13 @@ type DocumentSummaryDTO struct {
 	DebtAmount        string        `json:"debt_amount"`
 	PaymentMethod     string        `json:"payment_method,omitempty"`
 	Remark            string        `json:"remark"`
+	LogisticsCompany  string        `json:"logistics_company,omitempty"`
+	LogisticsNo       string        `json:"logistics_no,omitempty"`
+	RecipientName     string        `json:"recipient_name,omitempty"`
+	RecipientPhone    string        `json:"recipient_phone,omitempty"`
+	RecipientCompany  string        `json:"recipient_company,omitempty"`
+	RecipientAddress  string        `json:"recipient_address,omitempty"`
+	ShippingFee       string        `json:"shipping_fee,omitempty"`
 	CreatedBy         string        `json:"created_by"`
 	CreatedByName     string        `json:"created_by_name"`
 	ApprovedByName    string        `json:"approved_by_name"`

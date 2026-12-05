@@ -11,6 +11,8 @@ import type {
   PrintBindingInput,
   PrintJob,
   PrintJobInput,
+  PrintLabelPayload,
+  PrintLabelResult,
   PrintLog,
   PrintLogParams,
   PrintPreviewResult,
@@ -226,6 +228,16 @@ export async function getPrintLogFile(
 /* ------------------------------------------------------------------ */
 
 /** Printers installed on the server host (name + system default flag). */
+export async function renderPrintLabels(
+  payload: PrintLabelPayload,
+): Promise<PrintLabelResult> {
+  return requestData<PrintLabelResult>({
+    method: 'POST',
+    path: `${API_PREFIX}/print/labels/render`,
+    body: payload,
+  });
+}
+
 export async function listPrinters(): Promise<ServerPrinter[]> {
   return requestData<ServerPrinter[]>({
     method: 'GET',
