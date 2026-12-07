@@ -86,6 +86,58 @@ pub struct LicenseRecord {
     pub created_at: i64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    #[serde(default)]
+    pub default_private_key_hex: String,
+    #[serde(default = "default_edition")]
+    pub default_edition: String,
+    #[serde(default = "default_desktop_clients")]
+    pub default_desktop_clients: i64,
+    #[serde(default)]
+    pub default_mobile: bool,
+    #[serde(default)]
+    pub default_mobile_clients: i64,
+    #[serde(default = "default_validity")]
+    pub default_validity: String,
+    #[serde(default = "default_start_offset_days")]
+    pub default_start_offset_days: i64,
+    #[serde(default = "default_machine_mode")]
+    pub default_machine_mode: String,
+}
+
+fn default_edition() -> String {
+    "single".to_string()
+}
+fn default_desktop_clients() -> i64 {
+    1
+}
+fn default_validity() -> String {
+    "1y".to_string()
+}
+fn default_start_offset_days() -> i64 {
+    1
+}
+fn default_machine_mode() -> String {
+    "none".to_string()
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            default_private_key_hex: String::new(),
+            default_edition: default_edition(),
+            default_desktop_clients: default_desktop_clients(),
+            default_mobile: false,
+            default_mobile_clients: 0,
+            default_validity: default_validity(),
+            default_start_offset_days: default_start_offset_days(),
+            default_machine_mode: default_machine_mode(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 struct StoredData {
@@ -95,6 +147,8 @@ struct StoredData {
     customers: Vec<Customer>,
     #[serde(default)]
     licenses: Vec<LicenseRecord>,
+    #[serde(default)]
+    settings: Settings,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -135,6 +189,46 @@ impl Store {
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    pub fn settings(&self) -> Settings {
+        self.data.settings.clone()
+    }
+
+    pub fn save_settings(&mut self, settings: Settings) -> Result<Settings, String> {
+        let mut settings = settings;
+        settings.default_private_key_hex = settings.default_private_key_hex.trim().to_string();
+        if settings.default_edition != "multi" {
+            settings.default_edition = "single".to_string();
+        }
+        if settings.default_desktop_clients < 1 {
+            settings.default_desktop_clients = 1;
+        }
+        if settings.default_mobile_clients < 0 {
+            settings.default_mobile_clients = 0;
+        }
+        if !matches!(
+            settings.default_validity.as_str(),
+            "1y" | "6m" | "3m" | "permanent"
+        ) {
+            settings.default_validity = "1y".to_string();
+        }
+        if settings.default_start_offset_days < 0 {
+            settings.default_start_offset_days = 0;
+        }
+        if !matches!(
+            settings.default_machine_mode.as_str(),
+            "none" | "strict" | "flexible"
+        ) {
+            settings.default_machine_mode = "none".to_string();
+        }
+        if settings.default_private_key_hex.is_empty() {
+            // Keep the previous key when the settings form left it blank.
+            settings.default_private_key_hex = self.data.settings.default_private_key_hex.clone();
+        }
+        self.data.settings = settings.clone();
+        self.save()?;
+        Ok(settings)
     }
 
     pub fn list_customers(&self) -> Vec<Customer> {
@@ -313,6 +407,29 @@ mod tests {
         let mut raw = [0u8; 6];
         let _ = getrandom::fill(&mut raw);
         std::env::temp_dir().join(format!("stockforge-issuer-test-{}.json", hex::encode(raw)))
+    }
+
+    #[test]
+    fn persists_settings() {
+        let path = temp_path();
+        let mut store = Store::open(path.clone()).unwrap();
+        let mut settings = Settings::default();
+        settings.default_edition = "multi".to_string();
+        settings.default_desktop_clients = 8;
+        settings.default_validity = "6m".to_string();
+        settings.default_machine_mode = "strict".to_string();
+        settings.default_private_key_hex = "ab".repeat(32);
+        let saved = store.save_settings(settings).unwrap();
+        assert_eq!(saved.default_edition, "multi");
+        assert_eq!(saved.default_desktop_clients, 8);
+
+        let reloaded = Store::open(path.clone()).unwrap();
+        let loaded = reloaded.settings();
+        assert_eq!(loaded.default_validity, "6m");
+        assert_eq!(loaded.default_machine_mode, "strict");
+        assert_eq!(loaded.default_private_key_hex, "ab".repeat(32));
+
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]

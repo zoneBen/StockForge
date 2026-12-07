@@ -916,3 +916,62 @@ td strong {
     flex-direction: column;
   }
 }
+
+/* Settings button and modal */
+.masthead-actions {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.settings-btn {
+  padding: 6px 12px;
+  font-size: 0.7rem;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(29, 22, 15, 0.45);
+  backdrop-filter: blur(2px);
+}
+
+.modal {
+  width: min(640px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  padding: 24px 28px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 30px 80px -20px rgba(29, 22, 15, 0.55);
+}
+
+.modal .card-head {
+  margin-bottom: 14px;
+}
+
+.modal-close {
+  padding: 6px 12px;
+  font-size: 0.7rem;
+}
+
+@media (max-width: 1080px) {
+  .masthead-actions {
+    margin-left: 84px;
+    align-items: flex-start;
+  }
+  .masthead-actions .key-status {
+    margin-left: 0;
+  }
+  .modal {
+    padding: 18px;
+  }
+}

@@ -6,7 +6,7 @@ import {
   approveLicenseClient,
   blockLicenseClient,
   exportLicense,
-  getLicenseMachine,
+  exportMachineFile,
   getLicenseStatus,
   importLicense,
   listLicenseClients,
@@ -15,7 +15,6 @@ import {
 } from '@/api/client';
 import type {
   LicenseClient,
-  LicenseMachineInfo,
   LicenseStatus,
 } from '@/api/types';
 import { useCapabilitiesStore } from '@/stores/capabilities';
@@ -29,7 +28,6 @@ const canView = computed(() => capabilities.can('system.license.view'));
 const canManage = computed(() => capabilities.can('system.license.manage'));
 
 const status = ref<LicenseStatus | null>(null);
-const machine = ref<LicenseMachineInfo | null>(null);
 const clients = ref<LicenseClient[]>([]);
 const filter = ref<ClientFilter>('ALL');
 const loading = ref(false);
@@ -121,13 +119,11 @@ async function reload(): Promise<void> {
   loading.value = true;
   loadError.value = null;
   try {
-    const [nextStatus, nextMachine, nextClients] = await Promise.all([
+    const [nextStatus, nextClients] = await Promise.all([
       getLicenseStatus(),
-      getLicenseMachine(),
       listLicenseClients(),
     ]);
     status.value = nextStatus;
-    machine.value = nextMachine;
     clients.value = nextClients.items;
   } catch (error: unknown) {
     loadError.value = describeError(error).message;
@@ -193,17 +189,11 @@ async function copyMachineCode(): Promise<void> {
 }
 
 async function downloadMachineCode(): Promise<void> {
-  const info = machine.value;
-  if (!info) return;
-  // Export the raw profile (machine_id / components), not the wrapper DTO:
-  // the standalone issuer parses profile.machine_id directly.
-  const profile = info.profile ?? info;
-  const payload = JSON.stringify(profile, null, 2);
-  await saveArtifact(
-    'stockforge-machine.json',
-    bytesToBase64(new TextEncoder().encode(payload)),
-  );
-  actionNote.value = actionNote.value || '机器码文件已导出，可发送给授权签发方';
+  await runAction('machine-export', async () => {
+    const file = await exportMachineFile();
+    await saveArtifact(file.file_name, file.content_base64);
+    actionNote.value = actionNote.value || '加密机器码文件已导出，可发送给授权签发方';
+  });
 }
 
 async function saveArtifact(name: string, base64: string): Promise<void> {
@@ -343,15 +333,6 @@ function downloadBytes(bytes: Uint8Array, name: string, type: string): void {
             <div>
               <dt>有效期至</dt>
               <dd>{{ expiryLabel }}</dd>
-            </div>
-            <div>
-              <dt>硬件绑定</dt>
-              <dd>
-                {{ status?.machine_mode === 'strict' ? '严格机器码' : status?.machine_mode === 'flexible' ? '弹性匹配' : '未绑定' }}
-                <span v-if="status?.machine_mode !== 'none' && status?.valid" class="license-score">
-                  {{ (status.machine_score_bp / 100).toFixed(0) }}%
-                </span>
-              </dd>
             </div>
             <div class="license-facts-wide">
               <dt>授权模块</dt>

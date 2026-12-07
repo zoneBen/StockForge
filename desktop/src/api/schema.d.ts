@@ -2306,6 +2306,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/license/machine-file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Encrypted machine profile for the standalone issuer */
+        get: operations["license.machine-file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/license/refresh": {
         parameters: {
             query?: never;
@@ -3901,6 +3918,10 @@ export interface components {
             data: components["schemas"]["LoginResult"];
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeMachineFile: {
+            data: components["schemas"]["MachineFile"];
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeMachineInfo: {
             data: components["schemas"]["MachineInfo"];
             meta: components["schemas"]["Meta"];
@@ -4412,6 +4433,10 @@ export interface components {
             refresh_token: string;
             token_type: string;
             user: components["schemas"]["UserSummary"];
+        };
+        MachineFile: {
+            content_base64: string;
+            file_name: string;
         };
         MachineInfo: {
             arch: string;
@@ -11423,6 +11448,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeMachineInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "license.machine-file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeMachineFile"];
                 };
             };
             /** @description Error */

@@ -7,6 +7,7 @@ import type {
   IssueRequest,
   IssueResult,
   KeyInfo,
+  Settings,
   LicenseRecord,
   MachineProfile,
 } from './types';
@@ -20,6 +21,15 @@ export const api = {
   },
   parseMachine(profileJson: string, machineCode: string): Promise<MachineProfile> {
     return invoke<MachineProfile>('parse_machine', { profileJson, machineCode });
+  },
+  parseMachineFile(contentBase64: string): Promise<MachineProfile> {
+    return invoke<MachineProfile>('parse_machine_file', { contentBase64 });
+  },
+  getSettings(): Promise<Settings> {
+    return invoke<Settings>('get_settings');
+  },
+  saveSettings(settings: Settings): Promise<Settings> {
+    return invoke<Settings>('save_settings', { settings });
   },
   inspectLicense(
     licenseBase64: string,

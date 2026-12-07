@@ -239,3 +239,50 @@ func mustPubBytes(t *testing.T, key *sm2.PrivateKey) []byte {
 }
 
 func ptrInt64(value int64) *int64 { return &value }
+
+func TestEnvelopeRoundTrip(t *testing.T) {
+	plain := []byte(`{"machine_id":"deadbeef","license_id":"SF-1"}`)
+	sealed, err := Seal(plain)
+	if err != nil {
+		t.Fatalf("seal: %v", err)
+	}
+	if !IsSealed(sealed) {
+		t.Fatal("sealed data must carry the envelope magic")
+	}
+	if string(sealed) == string(plain) || strings.Contains(string(sealed), "machine_id") {
+		t.Fatal("sealed data must not expose the plaintext")
+	}
+	opened, err := Open(sealed)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	if string(opened) != string(plain) {
+		t.Fatalf("opened = %q", opened)
+	}
+	unwrapped, err := Unwrap(sealed)
+	if err != nil || string(unwrapped) != string(plain) {
+		t.Fatalf("unwrap = %q, %v", unwrapped, err)
+	}
+	raw, err := Unwrap(plain)
+	if err != nil || string(raw) != string(plain) {
+		t.Fatal("legacy raw files must pass through")
+	}
+}
+
+func TestEnvelopeRejectsTamperAndBadInput(t *testing.T) {
+	sealed, err := Seal([]byte("hello"))
+	if err != nil {
+		t.Fatalf("seal: %v", err)
+	}
+	tampered := append([]byte(nil), sealed...)
+	tampered[len(tampered)-1] ^= 0x01
+	if _, err := Open(tampered); err == nil {
+		t.Fatal("tampered envelope must fail")
+	}
+	if _, err := Open([]byte("not sealed")); err == nil {
+		t.Fatal("raw data must not open as an envelope")
+	}
+	if _, err := Open([]byte("SFENC1\x01short")); err == nil {
+		t.Fatal("short envelope must fail")
+	}
+}

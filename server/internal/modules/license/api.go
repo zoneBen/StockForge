@@ -51,6 +51,25 @@ func Register(api huma.API, svc *Service) {
 	})
 
 	huma.Register(api, huma.Operation{
+		OperationID: "license.machine-file",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/system/license/machine-file",
+		Summary:     "Encrypted machine profile for the standalone issuer",
+		Tags:        []string{"system", "license"},
+		Security:    secured,
+		Middlewares: view,
+	}, func(ctx context.Context, _ *struct{}) (*httpx.Item[MachineFile], error) {
+		if svc == nil {
+			return nil, apperr.Internal("license service is not configured")
+		}
+		file, err := svc.MachineFile()
+		if err != nil {
+			return nil, err
+		}
+		return httpx.NewItem(httpx.TraceFrom(ctx), file), nil
+	})
+
+	huma.Register(api, huma.Operation{
 		OperationID: "license.export",
 		Method:      http.MethodGet,
 		Path:        "/api/v1/system/license/export",

@@ -168,6 +168,12 @@ type LicenseExport struct {
 	LicenseBase64 string `json:"license_base64"`
 }
 
+// MachineFile is the encrypted machine profile exported to the issuer.
+type MachineFile struct {
+	FileName      string `json:"file_name"`
+	ContentBase64 string `json:"content_base64"`
+}
+
 // ImportRequest carries a new license file.
 type ImportRequest struct {
 	Body struct {

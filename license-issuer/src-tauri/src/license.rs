@@ -7,6 +7,8 @@
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
+
+use crate::envelope;
 use sm2::dsa::signature::{Signer, Verifier};
 use sm2::dsa::{Signature, SigningKey, VerifyingKey};
 use sm3::{Digest, Sm3};
@@ -384,10 +386,22 @@ pub fn issue(options: &IssueOptions) -> Result<IssueResult, String> {
     let (public, signature) = sign_payload(&secret, &payload_bytes)?;
     let key_id = key_id_hex(&public);
     let file_bytes = encode_file(&payload_bytes, &signature, &key_id)?;
-    let size = file_bytes.len();
+    let sealed = envelope::seal(&file_bytes)?;
+    let size = sealed.len();
+    let customer = payload
+        .metadata
+        .as_ref()
+        .map(|metadata| metadata.customer.as_str())
+        .unwrap_or("");
+    let prefix = if customer.trim().is_empty() {
+        "stockforge-license".to_string()
+    } else {
+        safe_file_name(customer)
+    };
+    let date = chrono::Local::now().format("%Y%m%d");
     Ok(IssueResult {
-        file_name: format!("{}.sigil", safe_file_name(&payload.license_id)),
-        license_base64: BASE64.encode(&file_bytes),
+        file_name: format!("{prefix}-{date}.sigil"),
+        license_base64: BASE64.encode(&sealed),
         license_id: payload.license_id.clone(),
         key_id,
         size,
@@ -590,7 +604,12 @@ pub fn inspect(license_base64: &str, public_key_hex: &str) -> Result<InspectResu
     let bytes = BASE64
         .decode(license_base64.trim())
         .map_err(|_| "授权文件编码不正确".to_string())?;
-    let file = parse_file(&bytes)?;
+    let plain = if envelope::is_sealed(&bytes) {
+        envelope::open(&bytes)?
+    } else {
+        bytes.clone()
+    };
+    let file = parse_file(&plain)?;
     let payload = decode_payload(&file.payload)?;
     let mut signature_valid = false;
     if !public_key_hex.trim().is_empty() {
@@ -644,6 +663,25 @@ pub fn parse_machine(profile_json: &str, machine_code: &str) -> Result<MachinePr
     Ok(profile)
 }
 
+/// Parses an encrypted `.sfm` machine file produced by the StockForge server.
+pub fn parse_machine_file(content_base64: &str) -> Result<MachineProfile, String> {
+    let bytes = BASE64
+        .decode(content_base64.trim())
+        .map_err(|_| "机器码文件编码不正确".to_string())?;
+    let plain = if envelope::is_sealed(&bytes) {
+        envelope::open(&bytes)?
+    } else {
+        bytes
+    };
+    let mut profile: MachineProfile = serde_json::from_slice(&plain)
+        .map_err(|error| format!("机器档案解析失败: {error}"))?;
+    profile.machine_id = profile.machine_id.trim().to_ascii_lowercase();
+    if !is_hex64(&profile.machine_id) {
+        return Err("机器档案缺少有效的 machine_id".to_string());
+    }
+    Ok(profile)
+}
+
 fn random_hex(bytes: usize) -> String {
     let mut buffer = vec![0u8; bytes];
     let _ = getrandom::fill(&mut buffer);
@@ -653,19 +691,25 @@ fn random_hex(bytes: usize) -> String {
 fn safe_file_name(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for character in value.chars() {
-        if character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.') {
-            out.push(character);
-        } else {
+        if character.is_control()
+            || matches!(
+                character,
+                '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'
+            )
+        {
             out.push('_');
+        } else {
+            out.push(character);
         }
-        if out.len() >= 96 {
+        if out.chars().count() >= 80 {
             break;
         }
     }
-    if out.is_empty() {
+    let trimmed = out.trim().trim_matches('.').to_string();
+    if trimmed.is_empty() {
         "stockforge-license".to_string()
     } else {
-        out
+        trimmed
     }
 }
 
@@ -708,7 +752,9 @@ mod tests {
         let generated = generate_key().unwrap();
         let secret = parse_private_key(&generated.private_key_hex).unwrap();
         let result = issue(&options(&secret)).unwrap();
-        let bytes = BASE64.decode(&result.license_base64).unwrap();
+        let sealed = BASE64.decode(&result.license_base64).unwrap();
+        assert!(envelope::is_sealed(&sealed));
+        let bytes = envelope::open(&sealed).unwrap();
         let file = parse_file(&bytes).unwrap();
         let public = parse_public_key(&generated.public_key_hex).unwrap();
         assert!(verify_payload(&public, &file.payload, &file.signature));
@@ -716,6 +762,8 @@ mod tests {
         assert_eq!(payload.license_id, "SF-TEST-0001");
         assert!(payload.modules.contains(&"multi_machine".to_string()));
         assert!(payload.modules.contains(&"mobile_app".to_string()));
+        assert!(result.file_name.contains("测试客户-"));
+        assert!(result.file_name.ends_with(".sigil"));
     }
 
     #[test]
@@ -723,11 +771,40 @@ mod tests {
         let generated = generate_key().unwrap();
         let secret = parse_private_key(&generated.private_key_hex).unwrap();
         let result = issue(&options(&secret)).unwrap();
-        let mut bytes = BASE64.decode(&result.license_base64).unwrap();
+        let sealed = BASE64.decode(&result.license_base64).unwrap();
+        let mut bytes = envelope::open(&sealed).unwrap();
         bytes[HEADER_SIZE] ^= 0x01;
         let file = parse_file(&bytes).unwrap();
         let public = parse_public_key(&generated.public_key_hex).unwrap();
         assert!(!verify_payload(&public, &file.payload, &file.signature));
+    }
+
+    #[test]
+    fn inspect_accepts_sealed_license() {
+        let generated = generate_key().unwrap();
+        let secret = parse_private_key(&generated.private_key_hex).unwrap();
+        let result = issue(&options(&secret)).unwrap();
+        let inspected = inspect(&result.license_base64, &generated.public_key_hex).unwrap();
+        assert!(inspected.signature_valid);
+        assert_eq!(inspected.payload.license_id, "SF-TEST-0001");
+    }
+
+    #[test]
+    fn parses_encrypted_machine_file() {
+        let profile = MachineProfile {
+            machine_id: "ab".repeat(32),
+            os: "windows".into(),
+            arch: "x86_64".into(),
+            components: vec![ProfileComponent {
+                kind: "machine_id".into(),
+                value: "ab".repeat(32),
+            }],
+            ..MachineProfile::default()
+        };
+        let raw = serde_json::to_vec(&profile).unwrap();
+        let sealed = envelope::seal(&raw).unwrap();
+        let parsed = parse_machine_file(&BASE64.encode(sealed)).unwrap();
+        assert_eq!(parsed.machine_id, profile.machine_id);
     }
 
     #[test]

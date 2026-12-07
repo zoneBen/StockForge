@@ -2030,3 +2030,8 @@ export interface LicenseExport {
   file_name: string;
   license_base64: string;
 }
+
+export interface LicenseFileExport {
+  file_name: string;
+  content_base64: string;
+}

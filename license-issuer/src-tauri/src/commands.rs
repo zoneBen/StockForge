@@ -8,7 +8,7 @@ use tauri_plugin_dialog::DialogExt;
 use crate::license::{
     self, GeneratedKey, InspectResult, IssueOptions, KeyInfo, MachineBinding, MachineProfile,
 };
-use crate::store::{Customer, Dashboard, LicenseRecord, Store};
+use crate::store::{Customer, Dashboard, LicenseRecord, Settings, Store};
 
 #[tauri::command]
 pub fn load_key(private_key_hex: String) -> Result<KeyInfo, String> {
@@ -56,6 +56,8 @@ pub struct IssueRequest {
     #[serde(default)]
     pub expires_at: Option<i64>,
     #[serde(default)]
+    pub validity: String,
+    #[serde(default)]
     pub machine_mode: String,
     #[serde(default)]
     pub machine_profile: Option<MachineProfile>,
@@ -102,11 +104,46 @@ pub fn issue_license(
         .lock()
         .map_err(|_| "数据状态已损坏，请重启工具".to_string())?;
 
+    let settings = store.settings();
     let customer = resolve_customer(&mut store, &request)?;
-    let (machine, machine_id) = build_machine(&request)?;
+    let edition = {
+        let requested = request.edition.trim().to_ascii_lowercase();
+        if requested == "single" || requested == "multi" {
+            requested
+        } else {
+            settings.default_edition.clone()
+        }
+    };
+    let desktop_clients = if request.desktop_clients > 0 {
+        request.desktop_clients
+    } else {
+        settings.default_desktop_clients
+    };
+    let mobile = edition == "multi" && request.mobile;
+    let mobile_clients = if mobile {
+        if request.mobile_clients > 0 {
+            request.mobile_clients
+        } else {
+            settings.default_mobile_clients
+        }
+    } else {
+        0
+    };
+    let machine_mode = if request.machine_mode.trim().is_empty() {
+        settings.default_machine_mode.clone()
+    } else {
+        request.machine_mode.clone()
+    };
+    let (machine, machine_id) = build_machine(&request, &machine_mode)?;
+    let (not_before, expires_at) = resolve_window(&request, &settings);
+    let private_key_hex = if request.private_key_hex.trim().is_empty() {
+        settings.default_private_key_hex.clone()
+    } else {
+        request.private_key_hex.clone()
+    };
 
     let options = IssueOptions {
-        private_key_hex: request.private_key_hex.clone(),
+        private_key_hex,
         license_id: request.license_id.trim().to_string(),
         product: if request.product.trim().is_empty() {
             "stockforge".to_string()
@@ -114,12 +151,12 @@ pub fn issue_license(
             request.product.trim().to_string()
         },
         customer: customer.name.clone(),
-        edition: request.edition.clone(),
-        mobile: request.mobile,
-        desktop_clients: request.desktop_clients,
-        mobile_clients: request.mobile_clients,
-        not_before: request.not_before,
-        expires_at: request.expires_at,
+        edition: edition.clone(),
+        mobile,
+        desktop_clients,
+        mobile_clients,
+        not_before,
+        expires_at,
         machine: Some(machine.clone()),
         note: request.note.clone(),
     };
@@ -140,12 +177,8 @@ pub fn issue_license(
         },
         edition: issued.edition.clone(),
         modules: issued.modules.clone(),
-        desktop_clients: request.desktop_clients,
-        mobile_clients: if request.mobile {
-            request.mobile_clients
-        } else {
-            0
-        },
+        desktop_clients,
+        mobile_clients,
         not_before: issued.not_before,
         expires_at: issued.expires_at,
         issued_at: issued.payload.issued_at,
@@ -201,8 +234,11 @@ fn resolve_customer(store: &mut Store, request: &IssueRequest) -> Result<Custome
     Ok(customer)
 }
 
-fn build_machine(request: &IssueRequest) -> Result<(MachineBinding, String), String> {
-    let mode = request.machine_mode.trim().to_ascii_lowercase();
+fn build_machine(
+    request: &IssueRequest,
+    mode: &str,
+) -> Result<(MachineBinding, String), String> {
+    let mode = mode.trim().to_ascii_lowercase();
     if mode.is_empty() || mode == "none" {
         return Ok((MachineBinding::default(), String::new()));
     }
@@ -230,6 +266,53 @@ fn build_machine(request: &IssueRequest) -> Result<(MachineBinding, String), Str
         }
         other => Err(format!("不支持的绑定方式: {other}")),
     }
+}
+
+fn resolve_window(request: &IssueRequest, settings: &Settings) -> (Option<i64>, Option<i64>) {
+    let now = chrono::Utc::now().timestamp();
+    let offset_days = settings.default_start_offset_days.max(0);
+    let validity = match request.validity.as_str() {
+        "1y" | "6m" | "3m" | "permanent" => request.validity.as_str(),
+        _ => settings.default_validity.as_str(),
+    };
+    let not_before = request.not_before.or(Some(now - offset_days * 86_400));
+    let expires_at = request.expires_at.or_else(|| {
+        if validity == "permanent" {
+            return None;
+        }
+        let start = not_before.unwrap_or(now);
+        let days = match validity {
+            "6m" => 183,
+            "3m" => 91,
+            _ => 365,
+        };
+        Some(start + days * 86_400)
+    });
+    (not_before, expires_at)
+}
+
+#[tauri::command]
+pub fn parse_machine_file(content_base64: String) -> Result<MachineProfile, String> {
+    license::parse_machine_file(&content_base64)
+}
+
+#[tauri::command]
+pub fn get_settings(state: State<'_, Mutex<Store>>) -> Result<Settings, String> {
+    let store = state
+        .lock()
+        .map_err(|_| "数据状态已损坏".to_string())?;
+    Ok(store.settings())
+}
+
+#[tauri::command]
+pub fn save_settings(
+    state: State<'_, Mutex<Store>>,
+    settings: Settings,
+) -> Result<Settings, String> {
+    let mut store = state
+        .lock()
+        .map_err(|_| "数据状态已损坏".to_string())?;
+    store.save_settings(settings)
 }
 
 #[tauri::command]

@@ -137,6 +137,7 @@ export interface IssueRequest {
   mobileClients: number;
   notBefore?: number;
   expiresAt?: number;
+  validity: string;
   machineMode: string;
   machineProfile?: MachineProfile | null;
   machineId: string;
@@ -147,4 +148,15 @@ export interface IssueRequest {
   phone: string;
   email: string;
   saveCustomer: boolean;
+}
+
+export interface Settings {
+  defaultPrivateKeyHex: string;
+  defaultEdition: string;
+  defaultDesktopClients: number;
+  defaultMobile: boolean;
+  defaultMobileClients: number;
+  defaultValidity: string;
+  defaultStartOffsetDays: number;
+  defaultMachineMode: string;
 }

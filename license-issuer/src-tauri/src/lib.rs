@@ -5,6 +5,7 @@
 //! customer/expiry records under the per-user app data directory.
 
 mod commands;
+mod envelope;
 mod license;
 mod store;
 
@@ -28,8 +29,11 @@ pub fn run() {
             commands::load_key,
             commands::generate_key,
             commands::parse_machine,
+            commands::parse_machine_file,
             commands::inspect_license,
             commands::issue_license,
+            commands::get_settings,
+            commands::save_settings,
             commands::list_customers,
             commands::save_customer,
             commands::delete_customer,

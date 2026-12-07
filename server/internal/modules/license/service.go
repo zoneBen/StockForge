@@ -3,6 +3,7 @@ package license
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -151,6 +152,22 @@ func (s *Service) MachineInfo() MachineInfo {
 	}
 }
 
+// MachineFile returns the encrypted machine profile exchanged with the issuer.
+func (s *Service) MachineFile() (MachineFile, error) {
+	raw, err := json.Marshal(s.profile)
+	if err != nil {
+		return MachineFile{}, apperr.Internal("生成机器码文件失败").WithCause(err)
+	}
+	sealed, err := licensekit.Seal(raw)
+	if err != nil {
+		return MachineFile{}, apperr.Internal("加密机器码文件失败").WithCause(err)
+	}
+	return MachineFile{
+		FileName:      "stockforge-machine.sfm",
+		ContentBase64: base64.StdEncoding.EncodeToString(sealed),
+	}, nil
+}
+
 // Refresh re-reads and re-verifies the license file from disk.
 func (s *Service) Refresh(ctx context.Context) error {
 	s.refreshMu.Lock()
@@ -175,7 +192,21 @@ func (s *Service) Refresh(ctx context.Context) error {
 }
 
 func (s *Service) applyVerified(ctx context.Context, data []byte) error {
-	verified, verifyErr := s.verifier.Verify(ctx, data, s.profile, s.now.Now())
+	plain, unwrapErr := licensekit.Unwrap(data)
+	if unwrapErr != nil {
+		status := s.baseStatus()
+		status.State = StateInvalid
+		status.Valid = false
+		status.Code = licensekit.CodeInvalidFormat.String()
+		status.Message = "授权文件无法解密或已损坏"
+		s.mu.Lock()
+		s.licenseBytes = data
+		s.status = status
+		s.verifiedAt = s.now.Now()
+		s.mu.Unlock()
+		return nil
+	}
+	verified, verifyErr := s.verifier.Verify(ctx, plain, s.profile, s.now.Now())
 	status := s.statusFromVerification(verified, verifyErr)
 	if verifyErr != nil {
 		s.mu.Lock()
@@ -313,10 +344,14 @@ func (s *Service) Import(ctx context.Context, data []byte) (LicenseStatus, error
 	if len(data) == 0 {
 		return LicenseStatus{}, apperr.Validation("授权文件为空")
 	}
-	if len(data) > licensekit.MaxLicenseSize {
+	if len(data) > licensekit.MaxEnvelopeSize {
 		return LicenseStatus{}, apperr.Validation("授权文件过大")
 	}
-	verification, err := s.verifier.Verify(ctx, data, s.profile, s.now.Now())
+	plain, unwrapErr := licensekit.Unwrap(data)
+	if unwrapErr != nil {
+		return LicenseStatus{}, apperr.Validation("授权文件无法解密或已损坏")
+	}
+	verification, err := s.verifier.Verify(ctx, plain, s.profile, s.now.Now())
 	if err != nil {
 		return LicenseStatus{}, importError(err)
 	}

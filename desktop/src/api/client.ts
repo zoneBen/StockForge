@@ -43,6 +43,7 @@ import type {
   LicenseClient,
   LicenseClientList,
   LicenseExport,
+  LicenseFileExport,
   LicenseMachineInfo,
   LicenseStatus,
   LoginResult,
@@ -1178,6 +1179,13 @@ export async function getLicenseMachine(): Promise<LicenseMachineInfo> {
   return requestData<LicenseMachineInfo>({
     method: 'GET',
     path: `${API_PREFIX}/system/license/machine`,
+  });
+}
+
+export async function exportMachineFile(): Promise<LicenseFileExport> {
+  return requestData<LicenseFileExport>({
+    method: 'GET',
+    path: `${API_PREFIX}/system/license/machine-file`,
   });
 }
 

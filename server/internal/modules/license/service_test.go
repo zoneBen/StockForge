@@ -195,6 +195,82 @@ func TestServiceImportsTrustedFixtureWithWasm(t *testing.T) {
 	}
 }
 
+func TestServiceImportsSealedFixtureWithWasm(t *testing.T) {
+	raw, err := os.ReadFile("testdata/trusted.sigil")
+	if err != nil {
+		t.Fatalf("read fixture: %v", err)
+	}
+	sealed, err := licensekit.Seal(raw)
+	if err != nil {
+		t.Fatalf("seal fixture: %v", err)
+	}
+	ctx := context.Background()
+	verifier, err := NewWasmVerifier(ctx, assets.CoreWasm, assets.CoreSM3)
+	if err != nil {
+		t.Fatalf("load core: %v", err)
+	}
+	defer verifier.Close(ctx)
+
+	dir := t.TempDir()
+	svc, err := New(Options{Dir: dir, Verifier: verifier, Now: clock.System{}})
+	if err != nil {
+		t.Fatalf("new: %v", err)
+	}
+	status, err := svc.Import(ctx, sealed)
+	if err != nil {
+		t.Fatalf("import sealed: %v", err)
+	}
+	if !status.Valid || status.LicenseID != "SF-FIXTURE-0001" {
+		t.Fatalf("status = %+v", status)
+	}
+	export, err := svc.Export()
+	if err != nil {
+		t.Fatalf("export: %v", err)
+	}
+	exported, err := base64.StdEncoding.DecodeString(export.LicenseBase64)
+	if err != nil {
+		t.Fatalf("decode export: %v", err)
+	}
+	if !licensekit.IsSealed(exported) {
+		t.Fatal("exported license must stay encrypted")
+	}
+	reloaded, err := New(Options{Dir: dir, Verifier: verifier, Now: clock.System{}})
+	if err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	if !reloaded.Status(ctx).Valid {
+		t.Fatal("sealed license must verify after restart")
+	}
+}
+
+func TestServiceMachineFileIsSealed(t *testing.T) {
+	svc, err := New(Options{Dir: t.TempDir(), Verifier: fakeVerifier{}, Now: clock.System{}})
+	if err != nil {
+		t.Fatalf("new: %v", err)
+	}
+	file, err := svc.MachineFile()
+	if err != nil {
+		t.Fatalf("machine file: %v", err)
+	}
+	if file.FileName != "stockforge-machine.sfm" {
+		t.Fatalf("file name = %s", file.FileName)
+	}
+	data, err := base64.StdEncoding.DecodeString(file.ContentBase64)
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if !licensekit.IsSealed(data) {
+		t.Fatal("machine file must be sealed")
+	}
+	plain, err := licensekit.Open(data)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	if !strings.Contains(string(plain), "machine_id") {
+		t.Fatalf("machine profile missing: %s", plain)
+	}
+}
+
 func TestMiddlewareHelpers(t *testing.T) {
 	if !validClientID("12345678-abcd-ef00-1122-334455667788") {
 		t.Fatal("uuid style id should be valid")

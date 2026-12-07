@@ -4,24 +4,48 @@ import { api, readBase64File, readTextFile, textToBase64 } from './api';
 import type {
   Customer,
   Dashboard,
-  GeneratedKey,
   InspectResult,
   IssueRequest,
   IssueResult,
   KeyInfo,
   LicenseRecord,
   MachineProfile,
+  Settings,
 } from './types';
 
 type TabKey = 'issue' | 'customers' | 'inspect';
 type ExpiryFilter = 'expiring' | 'expired' | 'all';
+
+function defaultSettings(): Settings {
+  return {
+    defaultPrivateKeyHex: '',
+    defaultEdition: 'single',
+    defaultDesktopClients: 1,
+    defaultMobile: false,
+    defaultMobileClients: 0,
+    defaultValidity: '1y',
+    defaultStartOffsetDays: 1,
+    defaultMachineMode: 'none',
+  };
+}
+
+function dateString(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
 
 const activeTab = ref<TabKey>('issue');
 const expiryFilter = ref<ExpiryFilter>('expiring');
 
 const keyInfo = ref<KeyInfo | null>(null);
 const privateKeyHex = ref('');
-const generatedKey = ref<GeneratedKey | null>(null);
+const settings = ref<Settings | null>(null);
+const settingsOpen = ref(false);
+const settingsKeyInfo = ref<KeyInfo | null>(null);
+const settingsKeyError = ref('');
+const settingsDraft = reactive<Settings>(defaultSettings());
 
 const machine = ref<MachineProfile | null>(null);
 const machineInput = ref('');
@@ -34,6 +58,8 @@ const issued = ref<IssueResult | null>(null);
 const inspectBase64 = ref('');
 const inspectPublicKey = ref('');
 const inspectResult = ref<InspectResult | null>(null);
+const inspectMachineProfile = ref<MachineProfile | null>(null);
+const inspectMachineName = ref('');
 
 const busy = ref<string | null>(null);
 const error = ref('');
@@ -53,7 +79,8 @@ const form = reactive({
   desktopClients: 1,
   mobileClients: 0,
   machineMode: 'none',
-  notBefore: '',
+  validity: '1y',
+  startDate: '',
   expiresAt: '',
   note: '',
 });
@@ -93,8 +120,59 @@ const filteredLicenses = computed(() => {
 });
 
 onMounted(() => {
-  void reloadAll();
+  void initialize();
 });
+
+async function initialize(): Promise<void> {
+  try {
+    const loaded = await api.getSettings();
+    settings.value = loaded;
+    Object.assign(settingsDraft, loaded);
+    applySettings(loaded);
+    if (loaded.defaultPrivateKeyHex.trim()) {
+      privateKeyHex.value = normalizeHex(loaded.defaultPrivateKeyHex);
+      await loadKey(true);
+    }
+  } catch (loadError) {
+    setError(errorText(loadError));
+  }
+  await reloadAll();
+}
+
+function applySettings(value: Settings): void {
+  form.edition = value.defaultEdition === 'multi' ? 'multi' : 'single';
+  form.desktopClients = Math.max(1, value.defaultDesktopClients || 1);
+  form.mobile = form.edition === 'multi' && Boolean(value.defaultMobile);
+  form.mobileClients = Math.max(0, value.defaultMobileClients || 0);
+  form.machineMode = ['none', 'strict', 'flexible'].includes(value.defaultMachineMode)
+    ? value.defaultMachineMode
+    : 'none';
+  form.validity = ['1y', '6m', '3m', 'permanent'].includes(value.defaultValidity)
+    ? value.defaultValidity
+    : '1y';
+  const offset = Math.max(0, value.defaultStartOffsetDays || 0);
+  form.startDate = dateString(new Date(Date.now() - offset * 86_400_000));
+  computeExpiry();
+}
+
+function computeExpiry(): void {
+  if (form.validity === 'permanent') {
+    form.expiresAt = '';
+    return;
+  }
+  const start = form.startDate
+    ? new Date(`${form.startDate}T00:00:00`)
+    : new Date();
+  const end = new Date(start);
+  if (form.validity === '1y') {
+    end.setFullYear(end.getFullYear() + 1);
+  } else if (form.validity === '6m') {
+    end.setMonth(end.getMonth() + 6);
+  } else {
+    end.setMonth(end.getMonth() + 3);
+  }
+  form.expiresAt = dateString(end);
+}
 
 async function reloadAll(): Promise<void> {
   await Promise.all([loadCustomers(), loadDashboard(), loadLicenses()]);
@@ -138,16 +216,6 @@ function errorText(value: unknown): string {
   return value instanceof Error ? value.message : String(value);
 }
 
-async function onKeyFile(event: Event): Promise<void> {
-  const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
-  input.value = '';
-  if (!file) return;
-  const text = await readTextFile(file);
-  privateKeyHex.value = normalizeHex(text);
-  await loadKey();
-}
-
 function normalizeHex(value: string): string {
   return value
     .trim()
@@ -156,18 +224,17 @@ function normalizeHex(value: string): string {
     .toLowerCase();
 }
 
-async function loadKey(): Promise<void> {
+async function loadKey(silent = false): Promise<void> {
   const hex = normalizeHex(privateKeyHex.value);
   if (!hex) {
-    setError('请粘贴私钥或选择 issuer.key 文件');
+    if (!silent) setError('请先在设置中配置默认私钥');
     return;
   }
   busy.value = 'key';
   try {
     keyInfo.value = await api.loadKey(hex);
     privateKeyHex.value = hex;
-    generatedKey.value = null;
-    setNote('签发密钥已加载，可以生成授权文件');
+    if (!silent) setNote('默认私钥已加载，可以生成授权文件');
   } catch (loadError) {
     keyInfo.value = null;
     setError(errorText(loadError));
@@ -176,29 +243,84 @@ async function loadKey(): Promise<void> {
   }
 }
 
-async function generateKeyPair(): Promise<void> {
-  if (!window.confirm('生成新密钥对会替换当前密钥。已用旧密钥签发的授权将不再被新公钥信任，确定继续？')) {
+function openSettings(): void {
+  const value = settings.value ?? defaultSettings();
+  Object.assign(settingsDraft, value);
+  settingsKeyInfo.value = keyInfo.value;
+  settingsKeyError.value = '';
+  settingsOpen.value = true;
+}
+
+function closeSettings(): void {
+  settingsOpen.value = false;
+}
+
+async function onSettingsKeyFile(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  settingsDraft.defaultPrivateKeyHex = normalizeHex(await readTextFile(file));
+  await parseSettingsKey();
+}
+
+async function parseSettingsKey(): Promise<void> {
+  const hex = normalizeHex(settingsDraft.defaultPrivateKeyHex);
+  settingsKeyError.value = '';
+  if (!hex) {
+    settingsKeyInfo.value = null;
     return;
   }
-  busy.value = 'key';
   try {
-    const pair = await api.generateKey();
-    generatedKey.value = pair;
-    keyInfo.value = { publicKeyHex: pair.publicKeyHex, keyId: pair.keyId };
-    privateKeyHex.value = pair.privateKeyHex;
-    await savePrivateKey();
-    setNote('已生成并保存 issuer.key，请立即离线备份；公钥和 Key ID 已显示在下方');
+    settingsKeyInfo.value = await api.loadKey(hex);
   } catch (keyError) {
-    setError(errorText(keyError));
-  } finally {
-    busy.value = null;
+    settingsKeyInfo.value = null;
+    settingsKeyError.value = errorText(keyError);
   }
 }
 
-async function savePrivateKey(): Promise<void> {
-  const value = generatedKey.value?.privateKeyHex ?? privateKeyHex.value;
-  if (!value) return;
-  await saveGenerated('issuer.key', `${value}\n`);
+function onDefaultEditionChange(): void {
+  if (settingsDraft.defaultEdition === 'single') {
+    settingsDraft.defaultMobile = false;
+  }
+}
+
+async function saveAppSettings(): Promise<void> {
+  const keyHex = normalizeHex(settingsDraft.defaultPrivateKeyHex);
+  if (keyHex) {
+    try {
+      await api.loadKey(keyHex);
+    } catch (keyError) {
+      setError(`默认私钥无效：${errorText(keyError)}`);
+      return;
+    }
+  }
+  busy.value = 'settings';
+  try {
+    const saved = await api.saveSettings({
+      ...settingsDraft,
+      defaultPrivateKeyHex: keyHex,
+      defaultDesktopClients: Math.max(1, Number(settingsDraft.defaultDesktopClients) || 1),
+      defaultMobileClients: Math.max(0, Number(settingsDraft.defaultMobileClients) || 0),
+      defaultStartOffsetDays: Math.max(0, Number(settingsDraft.defaultStartOffsetDays) || 0),
+    });
+    settings.value = saved;
+    Object.assign(settingsDraft, saved);
+    applySettings(saved);
+    if (saved.defaultPrivateKeyHex.trim()) {
+      privateKeyHex.value = normalizeHex(saved.defaultPrivateKeyHex);
+      await loadKey(true);
+    } else {
+      privateKeyHex.value = '';
+      keyInfo.value = null;
+    }
+    settingsOpen.value = false;
+    setNote('默认参数已保存');
+  } catch (settingsError) {
+    setError(errorText(settingsError));
+  } finally {
+    busy.value = null;
+  }
 }
 
 async function savePublicKey(): Promise<void> {
@@ -224,8 +346,17 @@ async function onMachineFile(event: Event): Promise<void> {
   const file = input.files?.[0];
   input.value = '';
   if (!file) return;
-  machineInput.value = await readTextFile(file);
-  await parseMachine();
+  busy.value = 'machine';
+  try {
+    machine.value = await api.parseMachineFile(await readBase64File(file));
+    machineInput.value = JSON.stringify(machine.value, null, 2);
+    setNote('机器码文件已解密并解析');
+  } catch (machineError) {
+    machine.value = null;
+    setError(errorText(machineError));
+  } finally {
+    busy.value = null;
+  }
 }
 
 async function parseMachine(): Promise<void> {
@@ -308,8 +439,9 @@ async function issueLicense(): Promise<void> {
     else if (form.machineMode !== 'none' && !machine.value) setError('请先解析服务器机器码');
     return;
   }
-  const notBefore = dateToUnix(form.notBefore, false);
-  const expiresAt = dateToUnix(form.expiresAt, true);
+  const notBefore = dateToUnix(form.startDate, false);
+  const expiresAt =
+    form.validity === 'permanent' ? undefined : dateToUnix(form.expiresAt, true);
   if (expiresAt && notBefore && expiresAt <= notBefore) {
     setError('到期日期必须晚于生效日期');
     return;
@@ -324,6 +456,7 @@ async function issueLicense(): Promise<void> {
     mobileClients: Number(form.mobileClients || 0),
     notBefore,
     expiresAt,
+    validity: form.validity,
     machineMode: form.machineMode,
     machineProfile: form.machineMode === 'none' ? null : machine.value,
     machineId: machine.value?.machine_id ?? '',
@@ -338,9 +471,19 @@ async function issueLicense(): Promise<void> {
 
   busy.value = 'issue';
   try {
-    issued.value = await api.issueLicense(request);
+    const result = await api.issueLicense(request);
+    issued.value = result;
+    try {
+      const path = await api.saveFile(result.fileName, result.licenseBase64);
+      setNote(
+        path
+          ? `授权已生成并保存到 ${path}`
+          : '授权已生成，保存对话框已取消；可点击下方按钮再次保存',
+      );
+    } catch (saveError) {
+      setError(`授权已生成，但保存失败：${errorText(saveError)}`);
+    }
     await Promise.all([loadDashboard(), loadLicenses(), loadCustomers()]);
-    setNote('授权文件已生成，点击下方按钮保存 .sigil 文件');
   } catch (issueError) {
     setError(errorText(issueError));
   } finally {
@@ -382,6 +525,25 @@ async function inspectLicense(): Promise<void> {
   } catch (inspectError) {
     inspectResult.value = null;
     setError(errorText(inspectError));
+  } finally {
+    busy.value = null;
+  }
+}
+
+async function onInspectMachineFile(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  busy.value = 'inspect-machine';
+  try {
+    inspectMachineProfile.value = await api.parseMachineFile(await readBase64File(file));
+    inspectMachineName.value = file.name;
+    setNote(`机器码文件已解密：${file.name}`);
+  } catch (machineError) {
+    inspectMachineProfile.value = null;
+    inspectMachineName.value = '';
+    setError(errorText(machineError));
   } finally {
     busy.value = null;
   }
@@ -531,9 +693,12 @@ function statusBadge(signatureValid: boolean): string {
           私钥只在本机内存中使用，联系人、手机号和邮箱只保存在本机数据文件里，不写入授权文件。
         </p>
       </div>
-      <div class="key-status" :class="{ 'is-ready': keyInfo }">
-        <span class="dot"></span>
-        <span>{{ keyInfo ? `Key ${keyInfo.keyId.slice(0, 8)}…` : '尚未加载私钥' }}</span>
+      <div class="masthead-actions">
+        <button type="button" class="btn btn--ghost settings-btn" @click="openSettings">设置</button>
+        <div class="key-status" :class="{ 'is-ready': keyInfo }">
+          <span class="dot"></span>
+          <span>{{ keyInfo ? `Key ${keyInfo.keyId.slice(0, 8)}…` : '尚未加载私钥' }}</span>
+        </div>
       </div>
     </header>
 
@@ -564,24 +729,7 @@ function statusBadge(signatureValid: boolean): string {
           <span class="pill" :class="{ 'pill--ok': keyInfo }">{{ keyInfo ? `Key ${keyInfo.keyId.slice(0, 8)}…` : '未加载' }}</span>
         </div>
 
-        <div class="field-row">
-          <label class="field">
-            <span>加载私钥文件</span>
-            <input type="file" accept=".key,.txt,text/plain" @change="onKeyFile" />
-          </label>
-          <button type="button" class="btn btn--ghost" :disabled="busy === 'key'" @click="generateKeyPair">
-            生成新密钥对
-          </button>
-        </div>
-
-        <label class="field">
-          <span>私钥（64 位十六进制）</span>
-          <textarea v-model="privateKeyHex" rows="2" spellcheck="false" placeholder="901796be…"></textarea>
-        </label>
-        <div class="actions">
-          <button type="button" class="btn" :disabled="busy === 'key'" @click="loadKey">解析密钥</button>
-          <button type="button" class="btn btn--quiet" :disabled="!privateKeyHex" @click="savePrivateKey">保存私钥备份</button>
-        </div>
+        <p class="hint">默认私钥在右上角「设置」中维护，启动时自动加载；下方用于核对 Key ID 与公钥。</p>
 
         <div class="key-info">
           <span>Key ID</span>
@@ -592,11 +740,13 @@ function statusBadge(signatureValid: boolean): string {
           <textarea :value="keyInfo?.publicKeyHex ?? ''" rows="3" readonly spellcheck="false"></textarea>
         </label>
         <div class="actions">
+          <button type="button" class="btn" @click="openSettings">打开设置</button>
           <button type="button" class="btn btn--quiet" :disabled="!keyInfo" @click="savePublicKey">导出公钥</button>
           <button type="button" class="btn btn--quiet" :disabled="!keyInfo" @click="saveKeyId">导出 Key ID</button>
           <button type="button" class="btn btn--quiet" :disabled="!keyInfo" @click="copyText(keyInfo?.publicKeyHex ?? '')">复制公钥</button>
         </div>
-        <p class="hint">公钥可以公开；私钥必须离线备份。服务端 Core 只信任与私钥配对的公钥。</p>
+        <p v-if="!keyInfo" class="banner banner--error">尚未配置默认私钥，请点击右上角「设置」。</p>
+        <p v-else class="hint">公钥可以公开；私钥只保存在本机数据文件中，请离线备份。</p>
       </section>
 
       <section class="card">
@@ -706,14 +856,23 @@ function statusBadge(signatureValid: boolean): string {
 
         <div class="grid-2">
           <label class="field">
-            <span>生效日期（留空立即生效）</span>
-            <input v-model="form.notBefore" type="date" />
+            <span>生效日期（默认提前 {{ settings?.defaultStartOffsetDays ?? 1 }} 天）</span>
+            <input v-model="form.startDate" type="date" @change="computeExpiry" />
           </label>
           <label class="field">
-            <span>到期日期（留空永久有效）</span>
-            <input v-model="form.expiresAt" type="date" />
+            <span>有效期</span>
+            <select v-model="form.validity" @change="computeExpiry">
+              <option value="1y">一年</option>
+              <option value="6m">半年</option>
+              <option value="3m">三个月</option>
+              <option value="permanent">永久</option>
+            </select>
           </label>
         </div>
+        <label class="field">
+          <span>到期日期</span>
+          <input :value="form.validity === 'permanent' ? '永久有效' : form.expiresAt" readonly />
+        </label>
 
         <fieldset class="field">
           <legend>硬件绑定</legend>
@@ -734,11 +893,11 @@ function statusBadge(signatureValid: boolean): string {
 
           <div v-if="form.machineMode !== 'none'" class="machine-box">
             <label class="field">
-              <span>服务器机器码 / 机器档案 JSON</span>
-              <textarea v-model="machineInput" rows="3" spellcheck="false" placeholder="粘贴服务端导出的 stockforge-machine.json 内容，或直接粘贴 64 位机器码"></textarea>
+              <span>服务器机器码文件 / 机器档案 JSON</span>
+              <textarea v-model="machineInput" rows="3" spellcheck="false" placeholder="选择服务端导出的 stockforge-machine.sfm，或直接粘贴 JSON / 64 位机器码"></textarea>
             </label>
             <div class="actions">
-              <input type="file" accept=".json,application/json,text/plain" @change="onMachineFile" />
+              <input type="file" accept=".sfm,.json,.bin,application/octet-stream" @change="onMachineFile" />
               <button type="button" class="btn" :disabled="busy === 'machine'" @click="parseMachine">解析机器码</button>
             </div>
             <div v-if="machine" class="machine-result">
@@ -757,7 +916,7 @@ function statusBadge(signatureValid: boolean): string {
           <button type="button" class="btn btn--primary" :disabled="!canIssue" @click="issueLicense">
             {{ busy === 'issue' ? '签发中…' : '生成授权文件' }}
           </button>
-          <span class="hint">签名在本地完成；到期信息会记录到「客户与到期」</span>
+          <span class="hint">点击生成后自动弹出保存对话框，默认文件名：公司名称-授权日期.sigil</span>
         </div>
       </section>
 
@@ -976,7 +1135,133 @@ function statusBadge(signatureValid: boolean): string {
         </dl>
         <pre>{{ JSON.stringify(inspectResult.payload, null, 2) }}</pre>
       </section>
+
+      <section class="card result-card">
+        <div class="card-head">
+          <div>
+            <p class="eyebrow">MACHINE FILE</p>
+            <h2>机器码文件解密</h2>
+          </div>
+          <span class="pill pill--muted">.sfm</span>
+        </div>
+        <label class="field">
+          <span>服务端导出的加密机器码文件</span>
+          <input type="file" accept=".sfm,.json,.bin,application/octet-stream" @change="onInspectMachineFile" />
+        </label>
+        <p v-if="inspectMachineName" class="hint">已解密：{{ inspectMachineName }}</p>
+        <template v-if="inspectMachineProfile">
+          <dl class="result-facts">
+            <div><dt>机器码</dt><dd class="mono">{{ inspectMachineProfile.machine_id }}</dd></div>
+            <div><dt>系统</dt><dd>{{ inspectMachineProfile.os || '—' }}</dd></div>
+            <div><dt>架构</dt><dd>{{ inspectMachineProfile.arch || '—' }}</dd></div>
+          </dl>
+          <pre>{{ JSON.stringify(inspectMachineProfile, null, 2) }}</pre>
+        </template>
+      </section>
     </main>
+
+    <div v-if="settingsOpen" class="modal-backdrop" @click.self="closeSettings">
+      <section class="modal">
+        <div class="card-head">
+          <div>
+            <p class="eyebrow">SETTINGS</p>
+            <h2>默认参数</h2>
+          </div>
+          <button type="button" class="btn btn--quiet modal-close" @click="closeSettings">关闭</button>
+        </div>
+        <p class="hint">这些默认值在启动时加载；签发时只需点击生成，保存对话框会自动弹出。</p>
+
+        <label class="field">
+          <span>默认私钥（64 位十六进制）</span>
+          <textarea
+            v-model="settingsDraft.defaultPrivateKeyHex"
+            rows="2"
+            spellcheck="false"
+            placeholder="选择 issuer.key 文件或粘贴私钥"
+          ></textarea>
+        </label>
+        <div class="actions">
+          <input type="file" accept=".key,.txt,text/plain" @change="onSettingsKeyFile" />
+          <button type="button" class="btn" :disabled="busy === 'key'" @click="parseSettingsKey">
+            解析私钥
+          </button>
+        </div>
+        <div v-if="settingsKeyInfo" class="key-info">
+          <span>Key ID</span>
+          <code>{{ settingsKeyInfo.keyId }}</code>
+        </div>
+        <p v-if="settingsKeyError" class="banner banner--error">{{ settingsKeyError }}</p>
+
+        <div class="grid-2">
+          <label class="field">
+            <span>默认版本</span>
+            <select v-model="settingsDraft.defaultEdition" @change="onDefaultEditionChange">
+              <option value="single">单机版</option>
+              <option value="multi">多机版</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>默认桌面客户端数</span>
+            <input v-model.number="settingsDraft.defaultDesktopClients" type="number" min="1" max="9999" />
+          </label>
+        </div>
+
+        <label class="check-line">
+          <input
+            v-model="settingsDraft.defaultMobile"
+            type="checkbox"
+            :disabled="settingsDraft.defaultEdition === 'single'"
+          />
+          <span>
+            <strong>默认开通手机 APP</strong>
+            <small>单机版强制关闭</small>
+          </span>
+        </label>
+
+        <label class="field">
+          <span>默认手机 APP 数量</span>
+          <input
+            v-model.number="settingsDraft.defaultMobileClients"
+            type="number"
+            min="0"
+            max="9999"
+            :disabled="settingsDraft.defaultEdition === 'single' || !settingsDraft.defaultMobile"
+          />
+        </label>
+
+        <div class="grid-2">
+          <label class="field">
+            <span>默认有效期</span>
+            <select v-model="settingsDraft.defaultValidity">
+              <option value="1y">一年</option>
+              <option value="6m">半年</option>
+              <option value="3m">三个月</option>
+              <option value="permanent">永久</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>默认生效日期提前天数</span>
+            <input v-model.number="settingsDraft.defaultStartOffsetDays" type="number" min="0" max="30" />
+          </label>
+        </div>
+
+        <label class="field">
+          <span>默认硬件绑定</span>
+          <select v-model="settingsDraft.defaultMachineMode">
+            <option value="none">不绑定</option>
+            <option value="strict">严格机器码</option>
+            <option value="flexible">弹性匹配</option>
+          </select>
+        </label>
+
+        <div class="actions">
+          <button type="button" class="btn btn--primary" :disabled="busy === 'settings'" @click="saveAppSettings">
+            保存设置
+          </button>
+          <button type="button" class="btn btn--quiet" @click="closeSettings">取消</button>
+        </div>
+      </section>
+    </div>
 
     <footer class="foot">
       <span>Sigil / SM2 · SM3 · 数据文件 {{ dataPath || 'issuer-data.json' }}</span>

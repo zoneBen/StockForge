@@ -5002,6 +5002,22 @@
         ],
         "type": "object"
       },
+      "EnvelopeMachineFile": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MachineFile"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "EnvelopeMachineInfo": {
         "additionalProperties": false,
         "properties": {
@@ -6935,6 +6951,22 @@
           "refresh_token",
           "token_type",
           "expires_in"
+        ],
+        "type": "object"
+      },
+      "MachineFile": {
+        "additionalProperties": false,
+        "properties": {
+          "content_base64": {
+            "type": "string"
+          },
+          "file_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_name",
+          "content_base64"
         ],
         "type": "object"
       },
@@ -21108,6 +21140,43 @@
           }
         ],
         "summary": "Current server machine code and profile",
+        "tags": [
+          "system",
+          "license"
+        ]
+      }
+    },
+    "/api/v1/system/license/machine-file": {
+      "get": {
+        "operationId": "license.machine-file",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeMachineFile"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Encrypted machine profile for the standalone issuer",
         "tags": [
           "system",
           "license"
