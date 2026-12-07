@@ -1,6 +1,6 @@
 [package]
 name = "stockforge-license-issuer"
-version = "1.22.0"
+version = "1.23.0"
 description = "StockForge standalone license issuer"
 authors = ["StockForge"]
 edition = "2021"
