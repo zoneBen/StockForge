@@ -218,7 +218,7 @@ func (s *Store) UpdateAccountBalance(ctx context.Context, tx *sql.Tx, tenantID, 
 const paymentCoreSelect = `
 	SELECT id, tenant_id, doc_no, payment_type, partner_id, account_id,
 	       target_account_id, source_doc_id, source_doc_type,
-	       amount, doc_date, status, remark, created_by,
+	       amount, doc_date, status, remark, serial_no, created_by,
 	       approved_by, approved_at, created_at, version
 	FROM fin_payment`
 
@@ -227,7 +227,7 @@ const paymentSelect = `
 	       COALESCE(mp.name, ''), p.account_id, COALESCE(a.name, ''),
 	       p.target_account_id, COALESCE(ta.name, ''),
 	       p.source_doc_id, p.source_doc_type,
-	       p.amount, p.doc_date, p.status, p.remark, p.created_by,
+	       p.amount, p.doc_date, p.status, p.remark, p.serial_no, p.created_by,
 	       p.approved_by, p.approved_at, p.created_at, p.version
 	FROM fin_payment p
 	LEFT JOIN md_partner mp ON mp.tenant_id = p.tenant_id AND mp.id = p.partner_id
@@ -478,16 +478,145 @@ func (s *Store) LoadAllocations(ctx context.Context, q queryer, tenantID, paymen
 	return out, rows.Err()
 }
 
+// LoadCredits returns the return-credit applications of one payment.
+func (s *Store) LoadCredits(ctx context.Context, q queryer, tenantID, paymentID int64) ([]PaymentCredit, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT c.id, c.return_bill_id, COALESCE(rb.doc_no, ''),
+		       c.target_bill_id, COALESCE(tb.doc_no, ''), c.amount
+		FROM fin_payment_credit c
+		LEFT JOIN biz_document rb
+		       ON rb.tenant_id = c.tenant_id AND rb.id = c.return_bill_id
+		LEFT JOIN biz_document tb
+		       ON tb.tenant_id = c.tenant_id AND tb.id = c.target_bill_id
+		WHERE c.tenant_id = ? AND c.payment_id = ?
+		ORDER BY c.id`, tenantID, paymentID)
+	if err != nil {
+		return nil, fmt.Errorf("load payment credits: %w", err)
+	}
+	defer rows.Close()
+	out := make([]PaymentCredit, 0)
+	for rows.Next() {
+		var (
+			c         PaymentCredit
+			amountRaw string
+		)
+		if err := rows.Scan(&c.ID, &c.ReturnBillID, &c.ReturnDocNo,
+			&c.TargetBillID, &c.TargetDocNo, &amountRaw); err != nil {
+			return nil, fmt.Errorf("scan payment credit: %w", err)
+		}
+		if c.Amount, err = dec.FromDB(amountRaw); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// InsertCredits inserts return-credit applications.
+func (s *Store) InsertCredits(ctx context.Context, tx *sql.Tx, tenantID, paymentID int64, credits []PaymentCreditInput) error {
+	for _, c := range credits {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO fin_payment_credit
+			    (id, tenant_id, payment_id, return_bill_id, target_bill_id, amount)
+			VALUES (?, ?, ?, ?, ?, ?)`,
+			s.ids.Next(), tenantID, paymentID, c.ReturnBillID, c.TargetBillID,
+			dec.FormatAmount(c.Amount)); err != nil {
+			return fmt.Errorf("insert payment credit: %w", err)
+		}
+	}
+	return nil
+}
+
+// DeleteCredits removes a draft's credits before a full replace.
+func (s *Store) DeleteCredits(ctx context.Context, tx *sql.Tx, tenantID, paymentID int64) error {
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM fin_payment_credit WHERE tenant_id = ? AND payment_id = ?`,
+		tenantID, paymentID); err != nil {
+		return fmt.Errorf("delete payment credits: %w", err)
+	}
+	return nil
+}
+
+// LoadAttachments returns the voucher attachments of one payment, joined with
+// their file metadata.
+func (s *Store) LoadAttachments(ctx context.Context, q queryer, tenantID, paymentID int64) ([]PaymentAttachment, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT a.id, a.file_id, f.original_name, f.content_type, f.size_bytes, a.sort_order
+		FROM fin_payment_attachment a
+		JOIN sys_file f ON f.tenant_id = a.tenant_id AND f.id = a.file_id AND f.deleted_at IS NULL
+		WHERE a.tenant_id = ? AND a.payment_id = ?
+		ORDER BY a.sort_order, a.id`, tenantID, paymentID)
+	if err != nil {
+		return nil, fmt.Errorf("load payment attachments: %w", err)
+	}
+	defer rows.Close()
+	out := make([]PaymentAttachment, 0)
+	for rows.Next() {
+		var a PaymentAttachment
+		if err := rows.Scan(&a.ID, &a.FileID, &a.FileName, &a.ContentType,
+			&a.SizeBytes, &a.SortOrder); err != nil {
+			return nil, fmt.Errorf("scan payment attachment: %w", err)
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// InsertAttachments inserts voucher attachment rows in the given order.
+func (s *Store) InsertAttachments(ctx context.Context, tx *sql.Tx, tenantID, paymentID int64, fileIDs []int64) error {
+	for i, fileID := range fileIDs {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO fin_payment_attachment
+			    (id, tenant_id, payment_id, file_id, sort_order)
+			VALUES (?, ?, ?, ?, ?)`,
+			s.ids.Next(), tenantID, paymentID, fileID, i); err != nil {
+			return fmt.Errorf("insert payment attachment: %w", err)
+		}
+	}
+	return nil
+}
+
+// DeleteAttachments removes a draft's voucher rows before a full replace.
+func (s *Store) DeleteAttachments(ctx context.Context, tx *sql.Tx, tenantID, paymentID int64) error {
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM fin_payment_attachment WHERE tenant_id = ? AND payment_id = ?`,
+		tenantID, paymentID); err != nil {
+		return fmt.Errorf("delete payment attachments: %w", err)
+	}
+	return nil
+}
+
+// CountLiveFiles returns how many of the requested file ids exist in the
+// tenant. Used to validate voucher attachments before insert.
+func (s *Store) CountLiveFiles(ctx context.Context, q queryer, tenantID int64, fileIDs []int64) (int, error) {
+	unique := uniqueSorted(fileIDs)
+	if len(unique) == 0 {
+		return 0, nil
+	}
+	placeholders, args := inArgs(tenantID, unique)
+	var count int
+	err := q.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM sys_file
+		WHERE tenant_id = ? AND deleted_at IS NULL AND id IN (`+placeholders+`)`,
+		args...).Scan(&count)
+	if err != nil {
+		return 0, fmt.Errorf("count voucher files: %w", err)
+	}
+	return count, nil
+}
+
 // InsertPayment inserts a draft header.
 func (s *Store) InsertPayment(ctx context.Context, tx *sql.Tx, p *Payment) error {
 	_, err := tx.ExecContext(ctx, `
 		INSERT INTO fin_payment
 		    (id, tenant_id, doc_no, payment_type, partner_id, account_id,
-		     target_account_id, amount, doc_date, status, remark, created_by, version)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		     target_account_id, amount, doc_date, status, remark, serial_no,
+		     created_by, version)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		p.ID, p.TenantID, p.DocNo, p.PaymentType, nullableID(p.PartnerID),
 		p.AccountID, nullableID(p.TargetAccountID), dec.FormatAmount(p.Amount),
-		p.DocDate, p.Status, nullString(p.Remark), p.CreatedBy, p.Version)
+		p.DocDate, p.Status, nullString(p.Remark), nullString(p.SerialNo),
+		p.CreatedBy, p.Version)
 	if err != nil {
 		return fmt.Errorf("insert payment: %w", err)
 	}
@@ -522,11 +651,11 @@ func (s *Store) UpdatePaymentContent(ctx context.Context, tx *sql.Tx, p *Payment
 	res, err := tx.ExecContext(ctx, `
 		UPDATE fin_payment
 		SET partner_id = ?, account_id = ?, target_account_id = ?, amount = ?,
-		    doc_date = ?, remark = ?, version = version + 1
+		    doc_date = ?, remark = ?, serial_no = ?, version = version + 1
 		WHERE tenant_id = ? AND id = ? AND version = ? AND status = 'DRAFT'`,
 		nullableID(p.PartnerID), p.AccountID, nullableID(p.TargetAccountID),
 		dec.FormatAmount(p.Amount), p.DocDate, nullString(p.Remark),
-		p.TenantID, p.ID, expectedVersion)
+		nullString(p.SerialNo), p.TenantID, p.ID, expectedVersion)
 	if err != nil {
 		return fmt.Errorf("update payment: %w", err)
 	}
@@ -595,12 +724,13 @@ func scanPaymentCore(row interface{ Scan(dest ...any) error }) (Payment, error) 
 		sourceType sql.NullString
 		amount     string
 		remark     sql.NullString
+		serialNo   sql.NullString
 		approved   sql.NullInt64
 		approvedAt sql.NullTime
 	)
 	if err := row.Scan(&p.ID, &p.TenantID, &p.DocNo, &p.PaymentType, &partnerID,
 		&p.AccountID, &targetID, &sourceID, &sourceType, &amount, &p.DocDate, &p.Status, &remark,
-		&p.CreatedBy, &approved, &approvedAt, &p.CreatedAt, &p.Version); err != nil {
+		&serialNo, &p.CreatedBy, &approved, &approvedAt, &p.CreatedAt, &p.Version); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Payment{}, sql.ErrNoRows
 		}
@@ -617,6 +747,7 @@ func scanPaymentCore(row interface{ Scan(dest ...any) error }) (Payment, error) 
 	}
 	p.SourceDocType = sourceType.String
 	p.Remark = remark.String
+	p.SerialNo = serialNo.String
 	var err error
 	if p.Amount, err = dec.FromDB(amount); err != nil {
 		return Payment{}, err
@@ -643,13 +774,14 @@ func scanPaymentJoined(row interface{ Scan(dest ...any) error }) (Payment, error
 		sourceType sql.NullString
 		amount     string
 		remark     sql.NullString
+		serialNo   sql.NullString
 		approved   sql.NullInt64
 		approvedAt sql.NullTime
 	)
 	if err := row.Scan(&p.ID, &p.TenantID, &p.DocNo, &p.PaymentType, &partnerID,
 		&partner, &p.AccountID, &p.AccountName, &targetID, &targetName,
-		&sourceID, &sourceType, &amount, &p.DocDate, &p.Status, &remark, &p.CreatedBy,
-		&approved, &approvedAt, &p.CreatedAt, &p.Version); err != nil {
+		&sourceID, &sourceType, &amount, &p.DocDate, &p.Status, &remark,
+		&serialNo, &p.CreatedBy, &approved, &approvedAt, &p.CreatedAt, &p.Version); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Payment{}, sql.ErrNoRows
 		}
@@ -668,6 +800,7 @@ func scanPaymentJoined(row interface{ Scan(dest ...any) error }) (Payment, error
 	}
 	p.SourceDocType = sourceType.String
 	p.Remark = remark.String
+	p.SerialNo = serialNo.String
 	var err error
 	if p.Amount, err = dec.FromDB(amount); err != nil {
 		return Payment{}, err

@@ -92,12 +92,36 @@ func (s *Store) CreateCourier(ctx context.Context, tenantID int64, in CourierInp
 	if in.Enabled != nil {
 		enabled = *in.Enabled
 	}
+
+	// A soft-deleted row still owns the unique (tenant_id, code) key. Revive it
+	// so a deleted courier can be re-added instead of failing as a duplicate.
+	var existingID int64
+	var deletedAt sql.NullTime
+	err := s.db.QueryRowContext(ctx, `
+		SELECT id, deleted_at FROM md_courier WHERE tenant_id = ? AND code = ?`,
+		tenantID, in.Code).Scan(&existingID, &deletedAt)
+	switch {
+	case err == nil:
+		if !deletedAt.Valid {
+			return nil, ErrDuplicate
+		}
+		if _, err := s.db.ExecContext(ctx, `
+			UPDATE md_courier SET name = ?, phone = ?, enabled = ?, deleted_at = NULL
+			WHERE tenant_id = ? AND id = ?`,
+			in.Name, nullString(in.Phone), boolToInt(enabled), tenantID, existingID); err != nil {
+			return nil, mapStoreError(wrapDB(err, "revive courier"), "courier code already exists", "courier not found")
+		}
+		return s.GetCourier(ctx, tenantID, existingID)
+	case !errors.Is(err, sql.ErrNoRows):
+		return nil, fmt.Errorf("find courier by code: %w", err)
+	}
+
 	id := s.ids.Next()
 	if _, err := s.db.ExecContext(ctx, `
 		INSERT INTO md_courier (id, tenant_id, code, name, phone, enabled)
 		VALUES (?, ?, ?, ?, ?, ?)`,
 		id, tenantID, in.Code, in.Name, nullString(in.Phone), boolToInt(enabled)); err != nil {
-		return nil, mapStoreError(err, "courier code already exists", "courier not found")
+		return nil, mapStoreError(wrapDB(err, "insert courier"), "courier code already exists", "courier not found")
 	}
 	return s.GetCourier(ctx, tenantID, id)
 }
@@ -112,7 +136,7 @@ func (s *Store) UpdateCourier(ctx context.Context, tenantID, id int64, in Courie
 		WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL`,
 		in.Code, in.Name, nullString(in.Phone), boolToInt(enabled), tenantID, id)
 	if err != nil {
-		return nil, mapStoreError(err, "courier code already exists", "courier not found")
+		return nil, mapStoreError(wrapDB(err, "update courier"), "courier code already exists", "courier not found")
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return nil, ErrNotFound

@@ -215,6 +215,9 @@ func run(args []string) error {
 		masterDataService,
 		clock.System{},
 	)
+	financeService.SetFileURLSigner(func(tenantID, fileID int64) (string, string) {
+		return fileService.SignFileURL(tenantID, fileID)
+	})
 	purchasingService.SetRetailFinance(financeService)
 	manufacturingService := manufacturing.NewService(
 		manufacturing.NewStore(db, ids, clock.System{}),
@@ -249,6 +252,7 @@ func run(args []string) error {
 		logger,
 	)
 	printingService.SetProductionDocuments(manufacturingService)
+	printingService.SetPaymentDocuments(financeService)
 	printingService.SetSealLoader(func(ctx context.Context, tenantID, fileID int64) ([]byte, error) {
 		data, _, err := fileService.ReadFile(ctx, tenantID, fileID)
 		return data, err

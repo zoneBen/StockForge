@@ -844,6 +844,7 @@ export interface PaymentSummary {
   doc_date: string;
   status: FinanceStatus;
   remark: string;
+  serial_no?: string;
   created_by: string;
   approved_by: string | null;
   approved_at: string | null;
@@ -851,12 +852,40 @@ export interface PaymentSummary {
   version: number;
 }
 
+export interface PaymentCredit {
+  id: string;
+  return_bill_id: string;
+  return_doc_no: string;
+  target_bill_id: string;
+  target_doc_no: string;
+  amount: string | null;
+}
+
+export interface PaymentAttachment {
+  id: string;
+  file_id: string;
+  file_name: string;
+  content_type: string;
+  size_bytes: number;
+  sort_order: number;
+  url?: string;
+  expires_at?: string;
+}
+
 export interface PaymentDetail extends PaymentSummary {
   allocations?: PaymentAllocation[] | null;
+  credits?: PaymentCredit[] | null;
+  attachments?: PaymentAttachment[] | null;
 }
 
 export interface PaymentAllocationInput {
   bill_id: string;
+  amount: string;
+}
+
+export interface PaymentCreditInput {
+  return_bill_id: string;
+  target_bill_id: string;
   amount: string;
 }
 
@@ -868,8 +897,11 @@ export interface PaymentInput {
   amount: string;
   doc_date: string;
   remark?: string;
+  serial_no?: string;
+  attachment_file_ids?: string[];
   version?: number;
   allocations?: PaymentAllocationInput[];
+  credits?: PaymentCreditInput[];
 }
 
 export interface PaymentListParams {
@@ -883,6 +915,12 @@ export interface PaymentListParams {
   pageSize?: number;
 }
 
+export interface ArApBillSourceDoc {
+  id: string;
+  doc_no: string;
+  doc_type: string;
+}
+
 export interface ArApBill {
   id: string;
   doc_no: string;
@@ -894,6 +932,9 @@ export interface ArApBill {
   open_debt: string | null;
   due_date: string;
   status: string;
+  source_doc?: ArApBillSourceDoc | null;
+  serial_no?: string;
+  voucher_count?: number;
 }
 
 export interface ArApTotals {

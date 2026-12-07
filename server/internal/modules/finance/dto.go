@@ -30,6 +30,7 @@ func toPaymentSummary(p Payment) PaymentSummaryDTO {
 		DocDate:     p.DocDate.UTC().Format("2006-01-02"),
 		Status:      p.Status,
 		Remark:      p.Remark,
+		SerialNo:    p.SerialNo,
 		CreatedBy:   idString(p.CreatedBy),
 		CreatedAt:   p.CreatedAt.UTC().Format(time.RFC3339),
 		Version:     p.Version,
@@ -56,8 +57,33 @@ func toPaymentSummary(p Payment) PaymentSummaryDTO {
 	return out
 }
 
-func toPaymentDTO(p Payment, allocations []Allocation) PaymentDTO {
-	out := PaymentDTO{PaymentSummaryDTO: toPaymentSummary(p), Allocations: make([]AllocationDTO, 0, len(allocations))}
+func toPaymentDTO(p Payment, allocations []Allocation, credits []PaymentCredit, attachments []PaymentAttachment) PaymentDTO {
+	out := PaymentDTO{
+		PaymentSummaryDTO: toPaymentSummary(p),
+		Allocations:       make([]AllocationDTO, 0, len(allocations)),
+		Credits:           make([]CreditDTO, 0, len(credits)),
+		Attachments:       make([]PaymentAttachmentDTO, 0, len(attachments)),
+	}
+	for _, a := range attachments {
+		out.Attachments = append(out.Attachments, PaymentAttachmentDTO{
+			ID:          idString(a.ID),
+			FileID:      idString(a.FileID),
+			FileName:    a.FileName,
+			ContentType: a.ContentType,
+			SizeBytes:   a.SizeBytes,
+			SortOrder:   a.SortOrder,
+		})
+	}
+	for _, c := range credits {
+		out.Credits = append(out.Credits, CreditDTO{
+			ID:           idString(c.ID),
+			ReturnBillID: idString(c.ReturnBillID),
+			ReturnDocNo:  c.ReturnDocNo,
+			TargetBillID: idString(c.TargetBillID),
+			TargetDocNo:  c.TargetDocNo,
+			Amount:       dec.FormatAmount(c.Amount),
+		})
+	}
 	for _, a := range allocations {
 		dto := AllocationDTO{
 			ID:           idString(a.ID),
@@ -79,18 +105,27 @@ func toPaymentDTO(p Payment, allocations []Allocation) PaymentDTO {
 
 func toBillDTO(b Bill) BillDTO {
 	out := BillDTO{
-		ID:          idString(b.ID),
-		DocNo:       b.DocNo,
-		DocType:     b.DocType,
-		DocDate:     b.DocDate.UTC().Format("2006-01-02"),
-		TotalAmount: dec.FormatAmount(b.TotalAmount),
-		PaidAmount:  dec.FormatAmount(b.PaidAmount),
-		OpenDebt:    dec.FormatAmount(b.OpenDebt),
-		DueDate:     b.DocDate.UTC().AddDate(0, 0, b.PaymentDays).Format("2006-01-02"),
-		Status:      b.Status,
+		ID:           idString(b.ID),
+		DocNo:        b.DocNo,
+		DocType:      b.DocType,
+		DocDate:      b.DocDate.UTC().Format("2006-01-02"),
+		TotalAmount:  dec.FormatAmount(b.TotalAmount),
+		PaidAmount:   dec.FormatAmount(b.PaidAmount),
+		OpenDebt:     dec.FormatAmount(b.OpenDebt),
+		DueDate:      b.DocDate.UTC().AddDate(0, 0, b.PaymentDays).Format("2006-01-02"),
+		Status:       b.Status,
+		SerialNo:     b.SerialNo,
+		VoucherCount: b.VoucherCount,
 	}
 	if b.PartnerID != 0 {
 		out.Partner = &FinancePartnerRef{ID: idString(b.PartnerID), Name: b.PartnerName}
+	}
+	if b.SourceDocID != 0 {
+		out.SourceDoc = &BillSourceRef{
+			ID:      idString(b.SourceDocID),
+			DocNo:   b.SourceDocNo,
+			DocType: b.SourceDocType,
+		}
 	}
 	return out
 }

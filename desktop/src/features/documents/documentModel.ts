@@ -101,6 +101,11 @@ const PRODUCTION_DOC_LABELS: Record<string, string> = {
   PRODUCTION_RECEIPT: '完工入库',
 };
 
+/** Synthetic finance documents that have no editor of their own. */
+const EXTRA_DOC_LABELS: Record<string, string> = {
+  COURIER_FEE: '快递运费',
+};
+
 export function isProductionDocType(
   docType: string | null | undefined,
 ): boolean {
@@ -195,7 +200,12 @@ export function documentTypeLabel(docType: string | null | undefined): string {
     return '单据';
   }
   const upper = docType.toUpperCase();
-  return documentBehavior(upper)?.label ?? PRODUCTION_DOC_LABELS[upper] ?? upper;
+  return (
+    documentBehavior(upper)?.label ??
+    PRODUCTION_DOC_LABELS[upper] ??
+    EXTRA_DOC_LABELS[upper] ??
+    upper
+  );
 }
 
 export function documentTypeGroupLabel(docType: string | null | undefined): string {

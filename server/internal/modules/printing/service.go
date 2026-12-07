@@ -17,6 +17,7 @@ import (
 	"stockforge/server/internal/core/audit"
 	"stockforge/server/internal/core/authx"
 	"stockforge/server/internal/core/clock"
+	"stockforge/server/internal/modules/finance"
 	"stockforge/server/internal/modules/masterdata"
 	"stockforge/server/internal/modules/purchasing"
 )
@@ -74,6 +75,7 @@ func supportedDocType(docType string) bool {
 	switch strings.ToUpper(strings.TrimSpace(docType)) {
 	case DocTypeProductionIssue, DocTypeProductionReturn, DocTypeProductionReceipt,
 		DocTypeRetailSale, DocTypeRetailReturn, DocTypePartnerStatement,
+		DocTypeReceipt, DocTypePayment,
 		DocTypeLabelSalesOrder, DocTypeLabelSalesDelivery,
 		DocTypeLabelPurchaseReceipt, DocTypeLabelProduct:
 		return true
@@ -89,6 +91,8 @@ func policyResourceFor(docType string) string {
 	case DocTypePartnerStatement:
 		// Partner statements are finance AR/AP data.
 		return "finance.ar_ap"
+	case DocTypeReceipt, DocTypePayment:
+		return "finance.payment"
 	case DocTypeLabelSalesOrder:
 		return "sales.sales_order"
 	case DocTypeLabelSalesDelivery:
@@ -114,6 +118,7 @@ type Service struct {
 	archiveDir      string
 	sealLoader      func(ctx context.Context, tenantID, fileID int64) ([]byte, error)
 	statementLoader StatementLoader
+	payments        PaymentDocuments
 }
 
 // NewService wires the printing use cases.
@@ -642,6 +647,15 @@ func (s *Service) Preview(ctx context.Context, tenantID int64, caps *authx.Capab
 		// Label templates are designed against one sample product; batch
 		// rendering happens through /print/render with product_ids.
 		data = SampleData(company, terms, displayName(caps), docType, s.now.Now())
+	case isPaymentDocType(docType) && docID > 0:
+		payment, doc, err := s.loadPayment(ctx, tenantID, caps, docType, docID)
+		if err != nil {
+			return nil, err
+		}
+		docVersion = payment.CreatedAt
+		data = buildPaymentPrintData(company, terms, s.paymentPartner(ctx, tenantID, caps, payment), doc, payment, displayName(caps), PageInfo{Current: 1, Total: 1}, s.now.Now())
+	case isPaymentDocType(docType):
+		data = PaymentSampleData(company, terms, displayName(caps), docType, s.now.Now())
 	case docID > 0:
 		doc, err := s.loadDocument(ctx, tenantID, caps, docType, docID)
 		if err != nil {
@@ -740,6 +754,7 @@ func (s *Service) Render(ctx context.Context, tenantID int64, caps *authx.Capabi
 	}
 	var (
 		doc         *purchasing.DocumentDTO
+		payment     *finance.PaymentDTO
 		statement   *StatementPrintData
 		partner     *masterdata.PartnerDTO
 		partnerType string
@@ -756,6 +771,16 @@ func (s *Service) Render(ctx context.Context, tenantID int64, caps *authx.Capabi
 			return nil, apperr.NotFound("partner statement not found")
 		}
 		partnerType = statement.PartnerType
+	} else if isPaymentDocType(docType) {
+		payment, doc, err = s.loadPayment(ctx, tenantID, caps, docType, docID)
+		if err != nil {
+			return nil, err
+		}
+		partner = s.paymentPartner(ctx, tenantID, caps, payment)
+		partnerType = masterdata.PartnerCustomer
+		if docType == DocTypePayment {
+			partnerType = masterdata.PartnerSupplier
+		}
 	} else {
 		doc, err = s.loadDocument(ctx, tenantID, caps, docType, docID)
 		if err != nil {
@@ -832,9 +857,12 @@ func (s *Service) Render(ctx context.Context, tenantID int64, caps *authx.Capabi
 		return nil, err
 	}
 	var data map[string]any
-	if statement != nil {
+	switch {
+	case statement != nil:
 		data = buildStatementData(company, terms, statement, displayName(caps), PageInfo{Current: 1, Total: 1}, s.now.Now())
-	} else {
+	case payment != nil:
+		data = buildPaymentPrintData(company, terms, partner, doc, payment, displayName(caps), PageInfo{Current: 1, Total: 1}, s.now.Now())
+	default:
 		data = buildPrintData(company, terms, partner, doc, displayName(caps), PageInfo{Current: 1, Total: 1}, s.now.Now())
 	}
 	resource := policyResourceFor(docType)

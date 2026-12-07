@@ -42,7 +42,7 @@ func TestFinanceFieldProjection(t *testing.T) {
 	payment := toPaymentDTO(Payment{
 		ID: 2, DocNo: "SK-1", PaymentType: TypeReceipt, AccountID: 1, AccountName: "现金",
 		Amount: decOf("60"), DocDate: mustDate(t, "2026-11-28"), Status: StatusDraft,
-	}, nil)
+	}, nil, nil, nil)
 	raw, _ = json.Marshal(proj.Project(PolicyPayment, payment, caps))
 	if err := json.Unmarshal(raw, &body); err != nil {
 		t.Fatalf("unmarshal payment: %v", err)

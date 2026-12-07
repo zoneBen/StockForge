@@ -280,6 +280,9 @@ func TestBuiltinTemplatesValidateAndRender(t *testing.T) {
 		if builtin.docType == purchasing.DocTypePurchaseReceipt {
 			sample = SampleData(company, nil, "张三", builtin.docType, time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC))
 		}
+		if builtin.docType == DocTypeReceipt || builtin.docType == DocTypePayment {
+			sample = PaymentSampleData(company, nil, "张三", builtin.docType, time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC))
+		}
 		if IsLabelDocType(builtin.docType) {
 			sample = make(map[string]any, len(data)+1)
 			for key, value := range data {
@@ -292,6 +295,12 @@ func TestBuiltinTemplatesValidateAndRender(t *testing.T) {
 		out, err := RenderHTML(&model, sample)
 		if err != nil {
 			t.Fatalf("%s render: %v", builtin.code, err)
+		}
+		if builtin.docType == DocTypeReceipt || builtin.docType == DocTypePayment {
+			if !strings.Contains(out, "SAMPLE-BILL-1") {
+				t.Fatalf("%s did not render sample allocations", builtin.code)
+			}
+			continue
 		}
 		if !strings.Contains(out, "金属书签") {
 			t.Fatalf("%s did not render sample lines", builtin.code)

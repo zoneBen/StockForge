@@ -1139,11 +1139,21 @@
           "partner": {
             "$ref": "#/components/schemas/FinancePartnerRef"
           },
+          "serial_no": {
+            "type": "string"
+          },
+          "source_doc": {
+            "$ref": "#/components/schemas/BillSourceRef"
+          },
           "status": {
             "type": "string"
           },
           "total_amount": {
             "type": "string"
+          },
+          "voucher_count": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -1156,7 +1166,28 @@
           "paid_amount",
           "open_debt",
           "due_date",
-          "status"
+          "status",
+          "voucher_count"
+        ],
+        "type": "object"
+      },
+      "BillSourceRef": {
+        "additionalProperties": false,
+        "properties": {
+          "doc_no": {
+            "type": "string"
+          },
+          "doc_type": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "doc_no",
+          "doc_type"
         ],
         "type": "object"
       },
@@ -2330,6 +2361,61 @@
         "required": [
           "name",
           "decimals"
+        ],
+        "type": "object"
+      },
+      "CreditBody": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "description": "Decimal string \u003e 0",
+            "type": "string"
+          },
+          "return_bill_id": {
+            "description": "Return bill supplying the credit",
+            "type": "string"
+          },
+          "target_bill_id": {
+            "description": "Bill the credit settles",
+            "type": "string"
+          }
+        },
+        "required": [
+          "return_bill_id",
+          "target_bill_id",
+          "amount"
+        ],
+        "type": "object"
+      },
+      "CreditDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "return_bill_id": {
+            "type": "string"
+          },
+          "return_doc_no": {
+            "type": "string"
+          },
+          "target_bill_id": {
+            "type": "string"
+          },
+          "target_doc_no": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "return_bill_id",
+          "return_doc_no",
+          "target_bill_id",
+          "target_doc_no",
+          "amount"
         ],
         "type": "object"
       },
@@ -7854,6 +7940,46 @@
         ],
         "type": "object"
       },
+      "PaymentAttachmentDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "content_type": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sort_order": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "file_id",
+          "file_name",
+          "content_type",
+          "size_bytes",
+          "sort_order"
+        ],
+        "type": "object"
+      },
       "PaymentBody": {
         "additionalProperties": false,
         "properties": {
@@ -7873,6 +7999,26 @@
             "description": "Decimal string \u003e 0",
             "type": "string"
           },
+          "attachment_file_ids": {
+            "description": "Voucher image/PDF file ids",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "credits": {
+            "description": "Return credits applied alongside cash",
+            "items": {
+              "$ref": "#/components/schemas/CreditBody"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "doc_date": {
             "description": "YYYY-MM-DD",
             "type": "string"
@@ -7885,6 +8031,10 @@
             "type": "string"
           },
           "remark": {
+            "type": "string"
+          },
+          "serial_no": {
+            "description": "Bank/wallet transaction reference",
             "type": "string"
           },
           "target_account_id": {
@@ -7934,11 +8084,29 @@
               "null"
             ]
           },
+          "attachments": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentAttachmentDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "created_at": {
             "type": "string"
           },
           "created_by": {
             "type": "string"
+          },
+          "credits": {
+            "items": {
+              "$ref": "#/components/schemas/CreditDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "doc_date": {
             "type": "string"
@@ -7956,6 +8124,9 @@
             "type": "string"
           },
           "remark": {
+            "type": "string"
+          },
+          "serial_no": {
             "type": "string"
           },
           "source_doc_id": {
@@ -8071,6 +8242,9 @@
             "type": "string"
           },
           "remark": {
+            "type": "string"
+          },
+          "serial_no": {
             "type": "string"
           },
           "source_doc_id": {

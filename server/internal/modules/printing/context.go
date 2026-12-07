@@ -270,6 +270,10 @@ func docTypeName(docType string) string {
 		return "零售退货小票"
 	case DocTypePartnerStatement:
 		return "往来对账单"
+	case DocTypeReceipt:
+		return "收款单"
+	case DocTypePayment:
+		return "付款单"
 	case DocTypeLabelSalesOrder:
 		return "销售订单标签"
 	case DocTypeLabelSalesDelivery:

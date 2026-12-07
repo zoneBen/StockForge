@@ -61,6 +61,10 @@ func (s *Service) approve(ctx context.Context, tx *sql.Tx, doc *Document, lines 
 		} else if err := s.postPlans(ctx, tx, doc, averageCostPlans(lines), -1, actorID); err != nil {
 			return decimal.Zero, nil, err
 		}
+		// A filled shipping fee is a payable to the courier company.
+		if err := s.createCourierFeeBill(ctx, tx, doc, actorID); err != nil {
+			return decimal.Zero, nil, err
+		}
 		return doc.TotalAmount, nil, nil
 
 	case DocTypeSalesReturn:
@@ -226,6 +230,11 @@ func (s *Service) reverse(ctx context.Context, tx *sql.Tx, doc *Document, lines 
 	if spec.Effect != EffectNone {
 		if err := s.posting.ReverseDocumentTx(ctx, tx, doc.TenantID, doc.ID, actorID); err != nil {
 			return mapPostingError(err)
+		}
+	}
+	if doc.DocType == DocTypeSalesDelivery {
+		if err := s.removeCourierFeeBill(ctx, tx, doc); err != nil {
+			return err
 		}
 	}
 	return s.reverseSourceLinks(ctx, tx, doc, lines)

@@ -222,6 +222,8 @@ export interface AllocationDraftLine {
   amount: string;
   /** Bill open debt at picker time; null when masked by policy. */
   openDebt: string | number | null;
+  /** Return credit applied on top of cash; absent means none. */
+  credit?: string;
 }
 
 export interface AllocationValidation {
@@ -229,16 +231,20 @@ export interface AllocationValidation {
   errors: string[];
   warnings: string[];
   allocatedMinor: number;
+  creditMinor: number;
   remainingMinor: number;
 }
 
 /**
  * Validates allocation rows against the payment amount and each bill's open
- * debt. The server repeats every check inside the approve transaction.
+ * debt. `creditPoolMinor` is the total return credit available to the
+ * partner; cash plus credit may not exceed a bill's open debt. The server
+ * repeats every check inside the approve transaction.
  */
 export function validateAllocations(
   amount: string | number | null | undefined,
   lines: readonly AllocationDraftLine[],
+  creditPoolMinor: number | null = null,
 ): AllocationValidation {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -249,6 +255,7 @@ export function validateAllocations(
 
   const seen = new Set<string>();
   let allocatedMinor = 0;
+  let creditMinor = 0;
 
   lines.forEach((line, index) => {
     const rowLabel = `第 ${index + 1} 行`;
@@ -263,16 +270,30 @@ export function validateAllocations(
       return;
     }
 
+    let rowCredit: number | null = 0;
+    if (line.credit !== undefined && line.credit !== '') {
+      rowCredit = parseDecimalMinor(line.credit);
+      if (rowCredit === null) {
+        errors.push(`${rowLabel}退货抵扣金额不合法`);
+        return;
+      }
+    }
+
     const openMinor = parseDecimalMinor(line.openDebt);
     if (openMinor === null) {
       errors.push(`${rowLabel}无法读取账单未结金额`);
       return;
     }
-    if (rowMinor > openMinor) {
-      errors.push(`${rowLabel}核销金额超过账单未结金额`);
+    if (rowMinor + (rowCredit ?? 0) > openMinor) {
+      errors.push(`${rowLabel}核销金额加退货抵扣超过账单未结金额`);
     }
     allocatedMinor += rowMinor;
+    creditMinor += rowCredit ?? 0;
   });
+
+  if (creditPoolMinor !== null && creditMinor > creditPoolMinor) {
+    errors.push('退货抵扣合计超过可抵扣退货金额');
+  }
 
   if (totalMinor !== null && allocatedMinor > totalMinor) {
     errors.push('核销合计超过单据金额');
@@ -285,8 +306,70 @@ export function validateAllocations(
     errors,
     warnings,
     allocatedMinor,
+    creditMinor,
     remainingMinor: totalMinor === null ? 0 : totalMinor - allocatedMinor,
   };
+}
+
+/** Formats 1/10000 minor units back to a trimmed decimal string. */
+export function formatMinorAmount(minor: number): string {
+  const text = (minor / SCALE).toFixed(4);
+  return text.replace(/\.?0+$/, '') || '0';
+}
+
+export interface CreditTargetRequest {
+  billId: string;
+  creditMinor: number;
+}
+
+export interface CreditSource {
+  billId: string;
+  availableMinor: number;
+}
+
+export interface CreditLink {
+  returnBillId: string;
+  targetBillId: string;
+  amountMinor: number;
+}
+
+/**
+ * Distributes each target bill's credit across the available return bills in
+ * date order. Totals are validated before this runs, so leftovers only happen
+ * when the caller sent inconsistent state.
+ */
+export function allocateReturnCredits(
+  targets: readonly CreditTargetRequest[],
+  sources: readonly CreditSource[],
+): CreditLink[] {
+  const remaining = sources.map((source) => ({
+    billId: source.billId,
+    left: Math.max(0, source.availableMinor),
+  }));
+  const links: CreditLink[] = [];
+  for (const target of targets) {
+    let left = target.creditMinor;
+    if (left <= 0) {
+      continue;
+    }
+    for (const source of remaining) {
+      if (left <= 0) {
+        break;
+      }
+      if (source.left <= 0) {
+        continue;
+      }
+      const take = Math.min(left, source.left);
+      links.push({
+        returnBillId: source.billId,
+        targetBillId: target.billId,
+        amountMinor: take,
+      });
+      source.left -= take;
+      left -= take;
+    }
+  }
+  return links;
 }
 
 /* ------------------------------------------------------------------ */

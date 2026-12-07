@@ -62,6 +62,9 @@ var variableRegistry = map[string]variableDef{
 	"document.approved_by_name":    {Label: "审核人"},
 	"document.salesperson_name":    {Label: "销售人员"},
 	"document.handler_name":        {Label: "出库人员"},
+	"document.serial_no":           {Label: "流水号"},
+	"document.account_name":        {Label: "结算账户"},
+	"document.payment_type_name":   {Label: "收付类型"},
 
 	"product.id":            {Label: "商品ID"},
 	"product.code":          {Label: "商品编码"},
@@ -131,10 +134,48 @@ var statementLinesFieldRegistry = map[string]string{
 	"balance":   "余额",
 }
 
+// allocationFieldRegistry lists the columns of a receipt/payment allocation
+// table (the bills a settlement closes).
+var allocationFieldRegistry = map[string]string{
+	"line_no":       "序号",
+	"bill_doc_no":   "单据编号",
+	"bill_doc_type": "单据类型",
+	"bill_date":     "业务日期",
+	"bill_total":    "单据金额",
+	"bill_paid":     "已核销",
+	"amount":        "本次金额",
+}
+
+// creditFieldRegistry lists the columns of a return-credit table.
+var creditFieldRegistry = map[string]string{
+	"line_no":       "序号",
+	"return_doc_no": "退货单号",
+	"target_doc_no": "抵扣账单",
+	"amount":        "抵扣金额",
+}
+
+// attachmentFieldRegistry lists the columns of a voucher attachment table.
+var attachmentFieldRegistry = map[string]string{
+	"file_name":    "文件名",
+	"content_type": "类型",
+}
+
 // tableSources are the only collection variables a table may render.
 var tableSources = map[string]string{
 	"document.lines":          "商品明细",
 	TableSourceStatementLines: "对账明细",
+	"document.allocations":    "收付核销明细",
+	"document.credits":        "退货抵扣明细",
+	"document.attachments":    "凭据附件",
+}
+
+// tableFieldRegistries maps each table source to its allowed columns.
+var tableFieldRegistries = map[string]map[string]string{
+	"document.lines":          lineFieldRegistry,
+	TableSourceStatementLines: statementLinesFieldRegistry,
+	"document.allocations":    allocationFieldRegistry,
+	"document.credits":        creditFieldRegistry,
+	"document.attachments":    attachmentFieldRegistry,
 }
 
 // allowedFilters is the whitelist registered into html/template. Nothing that

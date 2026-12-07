@@ -4,7 +4,12 @@ import MoneyText from '@/components/MoneyText.vue';
 import ProductPicker from '@/components/ProductPicker.vue';
 import { resolvePartnerPrice } from '@/api/client';
 import { formatQuantity } from '@/utils/money';
-import { decimalCompare, decimalDivide, decimalSubtract } from '@/utils/decimal';
+import {
+  decimalCompare,
+  decimalDivide,
+  decimalSubtract,
+  decimalSum,
+} from '@/utils/decimal';
 import {
   documentBehavior,
   policyResourceForDocType,
@@ -33,10 +38,16 @@ interface Props {
   docType: string;
   sourceLocked?: boolean;
   partnerId?: string;
+  /** Available base quantity keyed by `${product_id}|${sku_id}`. */
+  stockMap?: Record<string, string>;
+  /** Whether stock sufficiency applies to this document type. */
+  stockApplicable?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   sourceLocked: false,
+  stockMap: () => ({}),
+  stockApplicable: false,
 });
 
 const emit = defineEmits<{
@@ -62,6 +73,55 @@ const amountResource = computed(() => policyResourceForDocType(props.docType));
 const warehouseOptions = computed(() =>
   props.warehouses.filter((warehouse) => warehouse.enabled),
 );
+
+interface LineStockStatus {
+  available: string;
+  needed: string;
+  enough: boolean;
+  shortage: string;
+}
+
+/**
+ * Compares each line's cumulative base quantity against the warehouse stock
+ * keyed by product + SKU. Cumulative because two lines of the same product
+ * compete for the same balance.
+ */
+const stockStatus = computed(() => {
+  const out = new Map<string, LineStockStatus>();
+  if (!props.stockApplicable) {
+    return out;
+  }
+  const consumed = new Map<string, string>();
+  for (const line of props.lines) {
+    if (!line.product_id) {
+      continue;
+    }
+    const key = stockKey(line);
+    const needed = decimalSum([consumed.get(key) ?? '0', lineBaseQuantity(line)], 6);
+    consumed.set(key, needed);
+    const available = props.stockMap[key] ?? '0';
+    const enough = decimalCompare(needed, available) <= 0;
+    out.set(line.key, {
+      available,
+      needed,
+      enough,
+      shortage: enough ? '0' : decimalSubtract(needed, available, 6),
+    });
+  }
+  return out;
+});
+
+function stockKey(line: DocumentLineModel): string {
+  return `${line.product_id}|${line.sku_id || '0'}`;
+}
+
+function lineStock(line: DocumentLineModel): LineStockStatus & { show: boolean } {
+  const status = stockStatus.value.get(line.key);
+  if (!status) {
+    return { show: false, available: '0', needed: '0', enough: true, shortage: '0' };
+  }
+  return { show: true, ...status };
+}
 
 function updateLine(index: number, patch: Partial<DocumentLineModel>): void {
   emit(
@@ -259,6 +319,7 @@ function onQuantityEnter(event: Event, index: number): void {
             <th class="col-unit">单位</th>
             <th v-if="priced" class="col-price">单价</th>
             <th v-if="priced" class="col-amount">金额</th>
+            <th v-if="stockApplicable" class="col-stock">可用库存（基本单位）</th>
             <th v-if="nextWarehouse" class="col-warehouse">调入仓库</th>
             <th class="col-batch">批次</th>
             <th class="col-remark">备注</th>
@@ -356,6 +417,27 @@ function onQuantityEnter(event: Event, index: number): void {
                 :resource="amountResource"
                 field="amount"
               />
+            </td>
+
+            <td v-if="stockApplicable" class="line-cell line-cell--stock">
+              <template v-if="lineStock(line).show">
+                <span
+                  class="stock-badge"
+                  :class="lineStock(line).enough ? 'stock-badge--ok' : 'stock-badge--short'"
+                >
+                  {{ lineStock(line).enough ? '充足' : '不足' }}
+                </span>
+                <span
+                  class="stock-qty"
+                  :class="lineStock(line).enough ? 'stock-qty--ok' : 'stock-qty--short'"
+                >
+                  可用 {{ formatQuantity(lineStock(line).available) }}
+                </span>
+                <span v-if="!lineStock(line).enough" class="stock-short">
+                  缺 {{ formatQuantity(lineStock(line).shortage) }}
+                </span>
+              </template>
+              <span v-else class="line-hint">—</span>
             </td>
 
             <td v-if="nextWarehouse" class="line-cell">
@@ -520,8 +602,55 @@ function onQuantityEnter(event: Event, index: number): void {
   text-align: right;
 }
 
+.col-stock {
+  width: 132px;
+}
+
 .col-warehouse {
   width: 132px;
+}
+
+.line-cell--stock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  font-family: var(--font-money);
+  font-size: 0.66rem;
+  white-space: nowrap;
+}
+
+.stock-badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.stock-badge--ok {
+  background: var(--success-wash);
+  color: var(--success);
+}
+
+.stock-badge--short {
+  background: var(--danger-wash);
+  color: var(--danger);
+}
+
+.stock-qty--ok {
+  color: var(--success);
+}
+
+.stock-qty--short {
+  color: var(--danger);
+  font-weight: 650;
+}
+
+.stock-short {
+  color: var(--danger);
+  font-weight: 650;
 }
 
 .col-batch {

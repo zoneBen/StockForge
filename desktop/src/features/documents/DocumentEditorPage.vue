@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { RouterLink } from 'vue-router';
 import PageHeader from '@/components/PageHeader.vue';
 import DocumentLinesEditor from './DocumentLinesEditor.vue';
@@ -24,6 +24,8 @@ import {
   partnerKindLabel,
 } from './documentModel';
 import { formatDate } from '@/utils/date';
+import { decimalSum } from '@/utils/decimal';
+import { listStock } from '@/api/client';
 import { listCouriers } from '@/api/couriers';
 import type { DocumentTransition } from '@/api/client';
 import type { Courier, Partner, UserOption, Warehouse } from '@/api/types';
@@ -91,6 +93,86 @@ const couriersError = ref('');
 const courierManagerOpen = ref(false);
 
 const isSalesDelivery = computed(() => form.value.doc_type === 'SALES_DELIVERY');
+
+/* Stock sufficiency shown per line for warehouse-outbound documents. */
+const stockApplicable = computed(() => {
+  const effect = behavior.value?.effect;
+  return Boolean(form.value.warehouse_id) && (effect === 'OUT' || effect === 'BOTH');
+});
+const stockMap = ref<Record<string, string>>({});
+let stockRequestSeq = 0;
+
+watch(
+  () => [
+    form.value.warehouse_id,
+    form.value.doc_type,
+    form.value.lines
+      .map((line) => `${line.product_id}|${line.sku_id}`)
+      .join(','),
+  ] as const,
+  () => {
+    void loadStock();
+  },
+  { immediate: true },
+);
+
+/** Maximum products queried per refresh; larger documents show gaps. */
+const STOCK_PRODUCT_LIMIT = 100;
+
+async function loadStock(): Promise<void> {
+  const seq = ++stockRequestSeq;
+  if (!stockApplicable.value) {
+    stockMap.value = {};
+    return;
+  }
+  const productIds = Array.from(
+    new Set(form.value.lines.map((line) => line.product_id).filter(Boolean)),
+  ).slice(0, STOCK_PRODUCT_LIMIT);
+  if (productIds.length === 0) {
+    stockMap.value = {};
+    return;
+  }
+  try {
+    // Page size is capped server-side at 200, so query one product at a time
+    // rather than risk missing SKUs in a busy warehouse.
+    const results = await Promise.all(
+      productIds.map((productId) =>
+        listStock({
+          warehouseId: form.value.warehouse_id,
+          productId,
+          page: 1,
+          pageSize: 200,
+        }),
+      ),
+    );
+    if (seq !== stockRequestSeq) {
+      return;
+    }
+    const next: Record<string, string> = {};
+    for (const result of results) {
+      for (const row of result.items) {
+        const key = `${row.product_id}|${row.sku_id || '0'}`;
+        next[key] = decimalSum([next[key] ?? '0', row.quantity], 6);
+      }
+    }
+    stockMap.value = next;
+  } catch {
+    // Missing inventory.stock.view hides the indicator rather than blocking
+    // the document; approval still validates stock server-side.
+    if (seq === stockRequestSeq) {
+      stockMap.value = {};
+    }
+  }
+}
+
+/** Evidence media stays editable after approval, unlike the document body. */
+const mediaEditable = computed(
+  () =>
+    Boolean(form.value.id) &&
+    form.value.status !== 'VOID' &&
+    (capabilities.can('sales.sales_delivery.edit') ||
+      capabilities.can('sales.sales_delivery.approve')),
+);
 const RELATION_DOC_TYPES = new Set([
   'SALES_ORDER',
   'SALES_DELIVERY',
@@ -867,6 +949,8 @@ function fieldError(field: string): string | undefined {
               :doc-type="form.doc_type"
               :source-locked="sourceLocked"
               :partner-id="form.partner_id || undefined"
+              :stock-applicable="stockApplicable"
+              :stock-map="stockMap"
               @update:lines="setLines"
             />
           </section>
@@ -883,7 +967,7 @@ function fieldError(field: string): string | undefined {
           <DocumentMediaPanel
             v-if="isSalesDelivery && form.id"
             :document-id="form.id"
-            :editable="editable"
+            :editable="mediaEditable"
           />
         </div>
 

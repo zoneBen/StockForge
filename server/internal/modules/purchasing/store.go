@@ -184,6 +184,7 @@ func (s *Store) documentUnapproveBlockers(ctx context.Context, q queryer, tenant
 	downstream, err := queryIDSet(ctx, q, "downstream", `
 		SELECT DISTINCT source_doc_id FROM biz_document
 		WHERE tenant_id = ? AND source_doc_id IN (`+in+`)
+		  AND doc_type <> 'COURIER_FEE'
 		  AND status <> 'VOID' AND deleted_at IS NULL
 		UNION
 		SELECT DISTINCT source_doc_id FROM mfg_work_order

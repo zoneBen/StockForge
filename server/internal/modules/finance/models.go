@@ -30,6 +30,9 @@ const (
 	StatusVoid     = "VOID"
 )
 
+// MaxPaymentAttachments caps voucher files per receipt/payment.
+const MaxPaymentAttachments = 20
+
 // Actions accepted by the payment state machine.
 const (
 	ActionSubmit    = "SUBMIT"
@@ -60,6 +63,9 @@ const (
 	DocRetailSale      = "RETAIL_SALE"
 	DocPurchaseReceipt = "PURCHASE_RECEIPT"
 	DocPurchaseReturn  = "PURCHASE_RETURN"
+	// DocCourierFee is the synthetic payable created when a sales delivery
+	// carries a shipping fee. The courier company is settled as a supplier.
+	DocCourierFee = "COURIER_FEE"
 )
 
 // Policy resources (field masking) and data-scope resources.
@@ -157,11 +163,13 @@ type Payment struct {
 	DocDate         time.Time
 	Status          string
 	Remark          string
-	CreatedBy       int64
-	ApprovedBy      *int64
-	ApprovedAt      *time.Time
-	CreatedAt       time.Time
-	Version         int
+	// SerialNo is the bank/wallet transaction reference shown on receipts.
+	SerialNo   string
+	CreatedBy  int64
+	ApprovedBy *int64
+	ApprovedAt *time.Time
+	CreatedAt  time.Time
+	Version    int
 }
 
 // Allocation is one fin_payment_allocation row joined with its bill.
@@ -183,17 +191,47 @@ type AllocationInput struct {
 	Amount decimal.Decimal
 }
 
+// PaymentCreditInput applies a return bill's credit to a positive bill.
+type PaymentCreditInput struct {
+	ReturnBillID int64
+	TargetBillID int64
+	Amount       decimal.Decimal
+}
+
+// PaymentCredit is one stored return-credit application.
+type PaymentCredit struct {
+	ID           int64
+	ReturnBillID int64
+	ReturnDocNo  string
+	TargetBillID int64
+	TargetDocNo  string
+	Amount       decimal.Decimal
+}
+
+// PaymentAttachment is one voucher image/PDF linked to a payment.
+type PaymentAttachment struct {
+	ID          int64
+	FileID      int64
+	FileName    string
+	ContentType string
+	SizeBytes   int64
+	SortOrder   int
+}
+
 // PaymentInput is the use-case input for create/update.
 type PaymentInput struct {
-	PaymentType     string
-	PartnerID       int64
-	AccountID       int64
-	TargetAccountID int64
-	Amount          decimal.Decimal
-	DocDate         time.Time
-	Remark          string
-	Version         int
-	Allocations     []AllocationInput
+	PaymentType       string
+	PartnerID         int64
+	AccountID         int64
+	TargetAccountID   int64
+	Amount            decimal.Decimal
+	DocDate           time.Time
+	Remark            string
+	SerialNo          string
+	AttachmentFileIDs []int64
+	Version           int
+	Allocations       []AllocationInput
+	Credits           []PaymentCreditInput
 }
 
 // AccountFilter holds validated account-list options.
@@ -248,6 +286,15 @@ type Bill struct {
 	DebtAmount  decimal.Decimal
 	OpenDebt    decimal.Decimal
 	Status      string
+	// Synthetic bills (courier fee) point back at the document that produced
+	// them so the UI can open the source delivery.
+	SourceDocID   int64
+	SourceDocNo   string
+	SourceDocType string
+	// Latest approved receipt/payment touching the bill: bank serial and
+	// voucher attachment count for quick reference.
+	SerialNo     string
+	VoucherCount int
 }
 
 // FinancePartnerRef is a display reference.
@@ -289,6 +336,7 @@ type PaymentSummaryDTO struct {
 	DocDate       string             `json:"doc_date"`
 	Status        string             `json:"status"`
 	Remark        string             `json:"remark"`
+	SerialNo      string             `json:"serial_no,omitempty"`
 	CreatedBy     string             `json:"created_by"`
 	ApprovedBy    *string            `json:"approved_by"`
 	ApprovedAt    *string            `json:"approved_at"`
@@ -296,24 +344,58 @@ type PaymentSummaryDTO struct {
 	Version       int                `json:"version"`
 }
 
+// PaymentAttachmentDTO is one voucher shown on a payment detail.
+type PaymentAttachmentDTO struct {
+	ID          string `json:"id"`
+	FileID      string `json:"file_id"`
+	FileName    string `json:"file_name"`
+	ContentType string `json:"content_type"`
+	SizeBytes   int64  `json:"size_bytes"`
+	SortOrder   int    `json:"sort_order"`
+	URL         string `json:"url,omitempty"`
+	ExpiresAt   string `json:"expires_at,omitempty"`
+}
+
+// CreditDTO is one return-credit application shown on a payment.
+type CreditDTO struct {
+	ID           string `json:"id"`
+	ReturnBillID string `json:"return_bill_id"`
+	ReturnDocNo  string `json:"return_doc_no"`
+	TargetBillID string `json:"target_bill_id"`
+	TargetDocNo  string `json:"target_doc_no"`
+	Amount       string `json:"amount"`
+}
+
 // PaymentDTO is the detail/action payload.
 type PaymentDTO struct {
 	PaymentSummaryDTO
-	Allocations []AllocationDTO `json:"allocations,omitempty"`
+	Allocations []AllocationDTO        `json:"allocations,omitempty"`
+	Credits     []CreditDTO            `json:"credits,omitempty"`
+	Attachments []PaymentAttachmentDTO `json:"attachments,omitempty"`
 }
 
 // BillDTO is one AR/AP bill row.
 type BillDTO struct {
-	ID          string             `json:"id"`
-	DocNo       string             `json:"doc_no"`
-	DocType     string             `json:"doc_type"`
-	DocDate     string             `json:"doc_date"`
-	Partner     *FinancePartnerRef `json:"partner"`
-	TotalAmount string             `json:"total_amount"`
-	PaidAmount  string             `json:"paid_amount"`
-	OpenDebt    string             `json:"open_debt"`
-	DueDate     string             `json:"due_date"`
-	Status      string             `json:"status"`
+	ID           string             `json:"id"`
+	DocNo        string             `json:"doc_no"`
+	DocType      string             `json:"doc_type"`
+	DocDate      string             `json:"doc_date"`
+	Partner      *FinancePartnerRef `json:"partner"`
+	TotalAmount  string             `json:"total_amount"`
+	PaidAmount   string             `json:"paid_amount"`
+	OpenDebt     string             `json:"open_debt"`
+	DueDate      string             `json:"due_date"`
+	Status       string             `json:"status"`
+	SourceDoc    *BillSourceRef     `json:"source_doc,omitempty"`
+	SerialNo     string             `json:"serial_no,omitempty"`
+	VoucherCount int                `json:"voucher_count"`
+}
+
+// BillSourceRef points a synthetic bill at its originating document.
+type BillSourceRef struct {
+	ID      string `json:"id"`
+	DocNo   string `json:"doc_no"`
+	DocType string `json:"doc_type"`
 }
 
 // ARAPTotalsDTO is the aggregate over the whole filtered bill set.
@@ -413,7 +495,7 @@ func FamilyForDocType(docType string) string {
 	switch docType {
 	case DocSalesDelivery, DocSalesReturn, DocRetailSale:
 		return FamilyAR
-	case DocPurchaseReceipt, DocPurchaseReturn:
+	case DocPurchaseReceipt, DocPurchaseReturn, DocCourierFee:
 		return FamilyAP
 	default:
 		return ""
@@ -432,13 +514,23 @@ func FamilyForPaymentType(paymentType string) string {
 	}
 }
 
+// IsReturnDocType reports whether a document is a credit/return bill.
+func IsReturnDocType(docType string) bool {
+	switch docType {
+	case DocSalesReturn, DocPurchaseReturn:
+		return true
+	default:
+		return false
+	}
+}
+
 // DocTypesForFamily returns the bill document types of a family.
 func DocTypesForFamily(family string) []string {
 	switch family {
 	case FamilyAR:
 		return []string{DocSalesDelivery, DocSalesReturn, DocRetailSale}
 	case FamilyAP:
-		return []string{DocPurchaseReceipt, DocPurchaseReturn}
+		return []string{DocPurchaseReceipt, DocPurchaseReturn, DocCourierFee}
 	default:
 		return nil
 	}

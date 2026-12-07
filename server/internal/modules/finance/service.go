@@ -21,7 +21,14 @@ type Service struct {
 	catalog PartnerCatalog
 	now     clock.Clock
 	audit   *audit.Writer
+	signer  FileURLSigner
 }
+
+// FileURLSigner builds a signed, server-relative content URL for a file.
+type FileURLSigner func(tenantID, fileID int64) (url string, expiresAt string)
+
+// SetFileURLSigner wires signed URLs for receipt/payment voucher attachments.
+func (s *Service) SetFileURLSigner(signer FileURLSigner) { s.signer = signer }
 
 // NewService builds the finance service.
 func NewService(store *Store, catalog PartnerCatalog, now clock.Clock) *Service {

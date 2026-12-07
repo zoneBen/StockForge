@@ -69,16 +69,25 @@ type allocationBody struct {
 	Amount string `json:"amount" required:"true" doc:"Decimal string > 0"`
 }
 
+type creditBody struct {
+	ReturnBillID string `json:"return_bill_id" required:"true" doc:"Return bill supplying the credit"`
+	TargetBillID string `json:"target_bill_id" required:"true" doc:"Bill the credit settles"`
+	Amount       string `json:"amount" required:"true" doc:"Decimal string > 0"`
+}
+
 type paymentBody struct {
-	PaymentType     string           `json:"payment_type,omitempty" doc:"RECEIPT / PAYMENT / TRANSFER_FUND"`
-	PartnerID       string           `json:"partner_id,omitempty"`
-	AccountID       string           `json:"account_id" required:"true"`
-	TargetAccountID string           `json:"target_account_id,omitempty" doc:"TRANSFER_FUND only"`
-	Amount          string           `json:"amount" required:"true" doc:"Decimal string > 0"`
-	DocDate         string           `json:"doc_date" required:"true" doc:"YYYY-MM-DD"`
-	Remark          string           `json:"remark,omitempty"`
-	Version         int              `json:"version,omitempty" doc:"Required on update"`
-	Allocations     []allocationBody `json:"allocations,omitempty"`
+	PaymentType       string           `json:"payment_type,omitempty" doc:"RECEIPT / PAYMENT / TRANSFER_FUND"`
+	PartnerID         string           `json:"partner_id,omitempty"`
+	AccountID         string           `json:"account_id" required:"true"`
+	TargetAccountID   string           `json:"target_account_id,omitempty" doc:"TRANSFER_FUND only"`
+	Amount            string           `json:"amount" required:"true" doc:"Decimal string > 0"`
+	DocDate           string           `json:"doc_date" required:"true" doc:"YYYY-MM-DD"`
+	Remark            string           `json:"remark,omitempty"`
+	SerialNo          string           `json:"serial_no,omitempty" doc:"Bank/wallet transaction reference"`
+	AttachmentFileIDs []string         `json:"attachment_file_ids,omitempty" doc:"Voucher image/PDF file ids"`
+	Version           int              `json:"version,omitempty" doc:"Required on update"`
+	Allocations       []allocationBody `json:"allocations,omitempty"`
+	Credits           []creditBody     `json:"credits,omitempty" doc:"Return credits applied alongside cash"`
 }
 
 type createPaymentRequest struct{ Body paymentBody }
@@ -703,6 +712,7 @@ func paymentInput(body paymentBody) (PaymentInput, error) {
 	in := PaymentInput{
 		PaymentType: strings.TrimSpace(body.PaymentType),
 		Remark:      strings.TrimSpace(body.Remark),
+		SerialNo:    strings.TrimSpace(body.SerialNo),
 		Version:     body.Version,
 	}
 	var err error
@@ -735,6 +745,38 @@ func paymentInput(body paymentBody) (PaymentInput, error) {
 				return in, apperr.Validation("allocations[" + strconv.Itoa(i) + "].amount is invalid")
 			}
 			in.Allocations = append(in.Allocations, AllocationInput{BillID: billID, Amount: amount})
+		}
+	}
+	if len(body.Credits) > 0 {
+		in.Credits = make([]PaymentCreditInput, 0, len(body.Credits))
+		for i, raw := range body.Credits {
+			returnBillID, err := parseID(raw.ReturnBillID)
+			if err != nil {
+				return in, apperr.Validation("credits[" + strconv.Itoa(i) + "].return_bill_id is invalid")
+			}
+			targetBillID, err := parseID(raw.TargetBillID)
+			if err != nil {
+				return in, apperr.Validation("credits[" + strconv.Itoa(i) + "].target_bill_id is invalid")
+			}
+			amount, err := dec.Parse(raw.Amount)
+			if err != nil {
+				return in, apperr.Validation("credits[" + strconv.Itoa(i) + "].amount is invalid")
+			}
+			in.Credits = append(in.Credits, PaymentCreditInput{
+				ReturnBillID: returnBillID,
+				TargetBillID: targetBillID,
+				Amount:       amount,
+			})
+		}
+	}
+	if len(body.AttachmentFileIDs) > 0 {
+		in.AttachmentFileIDs = make([]int64, 0, len(body.AttachmentFileIDs))
+		for i, raw := range body.AttachmentFileIDs {
+			fileID, err := parseID(raw)
+			if err != nil {
+				return in, apperr.Validation("attachment_file_ids[" + strconv.Itoa(i) + "] is invalid")
+			}
+			in.AttachmentFileIDs = append(in.AttachmentFileIDs, fileID)
 		}
 	}
 	return in, nil

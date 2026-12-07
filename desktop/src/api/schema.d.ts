@@ -2968,8 +2968,17 @@ export interface components {
             open_debt: string;
             paid_amount: string;
             partner: components["schemas"]["FinancePartnerRef"];
+            serial_no?: string;
+            source_doc?: components["schemas"]["BillSourceRef"];
             status: string;
             total_amount: string;
+            /** Format: int64 */
+            voucher_count: number;
+        };
+        BillSourceRef: {
+            doc_no: string;
+            doc_type: string;
+            id: string;
         };
         BindingDTO: {
             doc_type: string;
@@ -3302,6 +3311,22 @@ export interface components {
             decimals: number;
             /** @description Unit name, e.g. 个 / 箱 */
             name: string;
+        };
+        CreditBody: {
+            /** @description Decimal string > 0 */
+            amount: string;
+            /** @description Return bill supplying the credit */
+            return_bill_id: string;
+            /** @description Bill the credit settles */
+            target_bill_id: string;
+        };
+        CreditDTO: {
+            amount: string;
+            id: string;
+            return_bill_id: string;
+            return_doc_no: string;
+            target_bill_id: string;
+            target_doc_no: string;
         };
         DashboardCashAccountDTO: {
             account_type: string;
@@ -4672,17 +4697,35 @@ export interface components {
             phone?: string;
             tax_no?: string;
         };
+        PaymentAttachmentDTO: {
+            content_type: string;
+            expires_at?: string;
+            file_id: string;
+            file_name: string;
+            id: string;
+            /** Format: int64 */
+            size_bytes: number;
+            /** Format: int64 */
+            sort_order: number;
+            url?: string;
+        };
         PaymentBody: {
             account_id: string;
             allocations?: components["schemas"]["AllocationBody"][] | null;
             /** @description Decimal string > 0 */
             amount: string;
+            /** @description Voucher image/PDF file ids */
+            attachment_file_ids?: string[] | null;
+            /** @description Return credits applied alongside cash */
+            credits?: components["schemas"]["CreditBody"][] | null;
             /** @description YYYY-MM-DD */
             doc_date: string;
             partner_id?: string;
             /** @description RECEIPT / PAYMENT / TRANSFER_FUND */
             payment_type?: string;
             remark?: string;
+            /** @description Bank/wallet transaction reference */
+            serial_no?: string;
             /** @description TRANSFER_FUND only */
             target_account_id?: string;
             /**
@@ -4697,14 +4740,17 @@ export interface components {
             amount: string;
             approved_at: string | null;
             approved_by: string | null;
+            attachments?: components["schemas"]["PaymentAttachmentDTO"][] | null;
             created_at: string;
             created_by: string;
+            credits?: components["schemas"]["CreditDTO"][] | null;
             doc_date: string;
             doc_no: string;
             id: string;
             partner: components["schemas"]["FinancePartnerRef"];
             payment_type: string;
             remark: string;
+            serial_no?: string;
             source_doc_id?: string;
             source_doc_type?: string;
             status: string;
@@ -4735,6 +4781,7 @@ export interface components {
             partner: components["schemas"]["FinancePartnerRef"];
             payment_type: string;
             remark: string;
+            serial_no?: string;
             source_doc_id?: string;
             source_doc_type?: string;
             status: string;

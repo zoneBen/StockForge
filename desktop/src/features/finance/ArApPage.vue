@@ -61,6 +61,7 @@ const agingError = ref<string | null>(null);
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)));
 const agingPartners = computed(() => aging.value?.partners ?? []);
 const agingTotals = computed(() => aging.value?.totals ?? null);
+const openDebtNegative = computed(() => Number(totals.value.open_debt) < 0);
 
 onMounted(async () => {
   await loadPartners();
@@ -175,6 +176,17 @@ function documentRoute(bill: ArApBill): {
   name: string;
   params: Record<string, string>;
 } {
+  // Synthetic bills (courier fees) have no editor of their own; open the
+  // source delivery instead.
+  if (bill.source_doc?.id && bill.source_doc.doc_type) {
+    return {
+      name: 'document-edit',
+      params: {
+        docType: bill.source_doc.doc_type,
+        documentId: bill.source_doc.id,
+      },
+    };
+  }
   return {
     name: 'document-edit',
     params: { docType: bill.doc_type, documentId: bill.id },
@@ -275,6 +287,12 @@ function documentRoute(bill: ArApBill): {
         </article>
       </div>
 
+      <p v-if="openDebtNegative" class="arap-negative-hint">
+        {{ family === 'AR'
+          ? '负数表示客户预收/应退（退货或多收形成），不是客户欠款。'
+          : '负数表示供应商预收/应退（退货或多付形成），不是应付欠款。' }}
+      </p>
+
       <div v-if="billsError" class="notice-banner notice-banner--error">
         <div>
           <strong>应收应付加载失败</strong>
@@ -302,13 +320,15 @@ function documentRoute(bill: ArApBill): {
                 <th class="align-right">单据金额</th>
                 <th class="align-right">已收 / 已付</th>
                 <th class="align-right">未结</th>
+                <th>流水号</th>
+                <th>凭据</th>
                 <th>到期日</th>
                 <th>状态</th>
               </tr>
             </thead>
             <tbody>
               <tr v-if="loading">
-                <td colspan="8" class="table-empty">
+                <td colspan="10" class="table-empty">
                   <span class="table-loading"><span class="spinner" />正在读取应收应付…</span>
                 </td>
               </tr>
@@ -318,7 +338,12 @@ function documentRoute(bill: ArApBill): {
                     <RouterLink :to="documentRoute(bill)" class="doc-link">
                       {{ bill.doc_no }}
                     </RouterLink>
-                    <span class="sub-line">{{ documentTypeLabel(bill.doc_type) }}</span>
+                    <span class="sub-line">
+                      {{ documentTypeLabel(bill.doc_type) }}
+                      <template v-if="bill.source_doc">
+                        · 来源 {{ bill.source_doc.doc_no }}
+                      </template>
+                    </span>
                   </td>
                   <td class="mono-cell">{{ formatDate(bill.doc_date) }}</td>
                   <td>{{ bill.partner?.name || '—' }}</td>
@@ -344,6 +369,10 @@ function documentRoute(bill: ArApBill): {
                       strong
                     />
                   </td>
+                  <td class="mono-cell">{{ bill.serial_no || '—' }}</td>
+                  <td class="mono-cell">
+                    {{ bill.voucher_count ? `${bill.voucher_count} 个` : '—' }}
+                  </td>
                   <td class="mono-cell">{{ formatDate(bill.due_date) }}</td>
                   <td>
                     <span class="status-pill" :class="documentStatusTone(bill.status)">
@@ -353,7 +382,7 @@ function documentRoute(bill: ArApBill): {
                 </tr>
               </template>
               <tr v-if="!loading && bills.length === 0">
-                <td colspan="8" class="table-empty">
+                <td colspan="10" class="table-empty">
                   <div class="empty-copy">
                     <span class="empty-copy__mark">∅</span>
                     <strong>没有{{ family === 'AR' ? '应收' : '应付' }}单据</strong>
@@ -566,6 +595,17 @@ function documentRoute(bill: ArApBill): {
 .aging-total-row td {
   border-top: 1px solid var(--line-strong);
   background: var(--surface-muted);
+}
+
+.arap-negative-hint {
+  margin: -4px 0 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+  color: var(--ink-muted);
+  font-size: 0.74rem;
+  line-height: 1.6;
 }
 
 @media (max-width: 720px) {

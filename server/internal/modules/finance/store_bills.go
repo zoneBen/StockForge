@@ -53,12 +53,34 @@ func (s *Store) ListBills(ctx context.Context, tenantID int64, partnerIDs []stri
 		return nil, 0, BillTotals{}, fmt.Errorf("count ar/ap bills: %w", err)
 	}
 
+	// Returns are credits: present their total as negative so the summary is
+	// internally consistent (total - paid = open debt) and the row is readable
+	// as a credit rather than another payable.
+	signedTotal := "d.total_amount"
+	var signedTotalArgs []any
+	returnTypes := make([]string, 0, 1)
+	for _, docType := range DocTypesForFamily(f.Family) {
+		if IsReturnDocType(docType) {
+			returnTypes = append(returnTypes, docType)
+		}
+	}
+	if len(returnTypes) > 0 {
+		placeholders := make([]string, len(returnTypes))
+		for i, docType := range returnTypes {
+			placeholders[i] = "?"
+			signedTotalArgs = append(signedTotalArgs, docType)
+		}
+		signedTotal = "CASE WHEN d.doc_type IN (" + strings.Join(placeholders, ",") +
+			") THEN -d.total_amount ELSE d.total_amount END"
+	}
+	sumArgs := append(append([]any{}, signedTotalArgs...), args...)
+
 	var totals BillTotals
 	var totalRaw, paidRaw, debtRaw string
 	if err := s.db.QueryRowContext(ctx, `
-		SELECT COALESCE(SUM(d.total_amount), 0), COALESCE(SUM(d.paid_amount), 0),
+		SELECT COALESCE(SUM(`+signedTotal+`), 0), COALESCE(SUM(d.paid_amount), 0),
 		       COALESCE(SUM(d.debt_amount), 0)
-		FROM biz_document d`+whereSQL, args...).Scan(&totalRaw, &paidRaw, &debtRaw); err != nil {
+		FROM biz_document d`+whereSQL, sumArgs...).Scan(&totalRaw, &paidRaw, &debtRaw); err != nil {
 		return nil, 0, BillTotals{}, fmt.Errorf("sum ar/ap bills: %w", err)
 	}
 	var err error
@@ -76,9 +98,23 @@ func (s *Store) ListBills(ctx context.Context, tenantID int64, partnerIDs []stri
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT d.id, d.doc_no, d.doc_type, d.doc_date, d.partner_id,
 		       COALESCE(mp.name, ''), mp.payment_days,
-		       d.total_amount, d.paid_amount, d.debt_amount, d.status
+		       d.total_amount, d.paid_amount, d.debt_amount, d.status,
+		       d.source_doc_id, COALESCE(sd.doc_no, ''), COALESCE(sd.doc_type, ''),
+		       COALESCE(lp.serial_no, ''),
+		       COALESCE((
+		         SELECT COUNT(*) FROM fin_payment_attachment fa
+		         WHERE fa.tenant_id = d.tenant_id AND fa.payment_id = lp.id
+		       ), 0)
 		FROM biz_document d
-		LEFT JOIN md_partner mp ON mp.tenant_id = d.tenant_id AND mp.id = d.partner_id`+
+		LEFT JOIN md_partner mp ON mp.tenant_id = d.tenant_id AND mp.id = d.partner_id
+		LEFT JOIN biz_document sd ON sd.tenant_id = d.tenant_id AND sd.id = d.source_doc_id
+		LEFT JOIN fin_payment lp ON lp.tenant_id = d.tenant_id AND lp.id = (
+		  SELECT p.id FROM fin_payment p
+		  JOIN fin_payment_allocation a ON a.tenant_id = p.tenant_id AND a.payment_id = p.id
+		  WHERE a.tenant_id = d.tenant_id AND a.bill_id = d.id
+		    AND p.status = 'APPROVED' AND p.deleted_at IS NULL
+		  ORDER BY p.doc_date DESC, p.id DESC LIMIT 1
+		)`+
 		whereSQL+`
 		ORDER BY d.doc_date DESC, d.id DESC
 		LIMIT ? OFFSET ?`, queryArgs...)
@@ -89,18 +125,31 @@ func (s *Store) ListBills(ctx context.Context, tenantID int64, partnerIDs []stri
 	out := make([]Bill, 0, page.PageSize)
 	for rows.Next() {
 		var (
-			b           Bill
-			partnerID   sql.NullInt64
-			partnerName sql.NullString
-			paymentDays sql.NullInt64
-			totalAmt    string
-			paidAmt     string
-			debtAmt     string
+			b             Bill
+			partnerID     sql.NullInt64
+			partnerName   sql.NullString
+			paymentDays   sql.NullInt64
+			totalAmt      string
+			paidAmt       string
+			debtAmt       string
+			sourceID      sql.NullInt64
+			sourceDocNo   sql.NullString
+			sourceDocType sql.NullString
+			serialNo      sql.NullString
+			voucherCount  int
 		)
 		if err := rows.Scan(&b.ID, &b.DocNo, &b.DocType, &b.DocDate, &partnerID,
-			&partnerName, &paymentDays, &totalAmt, &paidAmt, &debtAmt, &b.Status); err != nil {
+			&partnerName, &paymentDays, &totalAmt, &paidAmt, &debtAmt, &b.Status,
+			&sourceID, &sourceDocNo, &sourceDocType, &serialNo, &voucherCount); err != nil {
 			return nil, 0, BillTotals{}, fmt.Errorf("scan ar/ap bill: %w", err)
 		}
+		b.SerialNo = serialNo.String
+		b.VoucherCount = voucherCount
+		if sourceID.Valid {
+			b.SourceDocID = sourceID.Int64
+		}
+		b.SourceDocNo = sourceDocNo.String
+		b.SourceDocType = sourceDocType.String
 		if partnerID.Valid {
 			b.PartnerID = partnerID.Int64
 		}
@@ -116,6 +165,9 @@ func (s *Store) ListBills(ctx context.Context, tenantID int64, partnerIDs []stri
 		}
 		if b.DebtAmount, err = dec.FromDB(debtAmt); err != nil {
 			return nil, 0, BillTotals{}, err
+		}
+		if IsReturnDocType(b.DocType) {
+			b.TotalAmount = b.TotalAmount.Neg()
 		}
 		b.OpenDebt = b.DebtAmount
 		out = append(out, b)

@@ -3,6 +3,7 @@ package finance
 import (
 	"context"
 	"database/sql"
+	"strconv"
 	"strings"
 
 	"github.com/shopspring/decimal"
@@ -54,8 +55,34 @@ func (s *Service) GetPayment(ctx context.Context, tenantID int64, caps *authx.Ca
 	if err != nil {
 		return nil, internal(err)
 	}
-	dto := toPaymentDTO(*p, allocs)
+	credits, err := s.store.LoadCredits(ctx, s.store.db, tenantID, id)
+	if err != nil {
+		return nil, internal(err)
+	}
+	dto, err := s.paymentDTO(ctx, s.store.db, tenantID, p, allocs, credits)
+	if err != nil {
+		return nil, err
+	}
 	return &dto, nil
+}
+
+// paymentDTO assembles the detail payload and signs voucher URLs.
+func (s *Service) paymentDTO(ctx context.Context, q queryer, tenantID int64, p *Payment, allocs []Allocation, credits []PaymentCredit) (PaymentDTO, error) {
+	attachments, err := s.store.LoadAttachments(ctx, q, tenantID, p.ID)
+	if err != nil {
+		return PaymentDTO{}, internal(err)
+	}
+	dto := toPaymentDTO(*p, allocs, credits, attachments)
+	if s.signer != nil {
+		for i := range dto.Attachments {
+			fileID, err := strconv.ParseInt(dto.Attachments[i].FileID, 10, 64)
+			if err != nil {
+				continue
+			}
+			dto.Attachments[i].URL, dto.Attachments[i].ExpiresAt = s.signer(tenantID, fileID)
+		}
+	}
+	return dto, nil
 }
 
 // CreatePayment inserts a DRAFT receipt, payment or fund transfer.
@@ -68,6 +95,12 @@ func (s *Service) CreatePayment(ctx context.Context, tenantID int64, caps *authx
 		return nil, err
 	}
 	if err := s.validateAllocations(ctx, s.store.db, tenantID, in); err != nil {
+		return nil, err
+	}
+	if err := s.validateCredits(ctx, s.store.db, tenantID, in); err != nil {
+		return nil, err
+	}
+	if err := s.validateAttachments(ctx, s.store.db, tenantID, in.AttachmentFileIDs); err != nil {
 		return nil, err
 	}
 	actor.TenantID = tenantID
@@ -95,6 +128,7 @@ func (s *Service) CreatePayment(ctx context.Context, tenantID int64, caps *authx
 		DocDate:         in.DocDate,
 		Status:          StatusDraft,
 		Remark:          in.Remark,
+		SerialNo:        in.SerialNo,
 		CreatedBy:       actor.UserID,
 		Version:         0,
 	}
@@ -104,13 +138,26 @@ func (s *Service) CreatePayment(ctx context.Context, tenantID int64, caps *authx
 	if err := s.store.InsertAllocations(ctx, tx, tenantID, p.ID, in.Allocations); err != nil {
 		return nil, internal(err)
 	}
+	if err := s.store.InsertCredits(ctx, tx, tenantID, p.ID, in.Credits); err != nil {
+		return nil, internal(err)
+	}
+	if err := s.store.InsertAttachments(ctx, tx, tenantID, p.ID, in.AttachmentFileIDs); err != nil {
+		return nil, internal(err)
+	}
 	partnerName, accountName, targetName := s.lookupNames(ctx, tenantID, caps, p)
 	p.PartnerName, p.AccountName, p.TargetName = partnerName, accountName, targetName
 	allocs, err := s.store.LoadAllocations(ctx, tx, tenantID, p.ID)
 	if err != nil {
 		return nil, internal(err)
 	}
-	dto := toPaymentDTO(*p, allocs)
+	credits, err := s.store.LoadCredits(ctx, tx, tenantID, p.ID)
+	if err != nil {
+		return nil, internal(err)
+	}
+	dto, err := s.paymentDTO(ctx, tx, tenantID, p, allocs, credits)
+	if err != nil {
+		return nil, err
+	}
 	if err := s.audit.Write(ctx, tx, actor, audit.Entry{
 		Action: audit.ActionCreate, EntityType: "fin_payment", EntityID: p.ID, After: dto,
 	}); err != nil {
@@ -160,11 +207,29 @@ func (s *Service) UpdatePayment(ctx context.Context, tenantID int64, caps *authx
 	if err := s.validateAllocations(ctx, tx, tenantID, in); err != nil {
 		return nil, err
 	}
+	if err := s.validateCredits(ctx, tx, tenantID, in); err != nil {
+		return nil, err
+	}
+	if err := s.validateAttachments(ctx, tx, tenantID, in.AttachmentFileIDs); err != nil {
+		return nil, err
+	}
 
 	if err := s.store.DeleteAllocations(ctx, tx, tenantID, id); err != nil {
 		return nil, internal(err)
 	}
 	if err := s.store.InsertAllocations(ctx, tx, tenantID, id, in.Allocations); err != nil {
+		return nil, internal(err)
+	}
+	if err := s.store.DeleteCredits(ctx, tx, tenantID, id); err != nil {
+		return nil, internal(err)
+	}
+	if err := s.store.InsertCredits(ctx, tx, tenantID, id, in.Credits); err != nil {
+		return nil, internal(err)
+	}
+	if err := s.store.DeleteAttachments(ctx, tx, tenantID, id); err != nil {
+		return nil, internal(err)
+	}
+	if err := s.store.InsertAttachments(ctx, tx, tenantID, id, in.AttachmentFileIDs); err != nil {
 		return nil, internal(err)
 	}
 	updated := *existing
@@ -175,6 +240,7 @@ func (s *Service) UpdatePayment(ctx context.Context, tenantID int64, caps *authx
 	updated.DocDate = in.DocDate
 	updated.PartnerID = in.PartnerID
 	updated.Remark = in.Remark
+	updated.SerialNo = in.SerialNo
 	if err := s.store.UpdatePaymentContent(ctx, tx, &updated, existing.Version); err != nil {
 		return nil, mapStoreError(err)
 	}
@@ -184,8 +250,15 @@ func (s *Service) UpdatePayment(ctx context.Context, tenantID int64, caps *authx
 	if err != nil {
 		return nil, internal(err)
 	}
+	credits, err := s.store.LoadCredits(ctx, tx, tenantID, id)
+	if err != nil {
+		return nil, internal(err)
+	}
 	before := toPaymentSummary(*existing)
-	after := toPaymentDTO(updated, allocs)
+	after, err := s.paymentDTO(ctx, tx, tenantID, &updated, allocs, credits)
+	if err != nil {
+		return nil, err
+	}
 	if err := s.audit.Write(ctx, tx, actor, audit.Entry{
 		Action: audit.ActionUpdate, EntityType: "fin_payment", EntityID: id,
 		Before: before, After: after,
@@ -242,26 +315,30 @@ func (s *Service) transition(ctx context.Context, tenantID int64, caps *authx.Ca
 	if err != nil {
 		return nil, internal(err)
 	}
+	credits, err := s.store.LoadCredits(ctx, tx, tenantID, id)
+	if err != nil {
+		return nil, internal(err)
+	}
 	before := toPaymentSummary(*p)
 
 	now := s.now.Now()
 	switch action {
 	case ActionApprove:
-		if err := s.applyApproval(ctx, tx, tenantID, p, allocs); err != nil {
+		if err := s.applyApproval(ctx, tx, tenantID, p, allocs, credits); err != nil {
 			return nil, err
 		}
 		owner := actor.UserID
 		p.ApprovedBy = &owner
 		p.ApprovedAt = &now
 	case ActionUnapprove:
-		if err := s.applyReversal(ctx, tx, tenantID, p, allocs); err != nil {
+		if err := s.applyReversal(ctx, tx, tenantID, p, allocs, credits); err != nil {
 			return nil, err
 		}
 		p.ApprovedBy = nil
 		p.ApprovedAt = nil
 	case ActionVoid:
 		if p.Status == StatusApproved {
-			if err := s.applyReversal(ctx, tx, tenantID, p, allocs); err != nil {
+			if err := s.applyReversal(ctx, tx, tenantID, p, allocs, credits); err != nil {
 				return nil, err
 			}
 		}
@@ -284,7 +361,14 @@ func (s *Service) transition(ctx context.Context, tenantID int64, caps *authx.Ca
 	if err != nil {
 		return nil, internal(err)
 	}
-	after := toPaymentDTO(*persisted, allocs)
+	credits, err = s.store.LoadCredits(ctx, tx, tenantID, id)
+	if err != nil {
+		return nil, internal(err)
+	}
+	after, err := s.paymentDTO(ctx, tx, tenantID, persisted, allocs, credits)
+	if err != nil {
+		return nil, err
+	}
 	if err := s.audit.Write(ctx, tx, actor, audit.Entry{
 		Action: auditAction(action), EntityType: "fin_payment", EntityID: id,
 		Before: before, After: after,
@@ -299,7 +383,7 @@ func (s *Service) transition(ctx context.Context, tenantID int64, caps *authx.Ca
 
 // applyApproval validates balances and locked bills, then writes balances and
 // allocation effects. Account rows are locked in ascending id order.
-func (s *Service) applyApproval(ctx context.Context, tx *sql.Tx, tenantID int64, p *Payment, allocs []Allocation) error {
+func (s *Service) applyApproval(ctx context.Context, tx *sql.Tx, tenantID int64, p *Payment, allocs []Allocation, credits []PaymentCredit) error {
 	accounts, err := s.lockPaymentAccounts(ctx, tx, tenantID, p)
 	if err != nil {
 		return err
@@ -323,7 +407,7 @@ func (s *Service) applyApproval(ctx context.Context, tx *sql.Tx, tenantID int64,
 			"balance "+dec.FormatAmount(src.Balance)+", amount "+dec.FormatAmount(p.Amount))
 	}
 
-	newBills, err := s.lockAndValidateBills(ctx, tx, tenantID, p, allocs, 1)
+	newBills, err := s.lockAndValidateBillEffects(ctx, tx, tenantID, p, allocs, credits, 1)
 	if err != nil {
 		return err
 	}
@@ -345,18 +429,18 @@ func (s *Service) applyApproval(ctx context.Context, tx *sql.Tx, tenantID int64,
 			return mapStoreError(err)
 		}
 	}
-	return s.writeBills(ctx, tx, tenantID, allocs, newBills)
+	return s.writeBills(ctx, tx, tenantID, newBills)
 }
 
 // applyReversal undoes account and bill effects. Reversals are allowed to
 // drive an account negative so an approved document can always be undone.
-func (s *Service) applyReversal(ctx context.Context, tx *sql.Tx, tenantID int64, p *Payment, allocs []Allocation) error {
+func (s *Service) applyReversal(ctx context.Context, tx *sql.Tx, tenantID int64, p *Payment, allocs []Allocation, credits []PaymentCredit) error {
 	accounts, err := s.lockPaymentAccounts(ctx, tx, tenantID, p)
 	if err != nil {
 		return err
 	}
 	src := accounts[p.AccountID]
-	newBills, err := s.lockAndValidateBills(ctx, tx, tenantID, p, allocs, -1)
+	newBills, err := s.lockAndValidateBillEffects(ctx, tx, tenantID, p, allocs, credits, -1)
 	if err != nil {
 		return err
 	}
@@ -379,25 +463,33 @@ func (s *Service) applyReversal(ctx context.Context, tx *sql.Tx, tenantID int64,
 			return mapStoreError(err)
 		}
 	}
-	return s.writeBills(ctx, tx, tenantID, allocs, newBills)
+	return s.writeBills(ctx, tx, tenantID, newBills)
 }
 
-// lockAndValidateBills locks bill rows and returns their post-allocation
-// paid/debt pairs. sign +1 approves, -1 reverses.
-func (s *Service) lockAndValidateBills(ctx context.Context, tx *sql.Tx, tenantID int64, p *Payment, allocs []Allocation, sign int) (map[int64]OpenBill, error) {
-	if p.PaymentType == TypeTransfer || len(allocs) == 0 {
+// lockAndValidateBillEffects locks cash allocations and return-credit targets,
+// then returns the post-effect paid/debt pairs. sign +1 approves, -1 reverses.
+func (s *Service) lockAndValidateBillEffects(ctx context.Context, tx *sql.Tx, tenantID int64, p *Payment, allocs []Allocation, credits []PaymentCredit, sign int) (map[int64]OpenBill, error) {
+	if p.PaymentType == TypeTransfer || (len(allocs) == 0 && len(credits) == 0) {
 		return nil, nil
 	}
-	ids := make([]int64, 0, len(allocs))
+	ids := make([]int64, 0, len(allocs)+len(credits)*2)
 	for _, a := range allocs {
 		ids = append(ids, a.BillID)
+	}
+	for _, c := range credits {
+		ids = append(ids, c.ReturnBillID, c.TargetBillID)
 	}
 	bills, err := s.store.LoadBills(ctx, tx, tenantID, ids, true)
 	if err != nil {
 		return nil, internal(err)
 	}
 	family := FamilyForPaymentType(p.PaymentType)
-	out := make(map[int64]OpenBill, len(allocs))
+	signValue := decimal.NewFromInt(int64(sign))
+	out := make(map[int64]OpenBill, len(bills))
+	for id, bill := range bills {
+		out[id] = bill
+	}
+
 	for _, a := range allocs {
 		bill, ok := bills[a.BillID]
 		if !ok {
@@ -411,25 +503,79 @@ func (s *Service) lockAndValidateBills(ctx context.Context, tx *sql.Tx, tenantID
 				return nil, err
 			}
 		}
-		newPaid := bill.PaidAmount.Add(a.Amount.Mul(decimal.NewFromInt(int64(sign))))
-		newDebt := bill.DebtAmount.Sub(a.Amount.Mul(decimal.NewFromInt(int64(sign))))
-		if newPaid.IsNegative() {
+		current := out[a.BillID]
+		current.PaidAmount = current.PaidAmount.Add(a.Amount.Mul(signValue))
+		current.DebtAmount = current.DebtAmount.Sub(a.Amount.Mul(signValue))
+		if current.PaidAmount.IsNegative() {
 			return nil, apperr.Conflict("bill allocation state is inconsistent")
 		}
-		bill.PaidAmount = newPaid
-		bill.DebtAmount = newDebt
-		out[a.BillID] = bill
+		out[a.BillID] = current
+	}
+
+	creditByReturn := make(map[int64]decimal.Decimal, len(credits))
+	creditByTarget := make(map[int64]decimal.Decimal, len(credits))
+	for _, c := range credits {
+		ret, ok := bills[c.ReturnBillID]
+		if !ok {
+			return nil, apperr.Validation("退货抵扣的退货单不存在")
+		}
+		target, ok := bills[c.TargetBillID]
+		if !ok {
+			return nil, apperr.Validation("退货抵扣的目标账单不存在")
+		}
+		if sign > 0 {
+			if err := ValidateBillMatch(ret, p.PartnerID, family); err != nil {
+				return nil, err
+			}
+			if err := ValidateBillMatch(target, p.PartnerID, family); err != nil {
+				return nil, err
+			}
+			if !ret.DebtAmount.IsNegative() {
+				return nil, apperr.Validation("退货单 " + ret.DocNo + " 没有可抵扣金额")
+			}
+			creditByReturn[ret.ID] = creditByReturn[ret.ID].Add(c.Amount)
+			if creditByReturn[ret.ID].GreaterThan(ret.DebtAmount.Neg()) {
+				return nil, apperr.Validation("退货抵扣超过退货单 " + ret.DocNo + " 的可抵扣金额")
+			}
+			if !target.OpenDebt.IsPositive() {
+				return nil, apperr.Validation("目标账单 " + target.DocNo + " 没有可核销金额")
+			}
+			creditByTarget[target.ID] = creditByTarget[target.ID].Add(c.Amount)
+		}
+
+		creditDelta := c.Amount.Mul(signValue)
+		targetCurrent := out[c.TargetBillID]
+		targetCurrent.PaidAmount = targetCurrent.PaidAmount.Add(creditDelta)
+		targetCurrent.DebtAmount = targetCurrent.DebtAmount.Sub(creditDelta)
+		if targetCurrent.PaidAmount.IsNegative() {
+			return nil, apperr.Conflict("bill credit state is inconsistent")
+		}
+		out[c.TargetBillID] = targetCurrent
+
+		returnCurrent := out[c.ReturnBillID]
+		returnCurrent.DebtAmount = returnCurrent.DebtAmount.Add(creditDelta)
+		out[c.ReturnBillID] = returnCurrent
+	}
+
+	if sign > 0 {
+		for targetID, credit := range creditByTarget {
+			cash := decimal.Zero
+			for _, a := range allocs {
+				if a.BillID == targetID {
+					cash = cash.Add(a.Amount)
+				}
+			}
+			if cash.Add(credit).GreaterThan(bills[targetID].OpenDebt) {
+				return nil, apperr.Validation("账单 " + bills[targetID].DocNo + " 的核销加退货抵扣超过未结金额")
+			}
+		}
 	}
 	return out, nil
 }
 
-func (s *Service) writeBills(ctx context.Context, tx *sql.Tx, tenantID int64, allocs []Allocation, bills map[int64]OpenBill) error {
-	for _, a := range allocs {
-		bill, ok := bills[a.BillID]
-		if !ok {
-			continue
-		}
-		if err := s.store.UpdateBillAllocation(ctx, tx, tenantID, a.BillID, bill.PaidAmount, bill.DebtAmount); err != nil {
+func (s *Service) writeBills(ctx context.Context, tx *sql.Tx, tenantID int64, bills map[int64]OpenBill) error {
+	for billID, bill := range bills {
+		if err := s.store.UpdateBillAllocation(ctx, tx, tenantID, billID, bill.PaidAmount, bill.DebtAmount); err != nil {
 			return mapStoreError(err)
 		}
 	}
@@ -460,6 +606,26 @@ func normalizePaymentInput(in PaymentInput) (PaymentInput, error) {
 		return in, apperr.Validation("remark is too long")
 	}
 	in.Remark = strings.TrimSpace(in.Remark)
+	in.SerialNo = strings.TrimSpace(in.SerialNo)
+	if len([]rune(in.SerialNo)) > 64 {
+		return in, apperr.Validation("serial_no is too long")
+	}
+	fileIDs := make([]int64, 0, len(in.AttachmentFileIDs))
+	seenFiles := make(map[int64]struct{}, len(in.AttachmentFileIDs))
+	for _, fileID := range in.AttachmentFileIDs {
+		if fileID <= 0 {
+			return in, apperr.Validation("attachment_file_ids contains an invalid id")
+		}
+		if _, dup := seenFiles[fileID]; dup {
+			continue
+		}
+		seenFiles[fileID] = struct{}{}
+		fileIDs = append(fileIDs, fileID)
+	}
+	if len(fileIDs) > MaxPaymentAttachments {
+		return in, apperr.Validation("too many voucher attachments")
+	}
+	in.AttachmentFileIDs = fileIDs
 	if in.DocDate.IsZero() {
 		return in, apperr.Validation("doc_date is required")
 	}
@@ -501,6 +667,25 @@ func normalizePaymentInput(in PaymentInput) (PaymentInput, error) {
 	if err := ValidateAllocationTotals(in.Amount, in.Allocations); err != nil {
 		return in, err
 	}
+	roundedCredits := make([]PaymentCreditInput, 0, len(in.Credits))
+	for i, c := range in.Credits {
+		if c.ReturnBillID <= 0 || c.TargetBillID <= 0 {
+			return in, apperr.Validation("credits[" + strconv.Itoa(i) + "].bill_id is invalid")
+		}
+		amount := dec.Round(c.Amount, dec.ScaleAmount)
+		if !amount.IsPositive() {
+			return in, apperr.Validation("credits[" + strconv.Itoa(i) + "].amount must be > 0")
+		}
+		roundedCredits = append(roundedCredits, PaymentCreditInput{
+			ReturnBillID: c.ReturnBillID,
+			TargetBillID: c.TargetBillID,
+			Amount:       amount,
+		})
+	}
+	if in.PaymentType == TypeTransfer && len(roundedCredits) > 0 {
+		return in, apperr.Validation("credits are not allowed for TRANSFER_FUND")
+	}
+	in.Credits = roundedCredits
 	return in, nil
 }
 
@@ -587,6 +772,83 @@ func (s *Service) validateAllocations(ctx context.Context, q queryer, tenantID i
 		}
 		if err := ValidateAllocationAgainstBill(bill, a.Amount); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// validateCredits checks return-credit rows before the transaction: the
+// return must carry a negative open amount and the target must be a positive
+// bill of the same partner/family. Cash plus credits may not exceed the
+// target's open debt.
+// validateAttachments checks every voucher file id belongs to a live file of
+// the tenant before the row is referenced.
+func (s *Service) validateAttachments(ctx context.Context, q queryer, tenantID int64, fileIDs []int64) error {
+	if len(fileIDs) == 0 {
+		return nil
+	}
+	count, err := s.store.CountLiveFiles(ctx, q, tenantID, fileIDs)
+	if err != nil {
+		return internal(err)
+	}
+	if count != len(uniqueSorted(fileIDs)) {
+		return apperr.Validation("凭证附件不存在或已删除").WithField("attachment_file_ids", "invalid file")
+	}
+	return nil
+}
+
+func (s *Service) validateCredits(ctx context.Context, q queryer, tenantID int64, in PaymentInput) error {
+	if len(in.Credits) == 0 {
+		return nil
+	}
+	if in.PaymentType == TypeTransfer {
+		return apperr.Validation("credits are not allowed for TRANSFER_FUND")
+	}
+	family := FamilyForPaymentType(in.PaymentType)
+	ids := make([]int64, 0, len(in.Credits)*2)
+	for _, c := range in.Credits {
+		ids = append(ids, c.ReturnBillID, c.TargetBillID)
+	}
+	bills, err := s.store.LoadBills(ctx, q, tenantID, ids, false)
+	if err != nil {
+		return internal(err)
+	}
+	cashByBill := make(map[int64]decimal.Decimal, len(in.Allocations))
+	for _, a := range in.Allocations {
+		cashByBill[a.BillID] = cashByBill[a.BillID].Add(a.Amount)
+	}
+	creditByReturn := make(map[int64]decimal.Decimal, len(in.Credits))
+	creditByTarget := make(map[int64]decimal.Decimal, len(in.Credits))
+	for _, c := range in.Credits {
+		ret, ok := bills[c.ReturnBillID]
+		if !ok {
+			return apperr.Validation("退货抵扣的退货单不存在")
+		}
+		target, ok := bills[c.TargetBillID]
+		if !ok {
+			return apperr.Validation("退货抵扣的目标账单不存在")
+		}
+		if err := ValidateBillMatch(ret, in.PartnerID, family); err != nil {
+			return err
+		}
+		if err := ValidateBillMatch(target, in.PartnerID, family); err != nil {
+			return err
+		}
+		if !ret.DebtAmount.IsNegative() {
+			return apperr.Validation("退货单 " + ret.DocNo + " 没有可抵扣金额")
+		}
+		creditByReturn[ret.ID] = creditByReturn[ret.ID].Add(c.Amount)
+		if creditByReturn[ret.ID].GreaterThan(ret.DebtAmount.Neg()) {
+			return apperr.Validation("退货抵扣超过退货单 " + ret.DocNo + " 的可抵扣金额")
+		}
+		if !target.OpenDebt.IsPositive() {
+			return apperr.Validation("目标账单 " + target.DocNo + " 没有可核销金额")
+		}
+		creditByTarget[target.ID] = creditByTarget[target.ID].Add(c.Amount)
+	}
+	for targetID, credit := range creditByTarget {
+		if cashByBill[targetID].Add(credit).GreaterThan(bills[targetID].OpenDebt) {
+			return apperr.Validation("账单 " + bills[targetID].DocNo + " 的核销加退货抵扣超过未结金额")
 		}
 	}
 	return nil

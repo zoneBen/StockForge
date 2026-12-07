@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import PageHeader from '@/components/PageHeader.vue';
 import MoneyText from '@/components/MoneyText.vue';
 import PaymentDrawer from './PaymentDrawer.vue';
+import PrintPreviewDrawer from '@/features/printing/PrintPreviewDrawer.vue';
 import { errorMessage, listPartners } from '@/api/client';
 import {
   getPayment,
@@ -63,6 +64,14 @@ const drawerOpen = ref(false);
 const drawerPayment = ref<PaymentDetail | null>(null);
 const drawerReadonly = ref(false);
 const detailLoading = ref(false);
+
+const printOpen = ref(false);
+const printPayment = ref<PaymentSummary | null>(null);
+
+function openPrint(payment: PaymentSummary): void {
+  printPayment.value = payment;
+  printOpen.value = true;
+}
 
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)));
 
@@ -447,6 +456,14 @@ function canVoidRow(payment: PaymentSummary): boolean {
                         反审核
                       </button>
                       <button
+                        v-if="payment.status === 'APPROVED' && payment.payment_type !== 'TRANSFER_FUND'"
+                        type="button"
+                        class="row-link"
+                        @click="openPrint(payment)"
+                      >
+                        打印
+                      </button>
+                      <button
                         v-if="canVoidRow(payment)"
                         type="button"
                         class="row-link row-link--danger"
@@ -506,6 +523,15 @@ function canVoidRow(payment: PaymentSummary): boolean {
       @close="drawerOpen = false"
       @saved="onSaved"
       @conflict="loadPayments"
+    />
+
+    <PrintPreviewDrawer
+      v-if="printPayment"
+      :open="printOpen"
+      :doc-type="printPayment.payment_type"
+      :doc-id="printPayment.id"
+      :doc-no="printPayment.doc_no"
+      @close="printOpen = false"
     />
   </section>
 </template>

@@ -37,6 +37,8 @@ const (
 	BuiltinOtherInCode              = "BUILTIN_OTHER_IN"
 	BuiltinOtherOutCode             = "BUILTIN_OTHER_OUT"
 	BuiltinPartnerStatementCode     = "BUILTIN_PARTNER_STATEMENT"
+	BuiltinReceiptCode              = "BUILTIN_RECEIPT"
+	BuiltinPaymentCode              = "BUILTIN_PAYMENT"
 	BuiltinLabelSalesOrderCode      = "BUILTIN_LABEL_SALES_ORDER"
 	BuiltinLabelSalesDeliveryCode   = "BUILTIN_LABEL_SALES_DELIVERY"
 	BuiltinLabelPurchaseReceiptCode = "BUILTIN_LABEL_PURCHASE_RECEIPT"
@@ -162,6 +164,8 @@ func builtinTemplates() []builtinTemplate {
 		{BuiltinRetailSaleCode, "零售小票（内置）", DocTypeRetailSale, "", retailReceiptModel("零售小票", "谢谢惠顾，欢迎再次光临！", false)},
 		{BuiltinRetailReturnCode, "零售退货小票（内置）", DocTypeRetailReturn, "", retailReceiptModel("零售退货小票", "退货已完成，感谢惠顾！", true)},
 		{BuiltinPartnerStatementCode, "往来对账单（内置）", DocTypePartnerStatement, TermsStatementCode, statementModel("往来对账单")},
+		{BuiltinReceiptCode, "收款单（内置）", DocTypeReceipt, "", paymentModel("收款单")},
+		{BuiltinPaymentCode, "付款单（内置）", DocTypePayment, "", paymentModel("付款单")},
 		{BuiltinLabelSalesOrderCode, "销售订单标签（内置 40×30）", DocTypeLabelSalesOrder, "", labelModel("销售订单")},
 		{BuiltinLabelSalesDeliveryCode, "销售出库标签（内置 40×30）", DocTypeLabelSalesDelivery, "", labelModel("出库单")},
 		{BuiltinLabelPurchaseReceiptCode, "采购入库标签（内置 40×30）", DocTypeLabelPurchaseReceipt, "", labelModel("入库单")},

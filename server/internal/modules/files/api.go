@@ -111,7 +111,13 @@ func Register(api huma.API, svc *Service) {
 		Summary:     "Upload a product media or attachment file",
 		Tags:        []string{"files"},
 		Security:    secured,
-		Middlewares: huma.Middlewares{authx.RequireAuth(), authx.RequireAnyPerm("masterdata.product.edit", "system.company.manage")},
+		Middlewares: huma.Middlewares{authx.RequireAuth(), authx.RequireAnyPerm(
+			"masterdata.product.edit",
+			"system.company.manage",
+			"sales.sales_delivery.edit",
+			"sales.sales_delivery.create",
+			"sales.sales_delivery.approve",
+		)},
 	}, func(ctx context.Context, in *uploadFileInput) (*httpx.Item[FileDTO], error) {
 		if svc == nil {
 			return nil, apperr.Internal("file service is not configured")
@@ -379,7 +385,7 @@ func Register(api huma.API, svc *Service) {
 		Summary:     "Attach an image or video to a sales delivery",
 		Tags:        []string{"documents"},
 		Security:    secured,
-		Middlewares: huma.Middlewares{authx.RequireAuth(), authx.RequirePerm("sales.sales_delivery.edit")},
+		Middlewares: huma.Middlewares{authx.RequireAuth(), authx.RequireAnyPerm("sales.sales_delivery.edit", "sales.sales_delivery.approve")},
 	}, func(ctx context.Context, in *createDocumentMediaRequest) (*httpx.Item[DocumentMediaDTO], error) {
 		if svc == nil {
 			return nil, apperr.Internal("file service is not configured")
@@ -422,7 +428,7 @@ func Register(api huma.API, svc *Service) {
 		Summary:     "Remove an image or video from a sales delivery",
 		Tags:        []string{"documents"},
 		Security:    secured,
-		Middlewares: huma.Middlewares{authx.RequireAuth(), authx.RequirePerm("sales.sales_delivery.edit")},
+		Middlewares: huma.Middlewares{authx.RequireAuth(), authx.RequireAnyPerm("sales.sales_delivery.edit", "sales.sales_delivery.approve")},
 	}, func(ctx context.Context, in *mediaIDInput) (*httpx.Item[httpx.Empty], error) {
 		if svc == nil {
 			return nil, apperr.Internal("file service is not configured")

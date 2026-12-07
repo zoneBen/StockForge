@@ -868,9 +868,9 @@ func validateBlock(b *Block, depth int, count *int) error {
 		if _, ok := tableSources[source]; !ok {
 			return fmt.Errorf("table source %q is not supported", b.Source)
 		}
-		registry := lineFieldRegistry
-		if source == TableSourceStatementLines {
-			registry = statementLinesFieldRegistry
+		registry := tableFieldRegistries[source]
+		if registry == nil {
+			return fmt.Errorf("table source %q has no field registry", source)
 		}
 		if len(b.Columns) == 0 {
 			return fmt.Errorf("table block requires columns")
