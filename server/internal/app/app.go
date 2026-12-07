@@ -29,6 +29,7 @@ import (
 	"stockforge/server/internal/modules/finance"
 	"stockforge/server/internal/modules/identity"
 	"stockforge/server/internal/modules/inventory"
+	"stockforge/server/internal/modules/license"
 	"stockforge/server/internal/modules/manufacturing"
 	"stockforge/server/internal/modules/masterdata"
 	"stockforge/server/internal/modules/notify"
@@ -57,6 +58,7 @@ type Options struct {
 	Files             *files.Service
 	Backup            *backup.Service
 	Notify            *notify.Service
+	License           *license.Service
 	ServerVersion     string
 	MinClientVersions map[string]string
 }
@@ -118,6 +120,11 @@ func Build(opts Options) *App {
 	router.Use(maintenance.Middleware)
 	router.Use(AccessLog(logger))
 	router.Use(CORS(cfg.Server.AllowedOrigins))
+	// Client registration and the license gate run before authentication so a
+	// revoked or unapproved installation never reaches credential handling.
+	if opts.License != nil {
+		router.Use(opts.License.Middleware)
+	}
 	if opts.JWT != nil && opts.CapabilityLoader != nil {
 		auth := authx.NewAuthenticator(opts.JWT, opts.CapabilityLoader, logger)
 		router.Use(auth.Middleware)
@@ -169,6 +176,7 @@ func Build(opts Options) *App {
 	backup.Register(api, opts.Backup)
 	notify.Register(api, opts.Notify)
 	notify.MountRaw(router, opts.Notify)
+	license.Register(api, opts.License)
 
 	a := &App{router: router, api: api, logger: logger, db: opts.DB}
 	router.Get("/healthz", a.healthz)

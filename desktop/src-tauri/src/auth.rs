@@ -54,6 +54,8 @@ pub async fn login(
     let body = json!({
         "login_name": username.trim(),
         "password": password,
+        "device_id": state.client_id(),
+        "device_name": "StockForge Desktop",
     });
     let response = http::request(
         state,
@@ -92,10 +94,7 @@ pub async fn login(
 
 /// Rotates the refresh token and stores the new pair. The refresh token is
 /// never returned to the WebView.
-pub async fn refresh_access_token(
-    state: &ClientState,
-    force: bool,
-) -> ClientResult<String> {
+pub async fn refresh_access_token(state: &ClientState, force: bool) -> ClientResult<String> {
     let _refresh_guard = state.refresh_lock.lock().await;
 
     if !force {
@@ -108,7 +107,11 @@ pub async fn refresh_access_token(
         .await?
         .ok_or_else(ClientError::unauthorized)?;
 
-    let body = json!({ "refresh_token": refresh_token });
+    let body = json!({
+        "refresh_token": refresh_token,
+        "device_id": state.client_id(),
+        "device_name": "StockForge Desktop",
+    });
     let response = match http::request(
         state,
         "POST",
@@ -182,8 +185,7 @@ pub async fn status(state: &ClientState, server_url: &str) -> ClientResult<AuthS
     }
 
     let configured = state.base_url().unwrap_or_default();
-    let authenticated = !configured.is_empty()
-        && keychain::load_refresh_token().await?.is_some();
+    let authenticated = !configured.is_empty() && keychain::load_refresh_token().await?.is_some();
 
     Ok(AuthStatus {
         authenticated,
@@ -193,8 +195,7 @@ pub async fn status(state: &ClientState, server_url: &str) -> ClientResult<AuthS
 
 fn parse_token_payload(value: Value) -> ClientResult<TokenPayload> {
     let data = value.get("data").cloned().unwrap_or(value);
-    serde_json::from_value(data)
-        .map_err(|_| invalid_token_response("认证响应格式不正确"))
+    serde_json::from_value(data).map_err(|_| invalid_token_response("认证响应格式不正确"))
 }
 
 fn invalid_token_response(message: &str) -> ClientError {

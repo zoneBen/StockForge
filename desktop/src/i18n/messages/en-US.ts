@@ -59,6 +59,7 @@ const messages = {
   'nav.system': 'System settings',
   'nav.notifications': 'Notification center',
   'nav.notificationSettings': 'Notification settings',
+  'nav.license': 'License',
   'login.manifestoKicker': 'STOCKFORGE / DESKTOP CLIENT',
   'login.manifestoIndex': 'M4-B — OPERATIONS',
   'login.headlineA': 'Orders, stock and production,',

@@ -46,3 +46,11 @@ print:
   cache_dir: ./data/pdf-cache
   archive_dir: ./data/print-archive
   timeout_seconds: 15
+
+license:
+  # 本地开发默认关闭授权门禁，避免每次换机器都要重新签发。
+  # 需要联调授权流程时改为 true，并用授权签发工具生成绑定本机机器码的
+  # license.sigil，放入 ./data/license/license.sigil。
+  enabled: false
+  dir: ./data/license
+  product: stockforge

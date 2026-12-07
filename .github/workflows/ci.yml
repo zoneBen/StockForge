@@ -255,6 +255,68 @@ jobs:
           fi
 
   # ---------------------------------------------------------------------------
+  # 独立授权签发工具：Tauri（Windows）
+  # ---------------------------------------------------------------------------
+  license-issuer:
+    name: license issuer (tauri)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Detect issuer scaffold
+        id: detect
+        shell: bash
+        run: |
+          if [ -f license-issuer/package.json ] && [ -f license-issuer/src-tauri/Cargo.toml ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::license-issuer 尚未就绪，跳过授权签发工具构建"
+          fi
+
+      - uses: pnpm/action-setup@v4
+        if: steps.detect.outputs.present == 'true'
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        if: steps.detect.outputs.present == 'true'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.detect.outputs.present == 'true'
+
+      - uses: Swatinem/rust-cache@v2
+        if: steps.detect.outputs.present == 'true'
+        with:
+          workspaces: license-issuer/src-tauri -> target
+
+      - name: Install frontend dependencies
+        if: steps.detect.outputs.present == 'true'
+        working-directory: license-issuer
+        run: |
+          if [ -f pnpm-lock.yaml ]; then
+            pnpm install --frozen-lockfile
+          else
+            pnpm install --no-frozen-lockfile
+          fi
+
+      - name: Build frontend
+        if: steps.detect.outputs.present == 'true'
+        working-directory: license-issuer
+        run: pnpm build
+
+      - name: Rust unit tests
+        if: steps.detect.outputs.present == 'true'
+        run: cargo test --manifest-path license-issuer/src-tauri/Cargo.toml
+
+      - name: Build Tauri app (no bundle)
+        if: steps.detect.outputs.present == 'true'
+        working-directory: license-issuer
+        run: pnpm tauri build --no-bundle
+
+  # ---------------------------------------------------------------------------
   # 契约：错误码/元数据 Schema/OpenAPI 快照/生成物无漂移
   # ---------------------------------------------------------------------------
   contracts:

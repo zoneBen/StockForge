@@ -5,6 +5,7 @@
 //! `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`.
 
 mod auth;
+mod clientid;
 mod commands;
 mod http;
 mod keychain;
@@ -15,6 +16,7 @@ use tauri::Manager;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let client = state::ClientState::new().map_err(|error| error.to_string())?;
             app.manage(client);
@@ -30,6 +32,7 @@ pub fn run() {
             commands::api::api_upload_file,
             commands::backup::save_backup_to_file,
             commands::backup::restore_backup_upload,
+            commands::license::save_license_artifact,
             commands::discovery::discover_servers,
             commands::notify::start_notification_stream,
             commands::notify::stop_notification_stream,

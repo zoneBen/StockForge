@@ -40,6 +40,11 @@ import type {
   FieldError,
   LedgerListParams,
   LedgerRow,
+  LicenseClient,
+  LicenseClientList,
+  LicenseExport,
+  LicenseMachineInfo,
+  LicenseStatus,
   LoginResult,
   MeResult,
   PaginatedResult,
@@ -1156,4 +1161,83 @@ export async function rawRequest<T>(
   body?: unknown,
 ): Promise<Envelope<T>> {
   return requestEnvelope<T>({ method, path, body });
+}
+
+/* ------------------------------------------------------------------ */
+/* Software license                                                   */
+/* ------------------------------------------------------------------ */
+
+export async function getLicenseStatus(): Promise<LicenseStatus> {
+  return requestData<LicenseStatus>({
+    method: 'GET',
+    path: `${API_PREFIX}/system/license`,
+  });
+}
+
+export async function getLicenseMachine(): Promise<LicenseMachineInfo> {
+  return requestData<LicenseMachineInfo>({
+    method: 'GET',
+    path: `${API_PREFIX}/system/license/machine`,
+  });
+}
+
+export async function exportLicense(): Promise<LicenseExport> {
+  return requestData<LicenseExport>({
+    method: 'GET',
+    path: `${API_PREFIX}/system/license/export`,
+  });
+}
+
+export async function importLicense(
+  licenseBase64: string,
+): Promise<LicenseStatus> {
+  return requestData<LicenseStatus>({
+    method: 'POST',
+    path: `${API_PREFIX}/system/license/import`,
+    body: { license_base64: licenseBase64 },
+  });
+}
+
+export async function refreshLicense(): Promise<LicenseStatus> {
+  return requestData<LicenseStatus>({
+    method: 'POST',
+    path: `${API_PREFIX}/system/license/refresh`,
+  });
+}
+
+export async function listLicenseClients(params: {
+  status?: string;
+  type?: string;
+} = {}): Promise<LicenseClientList> {
+  const query: Record<string, string> = {};
+  addQuery(query, 'status', params.status);
+  addQuery(query, 'type', params.type);
+  return requestData<LicenseClientList>({
+    method: 'GET',
+    path: `${API_PREFIX}/system/license/clients`,
+    query,
+  });
+}
+
+export async function approveLicenseClient(
+  id: string,
+): Promise<LicenseClient> {
+  return requestData<LicenseClient>({
+    method: 'POST',
+    path: `${API_PREFIX}/system/license/clients/${id}/approve`,
+  });
+}
+
+export async function blockLicenseClient(id: string): Promise<LicenseClient> {
+  return requestData<LicenseClient>({
+    method: 'POST',
+    path: `${API_PREFIX}/system/license/clients/${id}/block`,
+  });
+}
+
+export async function restoreLicenseClient(id: string): Promise<LicenseClient> {
+  return requestData<LicenseClient>({
+    method: 'POST',
+    path: `${API_PREFIX}/system/license/clients/${id}/restore`,
+  });
 }

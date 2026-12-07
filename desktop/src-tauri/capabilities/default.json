@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Minimal permissions for the StockForge main window. No shell, broad filesystem, or remote navigation access.",
   "windows": ["main"],
-  "permissions": ["core:default", "core:event:default"]
+  "permissions": ["core:default", "core:event:default", "dialog:default"]
 }

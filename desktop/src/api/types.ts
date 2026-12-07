@@ -1954,3 +1954,79 @@ export interface CompanyProfileInput {
   bank_account?: string;
   website?: string;
 }
+
+/* ------------------------------------------------------------------ */
+/* Software license and client registry                                */
+/* ------------------------------------------------------------------ */
+
+export interface LicenseLimits {
+  desktop_clients: number;
+  mobile_clients: number;
+}
+
+export interface LicenseCounts {
+  desktop_approved: number;
+  mobile_approved: number;
+  desktop_pending: number;
+  mobile_pending: number;
+}
+
+export interface LicenseStatus {
+  state: string;
+  valid: boolean;
+  edition_known: boolean;
+  code?: string;
+  message?: string;
+  license_id?: string;
+  product?: string;
+  customer?: string;
+  edition: string;
+  modules: string[];
+  mobile_allowed: boolean;
+  not_before?: number;
+  expires_at?: number;
+  machine_mode: string;
+  machine_score_bp: number;
+  machine_code: string;
+  machine_os: string;
+  machine_arch: string;
+  limits: LicenseLimits;
+  counts: LicenseCounts;
+  verified_at: string;
+  core_pinned: boolean;
+  issuer_key_id?: string;
+}
+
+export interface LicenseClient {
+  /** Snowflake encoded as a string to avoid JavaScript precision loss. */
+  id: string;
+  client_id: string;
+  type: string;
+  name: string;
+  status: string;
+  app_version: string;
+  os: string;
+  first_ip: string;
+  last_ip: string;
+  first_seen_at: string;
+  last_seen_at: string;
+  approved_at?: string;
+  blocked_at?: string;
+}
+
+export interface LicenseClientList {
+  items: LicenseClient[];
+  counts: LicenseCounts;
+}
+
+export interface LicenseMachineInfo {
+  machine_code: string;
+  os: string;
+  arch: string;
+  profile: unknown;
+}
+
+export interface LicenseExport {
+  file_name: string;
+  license_base64: string;
+}

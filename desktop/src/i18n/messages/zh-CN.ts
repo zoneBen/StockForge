@@ -57,6 +57,7 @@ const messages = {
   'nav.system': '系统设置',
   'nav.notifications': '通知中心',
   'nav.notificationSettings': '通知设置',
+  'nav.license': '授权管理',
   'login.manifestoKicker': 'STOCKFORGE / DESKTOP CLIENT',
   'login.manifestoIndex': 'M4-B — OPERATIONS',
   'login.headlineA': '把订单、库存与生产，',

@@ -268,6 +268,12 @@ const navSections: NavSection[] = [
         permission: 'system.notification.view',
       },
       {
+        labelKey: 'nav.license',
+        path: '/system/license',
+        icon: 'tag',
+        permission: 'system.license.view',
+      },
+      {
         labelKey: 'nav.system',
         path: '/system',
         icon: 'settings',

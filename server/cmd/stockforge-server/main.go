@@ -3,9 +3,11 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -36,6 +38,8 @@ import (
 	"stockforge/server/internal/modules/finance"
 	"stockforge/server/internal/modules/identity"
 	"stockforge/server/internal/modules/inventory"
+	"stockforge/server/internal/modules/license"
+	licenseassets "stockforge/server/internal/modules/license/assets"
 	"stockforge/server/internal/modules/manufacturing"
 	"stockforge/server/internal/modules/masterdata"
 	"stockforge/server/internal/modules/notify"
@@ -141,6 +145,12 @@ func run(args []string) error {
 			return err
 		}
 	}
+
+	licenseService, closeLicense, err := initLicense(rootCtx, cfg, db, ids, logger)
+	if err != nil {
+		return err
+	}
+	defer closeLicense()
 
 	jwt, err := authx.NewJWTManager(authx.JWTConfig{
 		Secret:     cfg.Auth.JWTSecret,
@@ -339,6 +349,7 @@ func run(args []string) error {
 		Files:             fileService,
 		Backup:            backupService,
 		Notify:            notifyService,
+		License:           licenseService,
 		ServerVersion:     cfg.App.ServerVersion,
 		MinClientVersions: cfg.App.MinClientVersions,
 	})
@@ -407,6 +418,75 @@ func run(args []string) error {
 	}
 	logger.Info("server stopped")
 	return nil
+}
+
+func initLicense(ctx context.Context, cfg *config.Config, db *sql.DB, ids *idgen.Generator, logger *slog.Logger) (*license.Service, func(), error) {
+	if !cfg.License.Enabled {
+		logger.Warn("software license gate is disabled; business endpoints are open, license management UI stays available")
+	}
+
+	coreBytes := licenseassets.CoreWasm
+	coreSM3 := licenseassets.CoreSM3
+	if path := strings.TrimSpace(cfg.License.CorePath); path != "" {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, nil, fmt.Errorf("read license core %s: %w", path, err)
+		}
+		coreBytes = data
+		coreSM3 = ""
+		logger.Warn("using external sigil core; hash is not pinned", "path", path)
+	}
+
+	var verifier license.Verifier
+	corePinned := false
+	closer := func() {}
+	wasmVerifier, err := license.NewWasmVerifier(ctx, coreBytes, coreSM3)
+	if err != nil {
+		logger.Warn("sigil wasm core unavailable; using Go verifier", "error", err)
+		publicKey := strings.TrimSpace(cfg.License.IssuerPublicKey)
+		if publicKey == "" {
+			publicKey = licenseassets.DefaultIssuerPublicKey
+		}
+		goVerifier, goErr := license.NewGoVerifier(publicKey)
+		if goErr != nil {
+			return nil, nil, fmt.Errorf("init license verifier: %w", goErr)
+		}
+		verifier = goVerifier
+	} else {
+		verifier = wasmVerifier
+		corePinned = coreSM3 != ""
+		closer = func() { wasmVerifier.Close(context.Background()) }
+	}
+	if configured := strings.TrimSpace(cfg.License.IssuerPublicKey); configured != "" && !strings.EqualFold(configured, licenseassets.DefaultIssuerPublicKey) {
+		logger.Warn("configured issuer key differs from the embedded core key; the wasm core still trusts its embedded key",
+			"issuer_public_key", configured)
+	}
+
+	registry := license.NewRegistry(db, ids, clock.System{}, logger)
+	svc, err := license.New(license.Options{
+		Dir:               cfg.License.Dir,
+		Product:           cfg.License.Product,
+		TenantID:          identity.TenantID,
+		Verifier:          verifier,
+		Registry:          registry,
+		Now:               clock.System{},
+		Logger:            logger,
+		CacheTTL:          time.Duration(cfg.License.CacheSeconds) * time.Second,
+		ClientCacheTTL:    time.Duration(cfg.License.ClientCacheSeconds) * time.Second,
+		TrustProxyHeaders: cfg.License.TrustProxyHeaders,
+		CorePinned:        corePinned,
+		DisableGate:       !cfg.License.Enabled,
+	})
+	if err != nil {
+		closer()
+		return nil, nil, fmt.Errorf("init license service: %w", err)
+	}
+	status := svc.Status(ctx)
+	logger.Info("license gate ready",
+		"state", status.State,
+		"edition", status.Edition,
+		"machine_code", status.MachineCode)
+	return svc, closer, nil
 }
 
 // statementPrintData converts the finance statement detail into the printing

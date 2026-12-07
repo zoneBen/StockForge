@@ -91,6 +91,83 @@
       "message": "PDF 渲染服务不可用",
       "retryable": true,
       "description": "headless Chromium 不可达或渲染超时；不生成半成品 PDF。"
+    },
+    {
+      "code": "LICENSE_REQUIRED",
+      "http": 403,
+      "message": "未导入授权文件",
+      "retryable": false,
+      "description": "服务端没有有效授权；除登录、元数据和授权管理外，业务接口全部拒绝。"
+    },
+    {
+      "code": "LICENSE_EXPIRED",
+      "http": 403,
+      "message": "授权已过期",
+      "retryable": false,
+      "description": "授权文件已过 expires_at；需要签发并导入新授权。"
+    },
+    {
+      "code": "LICENSE_NOT_YET_VALID",
+      "http": 403,
+      "message": "授权尚未生效",
+      "retryable": false,
+      "description": "当前时间早于 not_before；检查服务器时间或授权生效日期。"
+    },
+    {
+      "code": "LICENSE_MACHINE_MISMATCH",
+      "http": 403,
+      "message": "授权与当前机器码不匹配",
+      "retryable": false,
+      "description": "严格机器码或弹性匹配未通过；导出当前机器码后重新签发。"
+    },
+    {
+      "code": "LICENSE_INVALID",
+      "http": 403,
+      "message": "授权文件无效",
+      "retryable": false,
+      "description": "授权文件格式、签名、产品标识或校验组件异常；导入失败不会覆盖现有授权。"
+    },
+    {
+      "code": "CLIENT_ID_REQUIRED",
+      "http": 400,
+      "message": "客户端未携带唯一标识",
+      "retryable": false,
+      "description": "远程请求缺少 X-Client-ID；客户端升级后会稳定发送该标识。"
+    },
+    {
+      "code": "CLIENT_PENDING",
+      "http": 403,
+      "message": "客户端待授信",
+      "retryable": false,
+      "description": "客户端已登记但管理员尚未在授权管理中授信。"
+    },
+    {
+      "code": "CLIENT_BLOCKED",
+      "http": 403,
+      "message": "客户端已被移除",
+      "retryable": false,
+      "description": "客户端处于黑名单；需要管理员先恢复为待授信，再重新授信。"
+    },
+    {
+      "code": "CLIENT_LIMIT_REACHED",
+      "http": 403,
+      "message": "客户端数量达到授权上限",
+      "retryable": false,
+      "description": "已授信客户端达到 desktop_clients 或 mobile_clients 上限；移除闲置客户端或签发更高上限。"
+    },
+    {
+      "code": "SINGLE_MACHINE_ONLY",
+      "http": 403,
+      "message": "单机版仅允许本机访问",
+      "retryable": false,
+      "description": "单机版授权收到非回环地址请求；请在服务器本机访问或升级多机版。"
+    },
+    {
+      "code": "MOBILE_NOT_LICENSED",
+      "http": 403,
+      "message": "当前授权未开通手机 APP",
+      "retryable": false,
+      "description": "授权文件缺少 mobile_app 模块；手机客户端会被拒绝。"
     }
   ]
 }

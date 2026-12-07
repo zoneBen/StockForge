@@ -54,6 +54,37 @@ export function isTauriRuntime(): boolean {
   );
 }
 
+const BROWSER_CLIENT_ID_KEY = 'sf.client_id';
+
+/**
+ * Browser-only installation id. The Tauri build uses the Rust-side client id;
+ * this fallback exists so the Vue dev build can exercise the same server
+ * registration flow. It is not a secret.
+ */
+export function getBrowserClientId(): string {
+  if (typeof window === 'undefined') {
+    return 'browser-fallback';
+  }
+  try {
+    const existing = window.localStorage.getItem(BROWSER_CLIENT_ID_KEY);
+    if (existing && /^[A-Za-z0-9._:-]{4,128}$/.test(existing)) {
+      return existing;
+    }
+  } catch {
+    // localStorage can be unavailable in private modes; use an in-memory id.
+  }
+  const random =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/-/g, '')
+      : `${Date.now()}${Math.random().toString(16).slice(2)}`;
+  try {
+    window.localStorage.setItem(BROWSER_CLIENT_ID_KEY, random);
+  } catch {
+    // ignore
+  }
+  return random;
+}
+
 export function normalizeServerUrl(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) {
@@ -149,6 +180,14 @@ async function browserRequest<T>(
   const url = buildUrl(serverUrl, request.path, request.query);
   const headers: Record<string, string> = {
     Accept: 'application/json',
+    'X-Client': 'stockforge-web',
+    'X-Client-ID': getBrowserClientId(),
+    'X-Client-Type': 'desktop',
+    'X-Client-Name': 'StockForge Web',
+    'X-Client-Version':
+      (import.meta.env.VITE_APP_VERSION as string | undefined) ?? 'web',
+    'X-Client-OS':
+      typeof navigator === 'undefined' ? 'web' : navigator.platform || 'web',
   };
   if (accessToken) {
     headers.Authorization = `Bearer ${accessToken}`;

@@ -2153,6 +2153,176 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/license": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** License status, signed limits and machine code */
+        get: operations["license.status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/license/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List registered desktop and mobile clients */
+        get: operations["license.clients.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/license/clients/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a client (alias for block) */
+        delete: operations["license.client.delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/license/clients/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve a pending client */
+        post: operations["license.client.approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/license/clients/{id}/block": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke a client (kept as a blacklist entry) */
+        post: operations["license.client.block"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/license/clients/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore a revoked client to the pending queue */
+        post: operations["license.client.restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/license/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export the installed .sigil license file (base64) */
+        get: operations["license.export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/license/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate and import a .sigil license file */
+        post: operations["license.import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/license/machine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Current server machine code and profile */
+        get: operations["license.machine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/license/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Re-read the license file from disk */
+        post: operations["license.refresh"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/units": {
         parameters: {
             query?: never;
@@ -2930,6 +3100,29 @@ export interface components {
             enabled: boolean;
             name?: string;
         };
+        ClientDTO: {
+            app_version: string;
+            /** Format: date-time */
+            approved_at?: string;
+            /** Format: date-time */
+            blocked_at?: string;
+            client_id: string;
+            first_ip: string;
+            /** Format: date-time */
+            first_seen_at: string;
+            id: string;
+            last_ip: string;
+            /** Format: date-time */
+            last_seen_at: string;
+            name: string;
+            os: string;
+            status: string;
+            type: string;
+        };
+        ClientList: {
+            counts: components["schemas"]["Counts"];
+            items: components["schemas"]["ClientDTO"][] | null;
+        };
         Column: {
             align?: string;
             blocks?: components["schemas"]["Block"][] | null;
@@ -2994,6 +3187,16 @@ export interface components {
             unit_cost: string;
             version: string;
             warnings?: string[] | null;
+        };
+        Counts: {
+            /** Format: int64 */
+            desktop_approved: number;
+            /** Format: int64 */
+            desktop_pending: number;
+            /** Format: int64 */
+            mobile_approved: number;
+            /** Format: int64 */
+            mobile_pending: number;
         };
         CourierBody: {
             code: string;
@@ -3434,6 +3637,14 @@ export interface components {
             data: components["schemas"]["ChannelDTO"];
             meta: components["schemas"]["Meta"];
         };
+        EnvelopeClientDTO: {
+            data: components["schemas"]["ClientDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeClientList: {
+            data: components["schemas"]["ClientList"];
+            meta: components["schemas"]["Meta"];
+        };
         EnvelopeCompanyAssetDTO: {
             data: components["schemas"]["CompanyAssetDTO"];
             meta: components["schemas"]["Meta"];
@@ -3512,6 +3723,14 @@ export interface components {
         };
         EnvelopeLedgerChainDTO: {
             data: components["schemas"]["LedgerChainDTO"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeLicenseExport: {
+            data: components["schemas"]["LicenseExport"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeLicenseStatus: {
+            data: components["schemas"]["LicenseStatus"];
             meta: components["schemas"]["Meta"];
         };
         EnvelopeListAccountAdjustmentDTO: {
@@ -3680,6 +3899,10 @@ export interface components {
         };
         EnvelopeLoginResult: {
             data: components["schemas"]["LoginResult"];
+            meta: components["schemas"]["Meta"];
+        };
+        EnvelopeMachineInfo: {
+            data: components["schemas"]["MachineInfo"];
             meta: components["schemas"]["Meta"];
         };
         EnvelopeMapStringBool: {
@@ -3959,6 +4182,10 @@ export interface components {
         HumaError: {
             error: components["schemas"]["ErrorBody"];
         };
+        ImportRequestBody: {
+            /** @description Base64 .sigil file */
+            license_base64: string;
+        };
         Info: {
             api_version: string;
             min_client_version: {
@@ -4070,6 +4297,45 @@ export interface components {
             signed_amount: string;
             source_kind: string;
         };
+        LicenseExport: {
+            file_name: string;
+            license_base64: string;
+        };
+        LicenseStatus: {
+            code?: string;
+            core_pinned: boolean;
+            counts: components["schemas"]["Counts"];
+            customer?: string;
+            edition: string;
+            edition_known: boolean;
+            /** Format: int64 */
+            expires_at?: number;
+            issuer_key_id?: string;
+            license_id?: string;
+            limits: components["schemas"]["Limits"];
+            machine_arch: string;
+            machine_code: string;
+            machine_mode: string;
+            machine_os: string;
+            /** Format: int64 */
+            machine_score_bp: number;
+            message?: string;
+            mobile_allowed: boolean;
+            modules: string[] | null;
+            /** Format: int64 */
+            not_before?: number;
+            product?: string;
+            state: string;
+            valid: boolean;
+            /** Format: date-time */
+            verified_at: string;
+        };
+        Limits: {
+            /** Format: int64 */
+            desktop_clients: number;
+            /** Format: int64 */
+            mobile_clients: number;
+        };
         LineDTO: {
             amount: string;
             base_quantity: string;
@@ -4146,6 +4412,12 @@ export interface components {
             refresh_token: string;
             token_type: string;
             user: components["schemas"]["UserSummary"];
+        };
+        MachineInfo: {
+            arch: string;
+            machine_code: string;
+            os: string;
+            profile: unknown;
         };
         ManufacturingSummary: {
             /** Format: int64 */
@@ -10869,6 +11141,317 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeRestoreResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "license.status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLicenseStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "license.clients.list": {
+        parameters: {
+            query?: {
+                /** @description PENDING, APPROVED or BLOCKED */
+                status?: string;
+                /** @description desktop or mobile */
+                type?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeClientList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "license.client.delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Registered client id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeClientDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "license.client.approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Registered client id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeClientDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "license.client.block": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Registered client id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeClientDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "license.client.restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Registered client id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeClientDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "license.export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLicenseExport"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "license.import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLicenseStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "license.machine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeMachineInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumaError"];
+                };
+            };
+        };
+    };
+    "license.refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeLicenseStatus"];
                 };
             };
             /** @description Error */

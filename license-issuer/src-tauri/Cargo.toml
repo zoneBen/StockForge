@@ -1,0 +1,31 @@
+[package]
+name = "stockforge-license-issuer"
+version = "1.22.0"
+description = "StockForge standalone license issuer"
+authors = ["StockForge"]
+edition = "2021"
+rust-version = "1.90"
+
+[lib]
+name = "stockforge_license_issuer_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sm2 = { version = "0.14", default-features = false, features = ["arithmetic", "dsa", "alloc"] }
+sm3 = "0.5"
+hex = "0.4"
+base64 = "0.22"
+getrandom = "0.3"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

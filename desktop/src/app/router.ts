@@ -183,6 +183,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '角色与用户', permission: 'system.role.view' },
       },
       {
+        path: 'system/license',
+        name: 'system-license',
+        component: () => import('@/features/system/LicensePage.vue'),
+        meta: { title: '授权管理', permission: 'system.license.view' },
+      },
+      {
         path: 'system',
         name: 'system',
         component: () => import('@/features/system/SystemPage.vue'),

@@ -52,7 +52,8 @@ impl ClientError {
     }
 
     pub fn unauthorized() -> Self {
-        Self::new("UNAUTHORIZED", "登录状态已失效，请重新登录").with_status(StatusCode::UNAUTHORIZED)
+        Self::new("UNAUTHORIZED", "登录状态已失效，请重新登录")
+            .with_status(StatusCode::UNAUTHORIZED)
     }
 }
 
@@ -159,13 +160,10 @@ async fn upload_once(
     access_token: &Option<String>,
 ) -> ClientResult<Value> {
     let mime = sanitize_content_type(content_type);
-    let part = Part::stream_with_length(
-        reqwest::Body::from(Bytes::clone(data)),
-        data.len() as u64,
-    )
-    .file_name(sanitize_upload_name(file_name))
-    .mime_str(&mime)
-    .map_err(|_| ClientError::validation("文件类型不正确"))?;
+    let part = Part::stream_with_length(reqwest::Body::from(Bytes::clone(data)), data.len() as u64)
+        .file_name(sanitize_upload_name(file_name))
+        .mime_str(&mime)
+        .map_err(|_| ClientError::validation("文件类型不正确"))?;
     let mut form = Form::new().part("file", part);
     if let Some(kind) = kind.map(str::trim).filter(|value| !value.is_empty()) {
         form = form.text("kind", kind.to_string());
@@ -177,9 +175,8 @@ async fn upload_once(
         // The shared client timeout is tuned for JSON calls. Large video
         // uploads need a longer budget on slow links.
         .timeout(Duration::from_secs(600))
-        .header(reqwest::header::ACCEPT, "application/json")
-        .header("X-Client", "stockforge-desktop")
-        .multipart(form);
+        .header(reqwest::header::ACCEPT, "application/json");
+    builder = apply_client_headers(builder, state).multipart(form);
     if let Some(token) = access_token.as_deref() {
         builder = builder.bearer_auth(token);
     }
@@ -197,8 +194,7 @@ async fn upload_once(
             return Ok(Value::Null);
         }
         return serde_json::from_str(&text).map_err(|_| {
-            ClientError::new("INVALID_RESPONSE", "服务器返回了无法解析的响应")
-                .with_status(status)
+            ClientError::new("INVALID_RESPONSE", "服务器返回了无法解析的响应").with_status(status)
         });
     }
 
@@ -258,10 +254,7 @@ async fn download_once(
     url: &str,
     access_token: &Option<String>,
 ) -> ClientResult<Vec<u8>> {
-    let mut builder = state
-        .http
-        .get(url)
-        .header("X-Client", "stockforge-desktop");
+    let mut builder = apply_client_headers(state.http.get(url), state);
     if let Some(token) = access_token.as_deref() {
         builder = builder.bearer_auth(token);
     }
@@ -313,8 +306,8 @@ pub async fn download_to_path(
         .http
         .get(&url)
         // Overrides the shared 45s JSON timeout for multi-gigabyte archives.
-        .timeout(Duration::from_secs(3600))
-        .header("X-Client", "stockforge-desktop");
+        .timeout(Duration::from_secs(3600));
+    builder = apply_client_headers(builder, state);
     if let Some(token) = access_token.as_deref() {
         builder = builder.bearer_auth(token);
     }
@@ -382,13 +375,10 @@ pub async fn upload_restore(
     let base_url = state.base_url()?;
     let url = format!("{base_url}{path}");
 
-    let part = Part::stream_with_length(
-        reqwest::Body::from(Bytes::clone(data)),
-        data.len() as u64,
-    )
-    .file_name(sanitize_upload_name(file_name))
-    .mime_str("application/zip")
-    .map_err(|_| ClientError::validation("备份文件类型不正确"))?;
+    let part = Part::stream_with_length(reqwest::Body::from(Bytes::clone(data)), data.len() as u64)
+        .file_name(sanitize_upload_name(file_name))
+        .mime_str("application/zip")
+        .map_err(|_| ClientError::validation("备份文件类型不正确"))?;
     let form = Form::new()
         .part("file", part)
         .text("confirm", confirm.to_string());
@@ -397,9 +387,8 @@ pub async fn upload_restore(
         .http
         .post(url)
         .timeout(Duration::from_secs(3600))
-        .header(reqwest::header::ACCEPT, "application/json")
-        .header("X-Client", "stockforge-desktop")
-        .multipart(form);
+        .header(reqwest::header::ACCEPT, "application/json");
+    builder = apply_client_headers(builder, state).multipart(form);
     if let Some(token) = access_token.as_deref() {
         builder = builder.bearer_auth(token);
     }
@@ -417,13 +406,27 @@ pub async fn upload_restore(
             return Ok(Value::Null);
         }
         return serde_json::from_str(&text).map_err(|_| {
-            ClientError::new("INVALID_RESPONSE", "服务器返回了无法解析的响应")
-                .with_status(status)
+            ClientError::new("INVALID_RESPONSE", "服务器返回了无法解析的响应").with_status(status)
         });
     }
 
     let payload = serde_json::from_str::<Value>(&text).unwrap_or(Value::Null);
     Err(error_from_response(status, payload))
+}
+
+/// Adds the stable installation headers the server's client registry uses to
+/// approve, track and revoke this desktop.
+fn apply_client_headers(
+    builder: reqwest::RequestBuilder,
+    state: &ClientState,
+) -> reqwest::RequestBuilder {
+    builder
+        .header("X-Client", "stockforge-desktop")
+        .header("X-Client-ID", state.client_id())
+        .header("X-Client-Type", "desktop")
+        .header("X-Client-Name", "StockForge Desktop")
+        .header("X-Client-Version", env!("CARGO_PKG_VERSION"))
+        .header("X-Client-OS", std::env::consts::OS)
 }
 
 fn io_failure(error: std::io::Error) -> ClientError {
@@ -442,8 +445,8 @@ async fn send_once(
     let mut builder = state
         .http
         .request(method.clone(), url)
-        .header(reqwest::header::ACCEPT, "application/json")
-        .header("X-Client", "stockforge-desktop");
+        .header(reqwest::header::ACCEPT, "application/json");
+    builder = apply_client_headers(builder, state);
 
     if let Some(token) = access_token.as_deref() {
         builder = builder.bearer_auth(token);
@@ -471,8 +474,7 @@ async fn send_once(
             return Ok(Value::Null);
         }
         return serde_json::from_str(&text).map_err(|_| {
-            ClientError::new("INVALID_RESPONSE", "服务器返回了无法解析的响应")
-                .with_status(status)
+            ClientError::new("INVALID_RESPONSE", "服务器返回了无法解析的响应").with_status(status)
         });
     }
 

@@ -1661,6 +1661,90 @@
         ],
         "type": "object"
       },
+      "ClientDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "app_version": {
+            "type": "string"
+          },
+          "approved_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "blocked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "client_id": {
+            "type": "string"
+          },
+          "first_ip": {
+            "type": "string"
+          },
+          "first_seen_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "last_ip": {
+            "type": "string"
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "os": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "client_id",
+          "type",
+          "name",
+          "status",
+          "app_version",
+          "os",
+          "first_ip",
+          "last_ip",
+          "first_seen_at",
+          "last_seen_at"
+        ],
+        "type": "object"
+      },
+      "ClientList": {
+        "additionalProperties": false,
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/Counts"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ClientDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "counts"
+        ],
+        "type": "object"
+      },
       "Column": {
         "additionalProperties": false,
         "properties": {
@@ -1952,6 +2036,34 @@
           "total_cost",
           "unit_cost",
           "lines"
+        ],
+        "type": "object"
+      },
+      "Counts": {
+        "additionalProperties": false,
+        "properties": {
+          "desktop_approved": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "desktop_pending": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "mobile_approved": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "mobile_pending": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "desktop_approved",
+          "mobile_approved",
+          "desktop_pending",
+          "mobile_pending"
         ],
         "type": "object"
       },
@@ -3588,6 +3700,38 @@
         ],
         "type": "object"
       },
+      "EnvelopeClientDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ClientDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeClientList": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ClientList"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "EnvelopeCompanyAssetDTO": {
         "additionalProperties": false,
         "properties": {
@@ -3897,6 +4041,38 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/LedgerChainDTO"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeLicenseExport": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/LicenseExport"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeLicenseStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/LicenseStatus"
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
@@ -4815,6 +4991,22 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/LoginResult"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "EnvelopeMachineInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MachineInfo"
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
@@ -5922,6 +6114,19 @@
         ],
         "type": "object"
       },
+      "ImportRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "license_base64": {
+            "description": "Base64 .sigil file",
+            "type": "string"
+          }
+        },
+        "required": [
+          "license_base64"
+        ],
+        "type": "object"
+      },
       "Info": {
         "additionalProperties": false,
         "properties": {
@@ -6342,6 +6547,142 @@
         ],
         "type": "object"
       },
+      "LicenseExport": {
+        "additionalProperties": false,
+        "properties": {
+          "file_name": {
+            "type": "string"
+          },
+          "license_base64": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_name",
+          "license_base64"
+        ],
+        "type": "object"
+      },
+      "LicenseStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "core_pinned": {
+            "type": "boolean"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/Counts"
+          },
+          "customer": {
+            "type": "string"
+          },
+          "edition": {
+            "type": "string"
+          },
+          "edition_known": {
+            "type": "boolean"
+          },
+          "expires_at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "issuer_key_id": {
+            "type": "string"
+          },
+          "license_id": {
+            "type": "string"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/Limits"
+          },
+          "machine_arch": {
+            "type": "string"
+          },
+          "machine_code": {
+            "type": "string"
+          },
+          "machine_mode": {
+            "type": "string"
+          },
+          "machine_os": {
+            "type": "string"
+          },
+          "machine_score_bp": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "mobile_allowed": {
+            "type": "boolean"
+          },
+          "modules": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "not_before": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "product": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "valid": {
+            "type": "boolean"
+          },
+          "verified_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "valid",
+          "edition_known",
+          "edition",
+          "modules",
+          "mobile_allowed",
+          "machine_mode",
+          "machine_score_bp",
+          "machine_code",
+          "machine_os",
+          "machine_arch",
+          "limits",
+          "counts",
+          "verified_at",
+          "core_pinned"
+        ],
+        "type": "object"
+      },
+      "Limits": {
+        "additionalProperties": false,
+        "properties": {
+          "desktop_clients": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "mobile_clients": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "desktop_clients",
+          "mobile_clients"
+        ],
+        "type": "object"
+      },
       "LineDTO": {
         "additionalProperties": false,
         "properties": {
@@ -6594,6 +6935,28 @@
           "refresh_token",
           "token_type",
           "expires_in"
+        ],
+        "type": "object"
+      },
+      "MachineInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "arch": {
+            "type": "string"
+          },
+          "machine_code": {
+            "type": "string"
+          },
+          "os": {
+            "type": "string"
+          },
+          "profile": {}
+        },
+        "required": [
+          "machine_code",
+          "os",
+          "arch",
+          "profile"
         ],
         "type": "object"
       },
@@ -20335,6 +20698,456 @@
         "summary": "Restore an existing server archive (DB and/or files)",
         "tags": [
           "system"
+        ]
+      }
+    },
+    "/api/v1/system/license": {
+      "get": {
+        "operationId": "license.status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeLicenseStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "License status, signed limits and machine code",
+        "tags": [
+          "system",
+          "license"
+        ]
+      }
+    },
+    "/api/v1/system/license/clients": {
+      "get": {
+        "operationId": "license.clients.list",
+        "parameters": [
+          {
+            "description": "PENDING, APPROVED or BLOCKED",
+            "explode": false,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "description": "PENDING, APPROVED or BLOCKED",
+              "type": "string"
+            }
+          },
+          {
+            "description": "desktop or mobile",
+            "explode": false,
+            "in": "query",
+            "name": "type",
+            "schema": {
+              "description": "desktop or mobile",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeClientList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List registered desktop and mobile clients",
+        "tags": [
+          "system",
+          "license"
+        ]
+      }
+    },
+    "/api/v1/system/license/clients/{id}": {
+      "delete": {
+        "operationId": "license.client.delete",
+        "parameters": [
+          {
+            "description": "Registered client id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Registered client id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeClientDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Remove a client (alias for block)",
+        "tags": [
+          "system",
+          "license"
+        ]
+      }
+    },
+    "/api/v1/system/license/clients/{id}/approve": {
+      "post": {
+        "operationId": "license.client.approve",
+        "parameters": [
+          {
+            "description": "Registered client id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Registered client id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeClientDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Approve a pending client",
+        "tags": [
+          "system",
+          "license"
+        ]
+      }
+    },
+    "/api/v1/system/license/clients/{id}/block": {
+      "post": {
+        "operationId": "license.client.block",
+        "parameters": [
+          {
+            "description": "Registered client id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Registered client id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeClientDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Revoke a client (kept as a blacklist entry)",
+        "tags": [
+          "system",
+          "license"
+        ]
+      }
+    },
+    "/api/v1/system/license/clients/{id}/restore": {
+      "post": {
+        "operationId": "license.client.restore",
+        "parameters": [
+          {
+            "description": "Registered client id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Registered client id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeClientDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Restore a revoked client to the pending queue",
+        "tags": [
+          "system",
+          "license"
+        ]
+      }
+    },
+    "/api/v1/system/license/export": {
+      "get": {
+        "operationId": "license.export",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeLicenseExport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Export the installed .sigil license file (base64)",
+        "tags": [
+          "system",
+          "license"
+        ]
+      }
+    },
+    "/api/v1/system/license/import": {
+      "post": {
+        "operationId": "license.import",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeLicenseStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Validate and import a .sigil license file",
+        "tags": [
+          "system",
+          "license"
+        ]
+      }
+    },
+    "/api/v1/system/license/machine": {
+      "get": {
+        "operationId": "license.machine",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeMachineInfo"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Current server machine code and profile",
+        "tags": [
+          "system",
+          "license"
+        ]
+      }
+    },
+    "/api/v1/system/license/refresh": {
+      "post": {
+        "operationId": "license.refresh",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeLicenseStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumaError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Re-read the license file from disk",
+        "tags": [
+          "system",
+          "license"
         ]
       }
     },

@@ -324,6 +324,83 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   # ---------------------------------------------------------------------------
+  # 独立授权签发工具（Tauri，Windows）
+  #   - 管理端离线生成 .sigil 授权文件
+  #   - 客户档案 / 到期提醒保存在本机 issuer-data.json
+  #   - 不包含任何私钥；管理员在本机加载或生成 issuer.key
+  #   - 产物 NSIS 安装包 + 绿色版 exe
+  # ---------------------------------------------------------------------------
+  license-issuer-release:
+    name: license issuer (Tauri)
+    runs-on: windows-latest
+    needs: server-release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Resolve version
+        shell: pwsh
+        run: |
+          $tag = "${{ inputs.tag || github.ref_name }}"
+          "VERSION=$($tag.TrimStart('v'))" >> $env:GITHUB_ENV
+          "RELEASE_TAG=$tag" >> $env:GITHUB_ENV
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: license-issuer/src-tauri -> target
+
+      - name: Install frontend dependencies
+        working-directory: license-issuer
+        shell: bash
+        run: |
+          if [ -f pnpm-lock.yaml ]; then
+            pnpm install --frozen-lockfile
+          else
+            pnpm install --no-frozen-lockfile
+          fi
+
+      - name: Build license issuer
+        working-directory: license-issuer
+        shell: bash
+        run: |
+          pnpm tauri build
+          ls -l src-tauri/target/release/bundle/nsis || true
+          ls -l src-tauri/target/release/*.exe || true
+
+      - name: Upload license issuer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: stockforge-license-issuer-windows
+          if-no-files-found: error
+          retention-days: 30
+          path: |
+            license-issuer/src-tauri/target/release/bundle/nsis/*.exe
+            license-issuer/src-tauri/target/release/stockforge-license-issuer.exe
+
+      - name: Attach license issuer to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          files: |
+            license-issuer/src-tauri/target/release/bundle/nsis/*.exe
+            license-issuer/src-tauri/target/release/stockforge-license-issuer.exe
+          fail_on_unmatched_files: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # ---------------------------------------------------------------------------
   # 桌面端：Tauri 安装包（Windows / macOS / Linux）
   #
   # TODO(签名)：

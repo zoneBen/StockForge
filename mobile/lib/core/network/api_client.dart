@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math';
 
 import 'package:dio/dio.dart';
@@ -14,12 +15,19 @@ typedef JsonDecoder<T> = T Function(Object? data);
 /// Dio-backed API client with envelope parsing, trace ids, auth injection,
 /// and single-flight refresh on 401.
 class ApiClient {
-  ApiClient({required String baseUrl, Dio? dio}) : _dio = dio ?? Dio() {
+  ApiClient({required String baseUrl, String clientId = 'unknown', Dio? dio})
+    : _dio = dio ?? Dio() {
     _dio.options.baseUrl = AppConfig.normalizeServerUrl(baseUrl);
     _dio.options.connectTimeout = const Duration(seconds: 10);
     _dio.options.receiveTimeout = const Duration(seconds: 30);
     _dio.options.sendTimeout = const Duration(seconds: 30);
     _dio.options.headers['Accept'] = 'application/json';
+    _dio.options.headers['X-Client'] = 'stockforge-mobile';
+    _dio.options.headers['X-Client-ID'] = clientId;
+    _dio.options.headers['X-Client-Type'] = 'mobile';
+    _dio.options.headers['X-Client-Name'] = 'StockForge Mobile';
+    _dio.options.headers['X-Client-Version'] = AppConfig.clientVersion;
+    _dio.options.headers['X-Client-OS'] = Platform.operatingSystem;
     _dio.interceptors.add(
       InterceptorsWrapper(onRequest: _onRequest, onError: _onError),
     );
@@ -392,7 +400,10 @@ class ApiClient {
 
 final apiClientProvider = Provider<ApiClient>((ref) {
   final config = ref.watch(appConfigProvider);
-  final client = ApiClient(baseUrl: config.serverUrl);
+  final client = ApiClient(
+    baseUrl: config.serverUrl,
+    clientId: config.clientId,
+  );
   ref.onDispose(client.dispose);
   return client;
 });

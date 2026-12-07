@@ -3,6 +3,7 @@
 package config
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -29,6 +30,30 @@ type Config struct {
 	Print     PrintConfig     `yaml:"print"`
 	Storage   StorageConfig   `yaml:"storage"`
 	Backup    BackupConfig    `yaml:"backup"`
+	License   LicenseConfig   `yaml:"license"`
+}
+
+// LicenseConfig controls the offline software license and client registry.
+type LicenseConfig struct {
+	// Enabled turns the license gate on. Disabling it is only intended for
+	// local development and is loudly logged at startup.
+	Enabled bool `yaml:"enabled"`
+	// Dir stores license.sigil (0600).
+	Dir string `yaml:"dir"`
+	// Product is the signed product identifier accepted from .sigil files.
+	Product string `yaml:"product"`
+	// CorePath optionally overrides the embedded Sigil core wasm.
+	CorePath string `yaml:"core_path"`
+	// IssuerPublicKey is the trusted SM2 public key for the Go verifier. It
+	// must match the key compiled into the core.
+	IssuerPublicKey string `yaml:"issuer_public_key"`
+	// CacheSeconds caches a successful verification.
+	CacheSeconds int `yaml:"cache_seconds"`
+	// ClientCacheSeconds caches approved-client lookups.
+	ClientCacheSeconds int `yaml:"client_cache_seconds"`
+	// TrustProxyHeaders uses the first X-Forwarded-For hop for loopback and
+	// single-machine checks. Only enable behind a trusted reverse proxy.
+	TrustProxyHeaders bool `yaml:"trust_proxy_headers"`
 }
 
 // BackupConfig controls scheduled database and upload backups.
@@ -185,6 +210,13 @@ func Default() *Config {
 			IntervalHours: 24,
 			RetentionDays: 30,
 		},
+		License: LicenseConfig{
+			Enabled:            true,
+			Dir:                "./data/license",
+			Product:            "stockforge",
+			CacheSeconds:       60,
+			ClientCacheSeconds: 15,
+		},
 	}
 }
 
@@ -289,6 +321,26 @@ func (c *Config) ValidateForServer() error {
 			c.Print.ArchiveDir = "./data/print-archive"
 		}
 	}
+	if c.License.Enabled {
+		if strings.TrimSpace(c.License.Dir) == "" {
+			c.License.Dir = "./data/license"
+		}
+		if strings.TrimSpace(c.License.Product) == "" {
+			c.License.Product = "stockforge"
+		}
+		if c.License.CacheSeconds <= 0 {
+			c.License.CacheSeconds = 60
+		}
+		if c.License.ClientCacheSeconds <= 0 {
+			c.License.ClientCacheSeconds = 15
+		}
+		if key := strings.TrimSpace(c.License.IssuerPublicKey); key != "" {
+			decoded, err := hex.DecodeString(key)
+			if err != nil || len(decoded) != 65 || decoded[0] != 0x04 {
+				return errors.New("license.issuer_public_key must be a 65-byte SEC1 uncompressed key hex")
+			}
+		}
+	}
 	return nil
 }
 
@@ -373,6 +425,15 @@ func applyEnv(cfg *Config) {
 	setString(&cfg.Backup.MysqldumpPath, "BACKUP_MYSQLDUMP_PATH")
 	setString(&cfg.Backup.MysqlPath, "BACKUP_MYSQL_PATH")
 	setInt(&cfg.Backup.RestoreMaxMB, "BACKUP_RESTORE_MAX_MB")
+
+	setBool(&cfg.License.Enabled, "LICENSE_ENABLED")
+	setString(&cfg.License.Dir, "LICENSE_DIR")
+	setString(&cfg.License.Product, "LICENSE_PRODUCT")
+	setString(&cfg.License.CorePath, "LICENSE_CORE_PATH")
+	setString(&cfg.License.IssuerPublicKey, "LICENSE_ISSUER_PUBLIC_KEY")
+	setInt(&cfg.License.CacheSeconds, "LICENSE_CACHE_SECONDS")
+	setInt(&cfg.License.ClientCacheSeconds, "LICENSE_CLIENT_CACHE_SECONDS")
+	setBool(&cfg.License.TrustProxyHeaders, "LICENSE_TRUST_PROXY_HEADERS")
 }
 
 func env(key string) (string, bool) {

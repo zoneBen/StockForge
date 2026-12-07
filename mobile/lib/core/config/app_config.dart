@@ -1,12 +1,15 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Compile-time defaults, persisted keys, and URL helpers.
 class AppConfig {
-  const AppConfig({required this.serverUrl});
+  const AppConfig({required this.serverUrl, this.clientId = 'unknown'});
 
   static const String appName = 'StockForge';
-  static const String clientVersion = '1.10.0';
+  static const String clientVersion = '1.22.0';
   static const String apiPrefix = '/api/v1';
 
   /// Default server address. Override with
@@ -18,11 +21,30 @@ class AppConfig {
 
   /// Non-sensitive preferences.
   static const String serverUrlKey = 'sf.server_url';
+  static const String clientIdKey = 'sf.client_id';
 
   /// Secure storage key (Android Keystore / iOS Keychain).
   static const String refreshTokenKey = 'sf.refresh_token';
 
   final String serverUrl;
+
+  /// Stable per-installation id sent to the server's license registry.
+  final String clientId;
+
+  /// Loads or creates the stable installation id. Called once in main().
+  static String ensureClientId(SharedPreferences prefs) {
+    final stored = prefs.getString(clientIdKey)?.trim() ?? '';
+    if (RegExp(r'^[A-Za-z0-9._:-]{4,128}$').hasMatch(stored)) {
+      return stored;
+    }
+    final random = Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    final id = bytes
+        .map((value) => value.toRadixString(16).padLeft(2, '0'))
+        .join();
+    unawaited(prefs.setString(clientIdKey, id));
+    return id;
+  }
 
   /// Removes surrounding whitespace and trailing slashes.
   static String normalizeServerUrl(String raw) {
@@ -57,5 +79,6 @@ final appConfigProvider = Provider<AppConfig>((ref) {
     serverUrl: stored == null || stored.isEmpty
         ? AppConfig.defaultServerUrl
         : stored,
+    clientId: AppConfig.ensureClientId(prefs),
   );
 });

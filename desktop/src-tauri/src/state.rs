@@ -59,6 +59,7 @@ impl NotificationStreamControl {
 pub struct ClientState {
     base_url: RwLock<Option<String>>,
     access_token: RwLock<Option<String>>,
+    client_id: String,
     pub http: Client,
     pub refresh_lock: tokio::sync::Mutex<()>,
     notification_stream: NotificationStreamControl,
@@ -78,13 +79,26 @@ impl ClientState {
                 )
             })?;
 
+        let client_id = crate::clientid::load_or_create().map_err(|message| {
+            ClientError::new(
+                "CLIENT_ID_FAILED",
+                format!("客户端标识初始化失败：{message}"),
+            )
+        })?;
+
         Ok(Self {
             base_url: RwLock::new(None),
             access_token: RwLock::new(None),
+            client_id,
             http,
             refresh_lock: tokio::sync::Mutex::new(()),
             notification_stream: NotificationStreamControl::new(),
         })
+    }
+
+    /// Stable per-installation id sent to the server.
+    pub fn client_id(&self) -> &str {
+        &self.client_id
     }
 
     pub fn notification_stream(&self) -> &NotificationStreamControl {
@@ -93,20 +107,22 @@ impl ClientState {
 
     pub fn set_base_url(&self, raw: &str) -> ClientResult<String> {
         let normalized = normalize_base_url(raw)?;
-        let mut guard = self.base_url.write().map_err(|_| {
-            ClientError::new("STATE_POISONED", "客户端配置状态已损坏，请重启应用")
-        })?;
+        let mut guard = self
+            .base_url
+            .write()
+            .map_err(|_| ClientError::new("STATE_POISONED", "客户端配置状态已损坏，请重启应用"))?;
         *guard = Some(normalized.clone());
         Ok(normalized)
     }
 
     pub fn base_url(&self) -> ClientResult<String> {
-        let guard = self.base_url.read().map_err(|_| {
-            ClientError::new("STATE_POISONED", "客户端配置状态已损坏，请重启应用")
-        })?;
-        guard.clone().ok_or_else(|| {
-            ClientError::new("SERVER_NOT_CONFIGURED", "尚未配置服务器地址")
-        })
+        let guard = self
+            .base_url
+            .read()
+            .map_err(|_| ClientError::new("STATE_POISONED", "客户端配置状态已损坏，请重启应用"))?;
+        guard
+            .clone()
+            .ok_or_else(|| ClientError::new("SERVER_NOT_CONFIGURED", "尚未配置服务器地址"))
     }
 
     pub fn set_access_token(&self, token: Option<String>) {
@@ -183,11 +199,7 @@ pub fn normalize_base_url(raw: &str) -> ClientResult<String> {
         ));
     }
 
-    Ok(format!(
-        "{}{}",
-        scheme_lower,
-        &without_api[scheme.len()..]
-    ))
+    Ok(format!("{}{}", scheme_lower, &without_api[scheme.len()..]))
 }
 
 #[cfg(test)]

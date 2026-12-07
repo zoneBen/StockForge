@@ -97,3 +97,22 @@ print:
   dispatch_command: []
   poll_seconds: 5
   retention_days: 30
+
+license:
+  # 离线软件授权。启用后，未导入有效授权时只允许管理员登录和授权管理接口。
+  # 授权文件由独立的 stockforge-license-issuer 工具签发，保存在 dir 下。
+  enabled: true
+  dir: ./data/license
+  product: stockforge
+  # 留空使用内置 Sigil Core；自定义 core 时填写绝对路径。
+  # 外部 core 无法固定哈希，仅建议在重新构建 core 时临时使用。
+  core_path: ""
+  # 受信任的 SM2 签发公钥（SEC1 未压缩，130 位十六进制）。
+  # 默认值与内置 Core 编译时固定的公钥一致；轮换密钥时需同时重建 Core。
+  issuer_public_key: "04039d0bd7f4de1d80042a14e4f77a358ad7123230263bc3422ddb57e31feda112a0fd9e61dfe044c20b36b497ebc084394631315bc46ef9871cc50647ec6c0472"
+  # 授权校验结果缓存秒数；导入/刷新会立即失效。
+  cache_seconds: 60
+  # 客户端授信状态缓存秒数，减少每个请求的数据库查询。
+  client_cache_seconds: 15
+  # 仅在受信任的反向代理后面启用；否则单机版会把代理 IP 当成客户端。
+  trust_proxy_headers: false

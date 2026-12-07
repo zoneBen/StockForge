@@ -27,6 +27,11 @@ desktop/src-tauri/target/
 desktop/src-tauri/gen/
 desktop/.vite/
 desktop/.tauri/
+license-issuer/src-tauri/target/
+license-issuer/src-tauri/gen/
+license-issuer/.vite/
+license-issuer/.tauri/
+issuer-data.json
 *.tsbuildinfo
 .eslintcache
 coverage/
@@ -124,3 +129,6 @@ deploy/*.tar.gz
 # ---- 本地验证产物（截图/PDF/报告，不提交） ----
 output/
 mobile/android/build/
+
+# CodeGraph local index
+.codegraph/

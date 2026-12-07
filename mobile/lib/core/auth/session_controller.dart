@@ -66,11 +66,13 @@ class SessionController extends Notifier<SessionState> {
   late ApiClient _api;
   late SecureStore _secure;
   late SharedPreferences _prefs;
+  String _clientId = 'unknown';
   bool _refreshing = false;
 
   @override
   SessionState build() {
     final config = ref.watch(appConfigProvider);
+    _clientId = config.clientId;
     _api = ref.watch(apiClientProvider);
     _secure = ref.watch(secureStoreProvider);
     _prefs = ref.watch(sharedPreferencesProvider);
@@ -118,6 +120,7 @@ class SessionController extends Notifier<SessionState> {
         body: <String, Object?>{
           'login_name': username.trim(),
           'password': password,
+          'device_id': _clientId,
           'device_name': 'StockForge Mobile',
         },
         decode: LoginResult.fromJson,

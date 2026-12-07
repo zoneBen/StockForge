@@ -59,6 +59,7 @@ StockForge/
 ├── docs/                     # 设计与规范（只读参考）
 ├── server/                   # Go 服务端（另见 docs/08 §5）
 ├── desktop/                  # Tauri 2 + Vue 3 桌面端
+├── license-issuer/           # Tauri 2 + Vue 3 独立授权签发工具（客户档案/到期提醒）
 ├── mobile/                   # Flutter 3 移动端
 ├── contracts/                # OpenAPI / 错误码 / 单据元数据契约
 ├── deploy/                   # Docker Compose、systemd、deb/rpm/tar 打包、运维脚本
@@ -165,9 +166,17 @@ docker compose --env-file deploy/env/.env -f deploy/docker-compose.yml up -d --b
 
 > Docker 镜像未在当前环境构建（本机无 Docker）；脚本与编排已通过语法/配置校验。字体（Noto Sans CJK）未随仓库分发，生产环境需放入 `deploy/fonts/`，否则中文 PDF 可能缺字。
 
+## 软件授权
+
+- 服务端用 Sigil Core（SM2/SM3）校验 `.sigil` 授权；未授权时只放行管理员登录与「系统设置 → 授权管理」。
+- 桌面端和手机端携带稳定客户端 ID 连接：首次登记为待授信，管理员授信后才能登录；移除的客户端保留黑名单记录。
+- 授权可限制单机/多机、桌面客户端数、手机 APP 与手机客户端数。
+- 独立签发工具位于 [license-issuer/](license-issuer/)（Tauri，与桌面端同技术栈），支持客户档案和 30 天到期提醒，详见 [docs/licensing.md](docs/licensing.md)。
+
 ## 文档
 
 - [文档索引](docs/README.md)
+- [软件授权](docs/licensing.md)（Sigil、签发工具、客户端授信、到期提醒）
 - [08 多端工程架构](docs/08-多端工程架构.md)（目录、API、契约、部署、发版矩阵）
 - [09 开发规范](docs/09-开发规范.md)（编码、SQL、门禁、版本）
 - [07 部署测试与路线图](docs/07-部署测试与路线图.md)

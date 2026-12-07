@@ -28,6 +28,20 @@ const (
 	// CodePrintRendererUnavailable means the configured Chrome/Edge binary is
 	// missing, disabled or failed to start (docs/08 §8.4).
 	CodePrintRendererUnavailable Code = "PRINT_RENDERER_UNAVAILABLE"
+
+	// License and client-registration codes. Clients key their UI off these
+	// stable values (pending approval, revoked device, edition restrictions).
+	CodeLicenseRequired        Code = "LICENSE_REQUIRED"
+	CodeLicenseExpired         Code = "LICENSE_EXPIRED"
+	CodeLicenseNotYetValid     Code = "LICENSE_NOT_YET_VALID"
+	CodeLicenseMachineMismatch Code = "LICENSE_MACHINE_MISMATCH"
+	CodeLicenseInvalid         Code = "LICENSE_INVALID"
+	CodeClientIDRequired       Code = "CLIENT_ID_REQUIRED"
+	CodeClientPending          Code = "CLIENT_PENDING"
+	CodeClientBlocked          Code = "CLIENT_BLOCKED"
+	CodeClientLimitReached     Code = "CLIENT_LIMIT_REACHED"
+	CodeSingleMachineOnly      Code = "SINGLE_MACHINE_ONLY"
+	CodeMobileNotLicensed      Code = "MOBILE_NOT_LICENSED"
 )
 
 // Detail is a single field-level error.
@@ -112,6 +126,13 @@ func StatusFor(code Code) int {
 		return http.StatusTooManyRequests
 	case CodePrintRendererUnavailable:
 		return http.StatusServiceUnavailable
+	case CodeClientIDRequired:
+		return http.StatusBadRequest
+	case CodeLicenseRequired, CodeLicenseExpired, CodeLicenseNotYetValid,
+		CodeLicenseMachineMismatch, CodeLicenseInvalid,
+		CodeClientPending, CodeClientBlocked, CodeClientLimitReached,
+		CodeSingleMachineOnly, CodeMobileNotLicensed:
+		return http.StatusForbidden
 	default:
 		return http.StatusInternalServerError
 	}
