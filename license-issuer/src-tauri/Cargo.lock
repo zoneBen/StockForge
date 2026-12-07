@@ -3280,7 +3280,7 @@ checksum = "ff7589a1859b09232522bb9edf076ca7fcf14ded96685d3fa629db73023ffbb7"
 
 [[package]]
 name = "stockforge-license-issuer"
-version = "1.23.1"
+version = "1.24.0"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
