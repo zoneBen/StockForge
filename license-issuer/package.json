@@ -1,7 +1,7 @@
 {
   "name": "stockforge-license-issuer",
   "private": true,
-  "version": "1.23.0",
+  "version": "1.23.1",
   "type": "module",
   "description": "StockForge standalone license issuer (Tauri 2 + Vue 3)",
   "engines": {
