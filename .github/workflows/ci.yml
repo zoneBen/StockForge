@@ -295,6 +295,7 @@ jobs:
       - name: Install frontend dependencies
         if: steps.detect.outputs.present == 'true'
         working-directory: license-issuer
+        shell: bash
         run: |
           if [ -f pnpm-lock.yaml ]; then
             pnpm install --frozen-lockfile
